@@ -607,22 +607,22 @@
         <h2 id="secPhysTitle">Физика параметрлери</h2>
 
         <div class="row">
-          <div class="meta"><span id="lblSliderVs">Source Speed (vs)</span><strong id="lblVs">65 m/s</strong></div>
+          <div class="meta"><span id="lblSliderVs">Булак ылдамдыгы (vs)</span><strong id="lblVs">65 m/s</strong></div>
           <input type="range" id="rngVs" min="10" max="900" step="5" value="65" />
         </div>
 
         <div class="row">
-          <div class="meta"><span id="lblSliderVo">Observer Speed (vo)</span><strong id="lblVo">0 m/s</strong></div>
+          <div class="meta"><span id="lblSliderVo">Байкоочу ылдамдыгы (vo)</span><strong id="lblVo">0 m/s</strong></div>
           <input type="range" id="rngVo" min="0" max="140" step="2" value="0" />
         </div>
 
         <div class="row">
-          <div class="meta"><span id="lblSliderFreq">Frequency (f)</span><strong id="lblFreq">780 Hz</strong></div>
+          <div class="meta"><span id="lblSliderFreq">Баштапкы жыштык (f)</span><strong id="lblFreq">780 Hz</strong></div>
           <input type="range" id="rngFreq" min="120" max="1600" step="10" value="780" />
         </div>
 
         <div class="row">
-          <div class="meta"><span id="lblSliderV">Wave Speed (v)</span><strong id="lblV">343 m/s</strong></div>
+          <div class="meta"><span id="lblSliderV">Толкун ылдамдыгы (v)</span><strong id="lblV">343 m/s</strong></div>
           <input type="range" id="rngV" min="200" max="600" step="1" value="343" />
         </div>
       </div>
@@ -1805,7 +1805,7 @@
           this.rumbleOsc.frequency.value = 85;
 
           const rumbleGain = ctx.createGain();
-          rumbleGain.gain.value = 0.32;
+          rumbleGain.gain.value = 0.35;
 
           this.modOsc = ctx.createOscillator();
           this.modOsc.type = "sine";
@@ -1823,16 +1823,16 @@
             b0 = 0.99765 * b0 + white * 0.099046;
             b1 = 0.96300 * b1 + white * 0.2965164;
             b2 = 0.57000 * b2 + white * 1.0526913;
-            data[i] = (b0 + b1 + b2 + white * 0.1848) * 0.22;
+            data[i] = (b0 + b1 + b2 + white * 0.1848) * 0.25;
           }
           this.noiseNode = ctx.createBufferSource();
           this.noiseNode.buffer = noiseBuf;
           this.noiseNode.loop = true;
 
           this.noiseFilter = ctx.createBiquadFilter();
-          this.noiseFilter.type = "bandpass";
-          this.noiseFilter.frequency.value = 240;
-          this.noiseFilter.Q.value = 0.7;
+          this.noiseFilter.type = "lowpass";
+          this.noiseFilter.frequency.value = 340;
+          this.noiseFilter.Q.value = 0.85;
 
           this.noiseGain = ctx.createGain();
           this.noiseGain.gain.value = 0;
@@ -1862,16 +1862,29 @@
         sync(phys) {
           if (!this.ctx || !this.masterGain) return;
           const t = this.ctx.currentTime;
-          if (!state.audioEnabled || !state.playing || phys.fObserved === null) {
+          const spec = OBJECT_CATALOG[state.objectKey] || OBJECT_CATALOG.ambulance;
+          const isRocket = spec.kind === "rocket" || spec.soundKind === "rocket";
+
+          if (!state.audioEnabled || !state.playing) {
             this.masterGain.gain.setTargetAtTime(0, t, 0.05);
             this.modGain.gain.setTargetAtTime(0, t, 0.05);
             this.noiseGain.gain.setTargetAtTime(0, t, 0.05);
             return;
           }
 
-          const spec = OBJECT_CATALOG[state.objectKey] || OBJECT_CATALOG.ambulance;
-          const fDoppler = Math.max(38, Math.min(3400, phys.fObserved));
-          const dopplerRatio = Math.max(0.45, Math.min(2.2, fDoppler / Math.max(60, state.freq)));
+          // For non-rocket sources in supersonic shock zone, mute direct wavefront pitch when fObserved is null
+          if (!isRocket && phys.fObserved === null) {
+            this.masterGain.gain.setTargetAtTime(0, t, 0.05);
+            this.modGain.gain.setTargetAtTime(0, t, 0.05);
+            this.noiseGain.gain.setTargetAtTime(0, t, 0.05);
+            return;
+          }
+
+          const effectiveFreq = phys.fObserved !== null
+            ? phys.fObserved
+            : state.freq * Math.max(0.55, Math.min(1.6, state.vSound / Math.max(120, Math.abs(state.vSound - phys.vsRadial))));
+          const fDoppler = Math.max(38, Math.min(3400, effectiveFreq));
+          const dopplerRatio = Math.max(0.5, Math.min(2.0, fDoppler / Math.max(60, state.freq)));
 
           let mainType = "sawtooth";
           let mainFreq = fDoppler;
@@ -1934,17 +1947,17 @@
             cutoff = 2200;
             plumeGain = 0.22;
             plumeFreq = 540 * dopplerRatio;
-          } else if (spec.soundKind === "rocket") {
-            // Authentic rocket engine: deep turbulent combustion roar + low sub-bass thunder shifted by Doppler
+          } else if (isRocket) {
+            // Realistic rocket launch roar: deep sub-bass thunder + turbulent exhaust roar + Doppler shift
             mainType = "sawtooth";
-            mainFreq = Math.max(36, 58 * dopplerRatio);
-            harmFreq = Math.max(54, 92 * dopplerRatio);
-            rumbleFreq = Math.max(28, 42 * dopplerRatio + Math.sin(state.wallTime * 19) * 6);
-            modRate = 15.0;
-            modDepth = 11;
-            cutoff = Math.max(220, 920 * dopplerRatio);
-            plumeGain = 0.85;
-            plumeFreq = Math.max(95, 230 * dopplerRatio);
+            mainFreq = Math.max(34, 54 * dopplerRatio);
+            harmFreq = Math.max(52, 86 * dopplerRatio);
+            rumbleFreq = Math.max(26, 38 * dopplerRatio + Math.sin(state.wallTime * 21) * 5);
+            modRate = 14.0;
+            modDepth = 9;
+            cutoff = Math.max(190, 680 * dopplerRatio);
+            plumeGain = 0.95;
+            plumeFreq = Math.max(110, 290 * dopplerRatio);
           } else if (spec.soundKind === "heli") {
             mainType = "triangle";
             mainFreq = fDoppler * 0.8;
@@ -1965,12 +1978,17 @@
           this.modGain.gain.setTargetAtTime(modDepth, t, 0.05);
           this.filter.frequency.setTargetAtTime(cutoff, t, 0.06);
 
-          const distFactor = Math.max(0.08, Math.min(1.0, 28 / Math.max(10, phys.distance)));
-          this.noiseFilter.frequency.setTargetAtTime(Math.max(70, Math.min(4200, plumeFreq)), t, 0.04);
-          this.noiseGain.gain.setTargetAtTime(plumeGain * distFactor * 0.65, t, 0.05);
+          const distFactor = isRocket
+            ? Math.max(0.28, Math.min(1.0, 95 / Math.max(35, phys.distance)))
+            : Math.max(0.08, Math.min(1.0, 28 / Math.max(10, phys.distance)));
 
-          const amp = Math.max(0.015, Math.min(0.3, 26 / Math.max(12, phys.distance)));
-          this.masterGain.gain.setTargetAtTime(amp, t, 0.05);
+          this.noiseFilter.frequency.setTargetAtTime(Math.max(85, Math.min(4200, plumeFreq)), t, 0.04);
+          this.noiseGain.gain.setTargetAtTime(plumeGain * distFactor * 0.72, t, 0.05);
+
+          const baseAmp = isRocket
+            ? Math.max(0.14, Math.min(0.36, 95 / Math.max(45, phys.distance)))
+            : Math.max(0.015, Math.min(0.3, 26 / Math.max(12, phys.distance)));
+          this.masterGain.gain.setTargetAtTime(baseAmp, t, 0.05);
         },
         playSonicBoom() {
           if (!this.ctx || !state.audioEnabled) return;
