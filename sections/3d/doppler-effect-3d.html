@@ -1,0 +1,2071 @@
+<!DOCTYPE html>
+<html lang="ky">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#020617">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>BiliMal Doppler 3D — AI Cinematic Physics Studio</title>
+<style>
+:root{
+  --bg:#020617;--panel:rgba(7,15,38,.82);--panel2:rgba(12,24,58,.92);
+  --cyan:#00f0ff;--blue:#3b82f6;--violet:#8b5cf6;--pink:#ff2bd6;
+  --orange:#ff6a00;--red:#ff2a4b;--yellow:#ffd000;--sky:#38bdf8;--indigo:#6366f1;
+  --green:#22c55e;--text:#eef4ff;--muted:#94a8d8;--line:rgba(0,240,255,.22);
+  --touch:48px;--mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;padding:0;background:var(--bg);color:var(--text);font-family:"Inter","Segoe UI",Roboto,system-ui,sans-serif;overflow-x:hidden}
+body::before{
+  content:"";position:fixed;inset:0;z-index:-2;pointer-events:none;
+  background:radial-gradient(1200px 700px at 15% -10%,rgba(59,130,246,.25),transparent 60%),
+             radial-gradient(1000px 650px at 90% 5%,rgba(139,92,246,.22),transparent 60%),
+             linear-gradient(180deg,#020617,#040b24 55%,#020617);
+}
+button,select,input{font:inherit;color:inherit}
+.app{max-width:1680px;margin:0 auto;padding:10px;display:flex;flex-direction:column;gap:12px}
+
+/* Top Bar */
+.topbar{
+  display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;
+  background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:10px 14px;backdrop-filter:blur(12px)
+}
+.brand{display:flex;align-items:center;gap:10px}
+.brand-badge{
+  width:46px;height:46px;min-width:46px;border-radius:14px;display:grid;place-items:center;font-size:22px;
+  background:linear-gradient(135deg,rgba(0,240,255,.22),rgba(255,43,214,.25));
+  border:1px solid rgba(0,240,255,.45);box-shadow:0 0 18px rgba(0,240,255,.25)
+}
+.brand h1{margin:0;font-size:clamp(1rem,2.4vw,1.35rem);font-weight:800;letter-spacing:.3px}
+.brand small{display:block;color:var(--muted);font-size:.76rem}
+.top-controls{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+
+.btn{
+  min-height:var(--touch);padding:0 14px;border-radius:12px;border:1px solid var(--line);
+  background:rgba(15,29,68,.78);color:var(--text);font-weight:600;font-size:.88rem;
+  cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:6px;
+  transition:.16s transform,.16s box-shadow,.16s background,.16s border-color
+}
+.btn:hover{border-color:var(--cyan);box-shadow:0 0 14px rgba(0,240,255,.25)}
+.btn:active{transform:scale(.97)}
+.btn.primary{background:linear-gradient(135deg,rgba(0,240,255,.28),rgba(59,130,246,.35));border-color:var(--cyan)}
+.btn.hot{background:linear-gradient(135deg,rgba(255,106,0,.38),rgba(255,43,214,.38));border-color:#ff7b00;box-shadow:0 0 18px rgba(255,106,0,.35)}
+.btn.cine{background:linear-gradient(135deg,rgba(139,92,246,.35),rgba(0,240,255,.25));border-color:var(--violet)}
+.btn.active{outline:2px solid var(--cyan);background:rgba(0,240,255,.22)}
+.btn.danger{border-color:rgba(255,42,75,.6);background:rgba(255,42,75,.2)}
+
+.lang-group{display:flex;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:rgba(5,12,30,.7)}
+.lang-btn{min-height:var(--touch);padding:0 11px;border:0;background:transparent;color:var(--muted);font-weight:700;cursor:pointer}
+.lang-btn.active{background:rgba(0,240,255,.24);color:#fff}
+
+/* Main Grid */
+.studio-grid{display:grid;grid-template-columns:minmax(0,1fr) 390px;gap:12px;align-items:start}
+@media(max-width:1120px){.studio-grid{grid-template-columns:1fr}}
+
+/* Viewport Stage */
+.stage-card{
+  background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:10px;
+  display:flex;flex-direction:column;gap:10px;position:relative
+}
+.stage-wrap{
+  position:relative;width:100%;height:clamp(360px,64vh,700px);border-radius:14px;overflow:hidden;
+  background:#01040f;border:1px solid rgba(0,240,255,.2);touch-action:none
+}
+.stage-wrap.aspect-9-16{
+  width:min(100%,410px);height:min(78vh,730px);margin:0 auto;aspect-ratio:9/16;
+  box-shadow:0 0 40px rgba(0,240,255,.18),0 0 0 2px rgba(255,106,0,.45)
+}
+.stage-wrap.aspect-16-9{
+  width:100%;aspect-ratio:16/9;height:auto;max-height:72vh
+}
+#glCanvas{width:100%;height:100%;display:block}
+
+/* HUD Overlays */
+.hud-top{position:absolute;top:10px;left:10px;right:10px;display:flex;justify-content:space-between;align-items:flex-start;gap:8px;pointer-events:none;z-index:4}
+.hud-badges{display:flex;gap:6px;flex-wrap:wrap}
+.pill{
+  padding:5px 10px;border-radius:999px;font-size:.75rem;font-weight:700;font-family:var(--mono);
+  background:rgba(2,8,24,.76);border:1px solid rgba(0,240,255,.28);backdrop-filter:blur(6px)
+}
+.pill.green{color:#4ade80;border-color:rgba(74,222,128,.45)}
+.pill.orange{color:#fb923c;border-color:rgba(251,146,60,.5)}
+.pill.pink{color:#f472b6;border-color:rgba(244,114,182,.5)}
+.pill.rec{color:#ff4d6d;border-color:#ff2a4b;animation:pulse 1s infinite}
+@keyframes pulse{50%{opacity:.45}}
+
+.viral-overlay{
+  position:absolute;inset:0;pointer-events:none;z-index:5;display:flex;flex-direction:column;
+  align-items:center;justify-content:space-between;padding:12% 16px 18%
+}
+.viral-big{
+  font-weight:900;text-align:center;text-transform:uppercase;letter-spacing:1.2px;
+  font-size:clamp(1.35rem,4.5vw,2.7rem);line-height:1.08;
+  color:#fff7cc;text-shadow:0 3px 0 #1e1000,0 0 18px rgba(255,150,0,.95),0 0 36px rgba(255,43,214,.65);
+  opacity:0;transform:scale(.85);transition:.25s transform,.25s opacity
+}
+.viral-big.show{opacity:1;transform:scale(1) rotate(-1.5deg)}
+.viral-sub{
+  max-width:92%;padding:8px 14px;border-radius:12px;text-align:center;font-weight:700;
+  font-size:clamp(.9rem,2.4vw,1.25rem);
+  background:rgba(2,6,23,.78);border:1px solid rgba(0,240,255,.45);color:#e0f7ff;
+  box-shadow:0 0 20px rgba(0,240,255,.25);opacity:0;transition:.25s opacity
+}
+.viral-sub.show{opacity:1}
+
+.stage-floating-btns{
+  position:absolute;right:10px;bottom:10px;z-index:6;display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end
+}
+.icon-btn{
+  width:var(--touch);height:var(--touch);border-radius:14px;border:1px solid var(--line);
+  background:rgba(3,10,28,.84);color:var(--cyan);font-size:1.15rem;cursor:pointer;
+  display:grid;place-items:center;backdrop-filter:blur(6px);transition:.15s transform,.15s border-color
+}
+.icon-btn:hover{border-color:var(--cyan);transform:translateY(-1px)}
+.icon-btn.active{background:rgba(0,240,255,.25);color:#fff}
+
+/* Fullscreen / Clean / Shorts Mode */
+body.clean-active{overflow:hidden}
+body.clean-active .topbar,
+body.clean-active .inspector,
+body.clean-active .transport-bar,
+body.clean-active .telemetry-grid,
+body.clean-active .section-tabs-bar,
+body.clean-active .lower-sections{display:none!important}
+body.clean-active .app{max-width:none;padding:0;gap:0;height:100dvh}
+body.clean-active .studio-grid{display:block;height:100%}
+body.clean-active .stage-card{border:0;border-radius:0;padding:0;height:100%;background:#01040f}
+body.clean-active .stage-wrap,
+body.clean-active .stage-wrap.aspect-9-16,
+body.clean-active .stage-wrap.aspect-16-9{
+  width:100vw;height:100dvh;max-height:100dvh;aspect-ratio:auto;border:0;border-radius:0;margin:0
+}
+body.clean-active.hud-hidden .stage-floating-btns,
+body.clean-active.hud-hidden .hud-top{opacity:0!important;pointer-events:none}
+
+/* Transport & Telemetry */
+.transport-bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.telemetry-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:8px}
+.stat-box{
+  background:rgba(6,15,40,.75);border:1px solid rgba(0,240,255,.16);border-radius:12px;padding:8px 10px
+}
+.stat-box span{display:block;font-size:.7rem;text-transform:uppercase;letter-spacing:.6px;color:var(--muted)}
+.stat-box strong{font-family:var(--mono);font-size:1rem;color:var(--cyan)}
+.stat-box.up strong{color:#4ade80}
+.stat-box.down strong{color:#fb923c}
+
+/* Right Smart Accordion Panel */
+.inspector{
+  background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:10px;
+  display:flex;flex-direction:column;gap:8px;max-height:calc(100dvh - 96px);overflow-y:auto
+}
+@media(max-width:640px){
+  .inspector{
+    position:fixed;top:0;right:0;bottom:0;width:min(92vw,380px);max-height:100dvh;z-index:80;
+    border-radius:20px 0 0 20px;transform:translateX(104%);transition:.26s transform;
+    box-shadow:-16px 0 40px rgba(0,0,0,.65)
+  }
+  .inspector.open{transform:translateX(0)}
+}
+.drawer-backdrop{
+  display:none;position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:75;backdrop-filter:blur(2px)
+}
+.drawer-backdrop.show{display:block}
+
+.acc-item{border:1px solid rgba(0,240,255,.16);border-radius:14px;background:rgba(5,13,34,.72);overflow:hidden}
+.acc-head{
+  width:100%;min-height:var(--touch);padding:10px 12px;border:0;background:rgba(12,26,64,.75);
+  display:flex;align-items:center;justify-content:space-between;font-weight:700;font-size:.9rem;cursor:pointer
+}
+.acc-body{padding:10px 12px;display:none;flex-direction:column;gap:10px}
+.acc-item.open .acc-body{display:flex}
+
+.ctrl-row{display:flex;flex-direction:column;gap:4px}
+.ctrl-label{display:flex;justify-content:space-between;font-size:.84rem}
+.ctrl-label output{font-family:var(--mono);color:var(--cyan);font-weight:700}
+input[type=range]{width:100%;height:28px;accent-color:var(--cyan);cursor:pointer}
+select{
+  min-height:var(--touch);padding:0 10px;border-radius:10px;border:1px solid var(--line);
+  background:#07122e;color:var(--text);width:100%
+}
+.grid-2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.grid-3{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.check-row{display:flex;align-items:center;gap:8px;min-height:var(--touch);font-size:.85rem;cursor:pointer}
+.check-row input{width:20px;height:20px;accent-color:var(--cyan)}
+
+/* Lower Sections: Charts, Education, Certificate */
+.lower-sections{display:flex;flex-direction:column;gap:12px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:14px}
+.card h2{margin:0 0 10px;font-size:1.08rem;display:flex;align-items:center;gap:8px}
+.charts-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:10px}
+.chart-card{background:rgba(3,9,26,.78);border:1px solid rgba(0,240,255,.16);border-radius:14px;padding:10px}
+.chart-card h3{margin:0 0 6px;font-size:.86rem;color:var(--muted)}
+.chart-box{position:relative;height:190px}
+
+.edu-tabs{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+.edu-panel{display:none;background:rgba(4,12,32,.7);border:1px solid rgba(0,240,255,.15);border-radius:14px;padding:14px}
+.edu-panel.active{display:block}
+.formula-big{
+  font-family:var(--mono);font-size:clamp(1rem,2.5vw,1.45rem);padding:12px;border-radius:12px;
+  background:rgba(0,240,255,.07);border:1px dashed rgba(0,240,255,.35);text-align:center;margin:10px 0
+}
+.quiz-opt{
+  width:100%;min-height:var(--touch);text-align:left;padding:10px 12px;border-radius:12px;
+  border:1px solid var(--line);background:rgba(10,22,56,.75);cursor:pointer;margin-bottom:6px
+}
+.quiz-opt.ok{border-color:#22c55e;background:rgba(34,197,94,.2)}
+.quiz-opt.bad{border-color:#ef4444;background:rgba(239,68,68,.2)}
+
+.cert-box{
+  border:2px solid rgba(0,240,255,.45);border-radius:16px;padding:20px;text-align:center;
+  background:radial-gradient(circle at top,rgba(0,240,255,.14),rgba(7,15,38,.92))
+}
+.cert-box input{
+  min-height:var(--touch);padding:0 12px;border-radius:10px;border:1px solid var(--line);
+  background:#050d24;color:#fff;text-align:center;font-weight:700;max-width:320px;width:100%
+}
+
+/* Modal */
+.modal{position:fixed;inset:0;z-index:100;background:rgba(1,4,15,.82);backdrop-filter:blur(6px);display:none;align-items:center;justify-content:center;padding:14px}
+.modal.open{display:flex}
+.modal-dialog{background:var(--panel2);border:1px solid var(--cyan);border-radius:18px;padding:18px;max-width:560px;width:100%;max-height:88dvh;overflow-y:auto}
+</style>
+</head>
+<body>
+<div class="app" id="appRoot">
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-badge">🛰</div>
+      <div>
+        <h1 data-i18n="appTitle">BiliMal Doppler 3D Studio</h1>
+        <small data-i18n="appSub">AI Cinematic Physics · Shorts &amp; Long-Form Lab</small>
+      </div>
+    </div>
+    <div class="top-controls">
+      <div class="lang-group" role="group" aria-label="Language">
+        <button class="lang-btn active" data-lang="ky">KY</button>
+        <button class="lang-btn" data-lang="ru">RU</button>
+        <button class="lang-btn" data-lang="en">EN</button>
+      </div>
+      <button class="btn hot" id="btnHotShorts" data-i18n="hotShorts">🔥 HOT SHORTS</button>
+      <button class="btn cine" id="btnCinema" data-i18n="aiCinema">🎬 AI CINEMA</button>
+      <button class="btn primary" id="btnClean" data-i18n="cleanScreen">⛶ Таза экран</button>
+      <button class="btn" id="btnOpenPanel" data-i18n="controls">⚙ Панель</button>
+      <button class="btn" id="btnInstall" style="display:none" data-i18n="installApp">📲 Install App</button>
+    </div>
+  </header>
+
+  <main class="studio-grid">
+    <section class="stage-card">
+      <div class="stage-wrap" id="stageWrap">
+        <canvas id="glCanvas"></canvas>
+
+        <div class="hud-top">
+          <div class="hud-badges">
+            <span class="pill green" id="badgeMotion">APPROACHING</span>
+            <span class="pill orange" id="badgeMach">Mach 0.52</span>
+            <span class="pill pink" id="badgeCam">CAM: AI CINEMA</span>
+            <span class="pill" id="badgeQual">QUAL: HIGH · 60FPS</span>
+            <span class="pill rec" id="badgeRec" style="display:none">● REC 00:00</span>
+          </div>
+        </div>
+
+        <div class="viral-overlay" id="viralOverlay">
+          <div class="viral-big" id="viralBig">HOW DOES THIS WORK?! 🤯</div>
+          <div class="viral-sub" id="viralSub"></div>
+        </div>
+
+        <div class="stage-floating-btns">
+          <button class="icon-btn" id="btnQuickCine" title="AI Cinema">🎬</button>
+          <button class="icon-btn" id="btnQuickShorts" title="9:16 Shorts">📱</button>
+          <button class="icon-btn" id="btnQuickLong" title="16:9 Long Video">🖥</button>
+          <button class="icon-btn" id="btnQuickRec" title="Record Video">⏺</button>
+          <button class="icon-btn" id="btnResetCam" title="Reset Camera">⟲</button>
+        </div>
+      </div>
+
+      <div class="transport-bar">
+        <button class="btn primary" id="btnPlay" data-i18n="play">▶ Ойнотуу</button>
+        <button class="btn" id="btnPause" data-i18n="pause">⏸ Тыным</button>
+        <button class="btn" id="btnReset" data-i18n="reset">🔄 Баштан</button>
+        <button class="btn" id="btnAudio" data-i18n="soundOn">🔊 Үн</button>
+        <button class="btn" id="btnRefTone" data-i18n="refTone">🎵 Баштапкы тон</button>
+        <button class="btn" id="btnAspect916">9:16 Shorts</button>
+        <button class="btn" id="btnAspect169">16:9 Long (1h)</button>
+        <button class="btn" id="btnBattery" data-i18n="batteryMode">🔋 Battery Saver</button>
+      </div>
+
+      <div class="telemetry-grid">
+        <div class="stat-box up"><span data-i18n="obsFreq">Угулган жыштык (f′)</span><strong id="stFobs">0.0 Hz</strong></div>
+        <div class="stat-box"><span data-i18n="srcFreq">Чыныгы жыштык (f)</span><strong id="stFact">520.0 Hz</strong></div>
+        <div class="stat-box"><span data-i18n="waveLen">Толкун узундугу (λ′)</span><strong id="stLam">0.00 m</strong></div>
+        <div class="stat-box"><span data-i18n="machNum">Мах саны</span><strong id="stMach">0.52</strong></div>
+        <div class="stat-box"><span data-i18n="shiftCents">Доплер жылышуу</span><strong id="stShift">+0 cents</strong></div>
+        <div class="stat-box"><span data-i18n="relVel">Салыштырма ылдамдык</span><strong id="stRelV">0 m/s</strong></div>
+        <div class="stat-box"><span data-i18n="distLabel">Аралык</span><strong id="stDist">0 m</strong></div>
+      </div>
+    </section>
+
+    <div class="drawer-backdrop" id="drawerBackdrop"></div>
+    <aside class="inspector open" id="inspectorPanel">
+      <!-- 1. 3D Object & Presets -->
+      <div class="acc-item open">
+        <button class="acc-head" data-acc><span>✈ 3D Объект &amp; Пресеттер</span><span>▾</span></button>
+        <div class="acc-body">
+          <div class="grid-2">
+            <button class="btn active" data-preset="jet">✈ F-35 Fighter</button>
+            <button class="btn" data-preset="car">🏎 Sportscar</button>
+            <button class="btn" data-preset="ambulance">🚑 Ambulance</button>
+            <button class="btn" data-preset="rocket">🚀 SpaceX Rocket</button>
+            <button class="btn" data-preset="train">🚄 Bullet Train</button>
+            <button class="btn" data-preset="moto">🏍 Superbike</button>
+            <button class="btn" data-preset="ship">🚢 Ocean Ship</button>
+            <button class="btn" data-preset="sub"> submarine / Sub</button>
+          </div>
+          <div class="ctrl-row">
+            <label class="ctrl-label"><span>GLTF / GLB Модель жүктөө</span></label>
+            <input type="file" id="glbFileInput" accept=".glb,.gltf" style="font-size:.78rem">
+          </div>
+        </div>
+      </div>
+
+      <!-- 2. Physics Parameters -->
+      <div class="acc-item open">
+        <button class="acc-head" data-acc><span>⚛ Физика параметрлери</span><span>▾</span></button>
+        <div class="acc-body">
+          <div class="ctrl-row">
+            <div class="ctrl-label"><span data-i18n="srcSpeed">Булак ылдамдыгы (vs)</span><output id="outSrc">180 m/s</output></div>
+            <input type="range" id="slSrc" min="0" max="650" step="1" value="180">
+          </div>
+          <div class="ctrl-row">
+            <div class="ctrl-label"><span data-i18n="obsSpeed">Байкоочу ылдамдыгы (vo)</span><output id="outObs">0 m/s</output></div>
+            <input type="range" id="slObs" min="0" max="250" step="1" value="0">
+          </div>
+          <div class="ctrl-row">
+            <div class="ctrl-label"><span data-i18n="freqLabel">Жыштык (f)</span><output id="outFreq">520 Hz</output></div>
+            <input type="range" id="slFreq" min="120" max="2400" step="10" value="520">
+          </div>
+          <div class="ctrl-row">
+            <div class="ctrl-label"><span data-i18n="soundLabel">Үн ылдамдыгы (v)</span><output id="outSound">343 m/s</output></div>
+            <input type="range" id="slSound" min="200" max="1500" step="1" value="343">
+          </div>
+          <div class="ctrl-row">
+            <div class="ctrl-label"><span data-i18n="simSpeed">Симуляция ылдамдыгы</span><output id="outSim">1.5×</output></div>
+            <input type="range" id="slSim" min="0.1" max="5" step="0.05" value="1.5">
+          </div>
+          <div class="grid-2">
+            <select id="selDirS">
+              <option value="1">Булак: → Оңго</option>
+              <option value="-1">Булак: ← Солго</option>
+            </select>
+            <select id="selDirO">
+              <option value="-1">Байкоочу: ← Солго</option>
+              <option value="1">Байкоочу: → Оңго</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      <!-- 3. Doppler Visualization Modes -->
+      <div class="acc-item open">
+        <button class="acc-head" data-acc><span>🌊 Толкун визуализациясы</span><span>▾</span></button>
+        <div class="acc-body">
+          <select id="selWaveMode">
+            <option value="rings">1. Wave Rings</option>
+            <option value="shock">2. Shock Waves</option>
+            <option value="density">3. Wave Density Field</option>
+            <option value="heatmap">4. Pressure Heat Map</option>
+            <option value="particles">5. Particle Waves</option>
+            <option value="energy">6. 3D Energy Field</option>
+            <option value="sonicboom">7. Sonic Boom Visualization</option>
+            <option value="machcone">8. Mach Cone Rendering</option>
+          </select>
+          <div class="ctrl-row">
+            <div class="ctrl-label"><span>Толкун тыгыздыгы / Саны</span><output id="outWaveDensity">1.0×</output></div>
+            <input type="range" id="slWaveDensity" min="0.4" max="2.5" step="0.1" value="1.0">
+          </div>
+        </div>
+      </div>
+
+      <!-- 4. AI Camera & Cinema Director -->
+      <div class="acc-item open">
+        <button class="acc-head" data-acc><span>🎥 AI Камера &amp; Кино Студия</span><span>▾</span></button>
+        <div class="acc-body">
+          <select id="selCamMode">
+            <option value="ai">10. Cinematic AI Camera (Auto)</option>
+            <option value="follow">1. Follow Camera</option>
+            <option value="chase">2. Chase Camera</option>
+            <option value="cockpit">3. Cockpit Camera</option>
+            <option value="observer">4. Observer Camera</option>
+            <option value="drone">5. Drone Camera</option>
+            <option value="satellite">6. Satellite Camera</option>
+            <option value="orbit">7. Orbit Camera</option>
+            <option value="fpv">8. FPV Camera</option>
+            <option value="helicopter">9. Helicopter Camera</option>
+          </select>
+          <label class="check-row"><input type="checkbox" id="chkAutoExplain" checked><span data-i18n="autoExplain">Автоматтык AI сценарий (Explain)</span></label>
+          <label class="check-row"><input type="checkbox" id="chkViralText" checked><span data-i18n="viralText">Shorts / Viral жаркылдак тексттер</span></label>
+          <label class="check-row"><input type="checkbox" id="chkCineMusic" checked><span>Кинематографиялык саундтрек</span></label>
+        </div>
+      </div>
+
+      <!-- 5. Visual Pipeline & Quality -->
+      <div class="acc-item">
+        <button class="acc-head" data-acc><span>✨ Визуал &amp; Сапат (NASA/Discovery)</span><span>▾</span></button>
+        <div class="acc-body">
+          <select id="selQuality">
+            <option value="auto">Adaptive Auto Quality</option>
+            <option value="ultra">Ultra (Bloom + Rays + DoF + High Particles)</option>
+            <option value="high">High (60/120 FPS Balanced)</option>
+            <option value="low">Low (Battery / Weak Phone)</option>
+          </select>
+          <label class="check-row"><input type="checkbox" id="chkBloom" checked><span>Bloom &amp; Neon Glow</span></label>
+          <label class="check-row"><input type="checkbox" id="chkGodRays" checked><span>Volumetric God Rays &amp; Flare</span></label>
+          <label class="check-row"><input type="checkbox" id="chkMotionBlur" checked><span>Motion Blur &amp; DoF</span></label>
+          <label class="check-row"><input type="checkbox" id="chkSSR" checked><span>Reflections &amp; AO</span></label>
+        </div>
+      </div>
+
+      <!-- 6. Video Recording & Export Studio -->
+      <div class="acc-item">
+        <button class="acc-head" data-acc><span>⏺ Видео Экспорт Студиясы</span><span>▾</span></button>
+        <div class="acc-body">
+          <div class="grid-2">
+            <select id="selRes">
+              <option value="1080">1080p Full HD</option>
+              <option value="720">720p HD</option>
+              <option value="1440">1440p 2K</option>
+              <option value="2160">4K UHD</option>
+            </select>
+            <select id="selFps">
+              <option value="60">60 FPS</option>
+              <option value="30">30 FPS</option>
+              <option value="120">120 FPS</option>
+            </select>
+          </div>
+          <div class="grid-2">
+            <select id="selFormat">
+              <option value="webm">WebM (VP9/Opus)</option>
+              <option value="mp4">MP4 (H.264/AAC)</option>
+            </select>
+            <select id="selDuration">
+              <option value="0">Manual Stop</option>
+              <option value="30">30 sec Shorts</option>
+              <option value="60">1 min</option>
+              <option value="300">5 min</option>
+              <option value="600">10 min</option>
+              <option value="3600">1 hour Long</option>
+            </select>
+          </div>
+          <div class="grid-2">
+            <button class="btn primary" id="btnStartRec">⏺ Тартууну баштоо</button>
+            <button class="btn danger" id="btnStopRec" disabled>⏹ Токтотуу &amp; Жүктөө</button>
+          </div>
+        </div>
+      </div>
+    </aside>
+  </main>
+
+  <section class="lower-sections">
+    <!-- Real-time Charts -->
+    <div class="card">
+      <h2>📈 Реал-тайм Физика Графиктери (Zoom &amp; CSV Export)</h2>
+      <div class="transport-bar" style="margin-bottom:10px">
+        <button class="btn" id="btnZoomIn">🔍 + Zoom</button>
+        <button class="btn" id="btnZoomOut">🔎 - Zoom</button>
+        <button class="btn" id="btnExportCsv">📥 CSV Экспорт</button>
+      </div>
+      <div class="charts-grid">
+        <div class="chart-card"><h3>Observed vs Actual Frequency (Hz)</h3><div class="chart-box"><canvas id="chartFreq"></canvas></div></div>
+        <div class="chart-card"><h3>Wavelength λ′ (m)</h3><div class="chart-box"><canvas id="chartWave"></canvas></div></div>
+        <div class="chart-card"><h3>Mach Number &amp; Shift (cents)</h3><div class="chart-box"><canvas id="chartMach"></canvas></div></div>
+        <div class="chart-card"><h3>Radial Relative Velocity &amp; Distance</h3><div class="chart-box"><canvas id="chartKin"></canvas></div></div>
+      </div>
+    </div>
+
+    <!-- Education, Practice, Quiz & Certificate -->
+    <div class="card">
+      <h2>🎓 Билим Берүү Лабораториясы · Теория, Практика, Тест &amp; Сертификат</h2>
+      <div class="edu-tabs">
+        <button class="btn active" data-edutab="theory">📘 Теория &amp; Формула</button>
+        <button class="btn" data-edutab="practice">🧪 Практикалык Мисалдар</button>
+        <button class="btn" data-edutab="quiz">📝 Интерактивдүү Тест</button>
+        <button class="btn" data-edutab="cert">🏆 Сертификат</button>
+      </div>
+
+      <div class="edu-panel active" id="tab-theory">
+        <p><strong>Доплер эффектиси</strong> — үн же толкун булагы менен байкоочунун ортосундагы салыштырма кыймылдан улам байкоочуга жеткен жыштыктын жана толкун узундугунун өзгөрүшү.</p>
+        <div class="formula-big">f′ = f · (v ± v<sub>o</sub>) / (v ∓ v<sub>s</sub>) &nbsp;&nbsp;|&nbsp;&nbsp; λ′ = (v ∓ v<sub>s</sub>) / f &nbsp;&nbsp;|&nbsp;&nbsp; Ma = v<sub>s</sub> / v</div>
+        <ul>
+          <li>Булак байкоочуга жакындаганда толкун фронттору кысылат → <b>f′ &gt; f</b> (үн жукарат/жогорулайт).</li>
+          <li>Булак алыстаганда толкун фронттору созулат → <b>f′ &lt; f</b> (үн жоонойт/төмөндөйт).</li>
+          <li><b>Ma &gt; 1</b> болгондо үндөн ылдам кыймыл жаралып, <b>Мах конусу</b> жана <b>соккулук толкун (Sonic Boom)</b> пайда болот.</li>
+        </ul>
+      </div>
+
+      <div class="edu-panel" id="tab-practice">
+        <p>Төмөнкү сценарийлерди бир баскыч менен жүктөп, симуляциядан жана графиктен салыштырыңыз:</p>
+        <div class="grid-3">
+          <button class="btn" id="exApproach">Мисал 1: Жакындоо (v<sub>s</sub>=120 m/s)</button>
+          <button class="btn" id="exRecede">Мисал 2: Алыстоо (dirS=-1)</button>
+          <button class="btn" id="exSonic">Мисал 3: Мах 1.4 Sonic Boom</button>
+        </div>
+        <p id="practiceCalc" style="margin-top:10px;font-family:var(--mono);color:var(--cyan)"></p>
+      </div>
+
+      <div class="edu-panel" id="tab-quiz">
+        <div id="quizContainer"></div>
+      </div>
+
+      <div class="edu-panel" id="tab-cert">
+        <div class="cert-box">
+          <h3>BILI MAL · DOPPLER 3D PHYSICS STUDIO CERTIFICATE</h3>
+          <p>Аты-жөнүңүздү жазыңыз жана тестирлөө/лаборатория жыйынтыгы боюнча сертификат алыңыз:</p>
+          <input type="text" id="certNameInput" placeholder="Аты-жөнүңүз (мис: Асан уулу Нурбек)">
+          <div style="margin-top:12px;display:flex;gap:8px;justify-content:center;flex-wrap:wrap">
+            <button class="btn primary" id="btnGenCert">🏆 Сертификат түзүү</button>
+            <button class="btn" id="btnPrintCert">🖨 Басып чыгаруу / PDF</button>
+          </div>
+          <div id="certPreview" style="margin-top:14px"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+</div>
+
+<div class="modal" id="infoModal">
+  <div class="modal-dialog">
+    <h3 id="modalTitle"></h3>
+    <p id="modalBody"></p>
+    <button class="btn primary" id="modalClose">OK</button>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/EffectComposer.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/RenderPass.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/UnrealBloomPass.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/ShaderPass.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/environments/RoomEnvironment.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+
+<script>
+(function(){
+"use strict";
+
+/* =========================================================================
+   PWA MANIFEST & OFFLINE CACHE SETUP (SINGLE-FILE PRODUCTION READY)
+   ========================================================================= */
+(function setupPWA(){
+  try{
+    const manifest = {
+      name: "BiliMal Doppler 3D Physics Studio",
+      short_name: "Doppler 3D",
+      start_url: "./",
+      display: "standalone",
+      background_color: "#020617",
+      theme_color: "#00f0ff",
+      icons: [{
+        src: "data:image/svg+xml," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128"><rect width="128" height="128" rx="28" fill="#040b24"/><circle cx="64" cy="64" r="38" fill="none" stroke="#00f0ff" stroke-width="6"/><circle cx="64" cy="64" r="18" fill="none" stroke="#ff6a00" stroke-width="5"/><circle cx="64" cy="64" r="7" fill="#fff"/></svg>'),
+        sizes: "128x128", type: "image/svg+xml"
+      }]
+    };
+    const mBlob = new Blob([JSON.stringify(manifest)], {type:"application/json"});
+    const link = document.createElement("link");
+    link.rel = "manifest"; link.href = URL.createObjectURL(mBlob);
+    document.head.appendChild(link);
+  }catch(_){}
+
+  if("serviceWorker" in navigator){
+    const swCode = `
+      const CACHE = "bilimal-doppler-v1";
+      self.addEventListener("install", e => {
+        e.waitUntil(caches.open(CACHE).then(c => c.addAll(["./"]).catch(()=>{})));
+        self.skipWaiting();
+      });
+      self.addEventListener("activate", e => {
+        e.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k=>k!==CACHE).map(k=>caches.delete(k)))));
+        self.clients.claim();
+      });
+      self.addEventListener("fetch", e => {
+        if(e.request.method !== "GET") return;
+        e.respondWith(
+          caches.match(e.request).then(cached => cached || fetch(e.request).then(resp => {
+            const copy = resp.clone();
+            caches.open(CACHE).then(c => c.put(e.request, copy)).catch(()=>{});
+            return resp;
+          }).catch(()=>cached))
+        );
+      });
+    `;
+    try{
+      const swUrl = URL.createObjectURL(new Blob([swCode], {type:"application/javascript"}));
+      navigator.serviceWorker.register(swUrl).catch(()=>{});
+    }catch(_){}
+  }
+
+  let deferredPrompt = null;
+  window.addEventListener("beforeinstallprompt", e => {
+    e.preventDefault();
+    deferredPrompt = e;
+    const btn = document.getElementById("btnInstall");
+    if(btn) btn.style.display = "inline-flex";
+  });
+  const btnInstall = document.getElementById("btnInstall");
+  if(btnInstall){
+    btnInstall.addEventListener("click", async () => {
+      if(!deferredPrompt) return;
+      deferredPrompt.prompt();
+      await deferredPrompt.userChoice;
+      deferredPrompt = null;
+      btnInstall.style.display = "none";
+    });
+  }
+})();
+
+/* =========================================================================
+   LOCALIZATION (KY / RU / EN) & AUTO SCRIPT LINES
+   ========================================================================= */
+const I18N = {
+  ky:{
+    appTitle:"BiliMal Doppler 3D Studio",
+    appSub:"AI Cinematic Physics · Shorts & Long-Form Lab",
+    hotShorts:"🔥 HOT SHORTS", aiCinema:"🎬 AI CINEMA", cleanScreen:"⛶ Таза экран",
+    controls:"⚙ Панель", installApp:"📲 Орнотуу",
+    play:"▶ Ойнотуу", pause:"⏸ Тыным", reset:"🔄 Баштан", soundOn:"🔊 Үн", soundOff:"🔇 Үнсүз",
+    refTone:"🎵 Баштапкы тон", batteryMode:"🔋 Батарея үнөм",
+    obsFreq:"Угулган жыштык (f′)", srcFreq:"Чыныгы жыштык (f)", waveLen:"Толкун узундугу (λ′)",
+    machNum:"Мах саны", shiftCents:"Доплер жылышуу", relVel:"Салыштырма ылдамдык", distLabel:"Аралык",
+    srcSpeed:"Булак ылдамдыгы (vs)", obsSpeed:"Байкоочу ылдамдыгы (vo)",
+    freqLabel:"Жыштык (f)", soundLabel:"Үн ылдамдыгы (v)", simSpeed:"Симуляция ылдамдыгы",
+    autoExplain:"Автоматтык AI сценарий (Explain)", viralText:"Shorts / Viral жаркылдак тексттер",
+    script:[
+      "Азыр объект байкоочуга жакындап жатат.",
+      "Толкундар кысылып жатат.",
+      "Ошондуктан жыштык өсүүдө.",
+      "Эми объект алыстоодо.",
+      "Толкундар созулуп жатат.",
+      "Угулган үн төмөндөдү."
+    ],
+    shortsHooks:["HOW DOES THIS WORK?! 🤯","WHY DOES THE SOUND CHANGE?","SONIC BOOM!","WAIT FOR IT...","LISTEN CAREFULLY","LOOK AT THIS 🤯","DOPPLER EFFECT"]
+  },
+  ru:{
+    appTitle:"BiliMal Doppler 3D Studio",
+    appSub:"AI Cinematic Physics · Shorts & Long-Form Lab",
+    hotShorts:"🔥 HOT SHORTS", aiCinema:"🎬 AI CINEMA", cleanScreen:"⛶ Чистый экран",
+    controls:"⚙ Панель", installApp:"📲 Установить",
+    play:"▶ Пуск", pause:"⏸ Пауза", reset:"🔄 Сброс", soundOn:"🔊 Звук", soundOff:"🔇 Без звука",
+    refTone:"🎵 Эталонный тон", batteryMode:"🔋 Экономия батареи",
+    obsFreq:"Наблюдаемая частота (f′)", srcFreq:"Истинная частота (f)", waveLen:"Длина волны (λ′)",
+    machNum:"Число Маха", shiftCents:"Сдвиг Доплера", relVel:"Относит. скорость", distLabel:"Дистанция",
+    srcSpeed:"Скорость источника (vs)", obsSpeed:"Скорость наблюдателя (vo)",
+    freqLabel:"Частота (f)", soundLabel:"Скорость звука (v)", simSpeed:"Скорость симуляции",
+    autoExplain:"Автосценарий AI (Explain)", viralText:"Shorts / Viral титры",
+    script:[
+      "Сейчас объект приближается к наблюдателю.",
+      "Волны сжимаются.",
+      "Поэтому частота растёт.",
+      "Теперь объект удаляется.",
+      "Волны растягиваются.",
+      "Слышимый звук понизился."
+    ],
+    shortsHooks:["HOW DOES THIS WORK?! 🤯","WHY DOES THE SOUND CHANGE?","SONIC BOOM!","WAIT FOR IT...","LISTEN CAREFULLY","LOOK AT THIS 🤯","DOPPLER EFFECT"]
+  },
+  en:{
+    appTitle:"BiliMal Doppler 3D Studio",
+    appSub:"AI Cinematic Physics · Shorts & Long-Form Lab",
+    hotShorts:"🔥 HOT SHORTS", aiCinema:"🎬 AI CINEMA", cleanScreen:"⛶ Clean Screen",
+    controls:"⚙ Controls", installApp:"📲 Install App",
+    play:"▶ Play", pause:"⏸ Pause", reset:"🔄 Reset", soundOn:"🔊 Audio", soundOff:"🔇 Muted",
+    refTone:"🎵 Reference Tone", batteryMode:"🔋 Battery Saver",
+    obsFreq:"Observed Freq (f′)", srcFreq:"Actual Freq (f)", waveLen:"Wavelength (λ′)",
+    machNum:"Mach Number", shiftCents:"Doppler Shift", relVel:"Relative Velocity", distLabel:"Distance",
+    srcSpeed:"Source Speed (vs)", obsSpeed:"Observer Speed (vo)",
+    freqLabel:"Frequency (f)", soundLabel:"Wave Speed (v)", simSpeed:"Simulation Speed",
+    autoExplain:"Auto AI Script (Explain)", viralText:"Shorts / Viral Captions",
+    script:[
+      "The object is now approaching the observer.",
+      "Wavefronts are compressing.",
+      "So the observed frequency increases.",
+      "Now the object is receding.",
+      "Wavefronts are stretching.",
+      "The heard pitch has dropped."
+    ],
+    shortsHooks:["HOW DOES THIS WORK?! 🤯","WHY DOES THE SOUND CHANGE?","SONIC BOOM!","WAIT FOR IT...","LISTEN CAREFULLY","LOOK AT THIS 🤯","DOPPLER EFFECT"]
+  }
+};
+
+/* =========================================================================
+   STATE & DYNAMIC QUALITY / BATTERY MANAGER
+   ========================================================================= */
+const S = {
+  lang:"ky", preset:"jet", vs:180, vo:0, freq:520, sound:343, simScale:1.5,
+  dirS:1, dirO:-1, playing:true, simT:0, wallT:0,
+  xs:-35, xo:0, zo:6.5, emitAccum:0,
+  waveMode:"rings", waveDensity:1.0,
+  camMode:"ai", cinemaActive:false, shortsMode:false, longVideoMode:false,
+  cleanActive:false, hudHidden:false,
+  autoExplain:true, viralText:true, cineMusic:true,
+  qualityMode:"auto", resolvedQuality:"high", batterySaver:false,
+  bloom:true, godRays:true, motionBlur:true, ssr:true,
+  muted:false, refTone:false, volume:0.55,
+  recording:false, recChunks:[], mediaRecorder:null, recStart:0, recTargetSec:0,
+  fpsSmoothed:60, scriptIdx:0, scriptTimer:0, hookIdx:0, hookTimer:0,
+  longCamStep:0, longCamTimer:0, focusObj:false, zoomFactor:1.0
+};
+
+const PRESETS = {
+  jet:       {vs:180, vo:0,  freq:520, sound:343, simScale:1.5,  medium:"sky"},
+  car:       {vs:45,  vo:0,  freq:460, sound:343, simScale:2.4,  medium:"road"},
+  ambulance: {vs:52,  vo:0,  freq:780, sound:343, simScale:2.4,  medium:"road"},
+  rocket:    {vs:420, vo:0,  freq:320, sound:343, simScale:1.3,  medium:"space"},
+  train:     {vs:85,  vo:0,  freq:540, sound:343, simScale:2.0,  medium:"rail"},
+  moto:      {vs:68,  vo:0,  freq:620, sound:343, simScale:2.2,  medium:"road"},
+  ship:      {vs:28,  vo:0,  freq:260, sound:343, simScale:2.8,  medium:"ocean"},
+  sub:       {vs:36,  vo:0,  freq:340, sound:1480,simScale:2.6,  medium:"underwater"}
+};
+
+const t = k => (I18N[S.lang] && I18N[S.lang][k]) || I18N.en[k] || k;
+
+function applyLocalization(){
+  document.documentElement.lang = S.lang;
+  document.querySelectorAll("[data-i18n]").forEach(el => {
+    const key = el.getAttribute("data-i18n");
+    if(key === "soundOn") el.textContent = t(S.muted ? "soundOff" : "soundOn");
+    else el.textContent = t(key);
+  });
+}
+
+/* =========================================================================
+   PHYSICS ENGINE
+   ========================================================================= */
+function computePhysics(){
+  const c = Math.max(50, S.sound);
+  const fAct = S.preset === "ambulance"
+    ? S.freq * (1 + 0.18 * Math.sin(S.wallT * 7.5))
+    : S.freq;
+  const dx = S.xo - S.xs;
+  const dz = S.zo;
+  const dist = Math.max(0.1, Math.hypot(dx, dz) * 10); // meters
+  const nx = dx / Math.max(0.001, Math.hypot(dx, dz));
+  // Positive vsr => source approaching observer
+  const vsr = S.dirS * S.vs * nx;
+  // Positive vor => observer moving toward source
+  const vor = -S.dirO * S.vo * nx;
+  const relVel = vsr + vor;
+  const denom = c - vsr;
+  const num = c + vor;
+  const fObs = (denom > 1 && num > 1) ? fAct * (num / denom) : null;
+  const lam0 = c / fAct;
+  const lamF = denom > 1 ? denom / fAct : null;
+  const mach = S.vs / c;
+  const shiftCents = (fObs && fObs > 0) ? 1200 * Math.log2(fObs / fAct) : 0;
+  return {c, fAct, dist, vsr, vor, relVel, fObs, lam0, lamF, mach, shiftCents};
+}
+
+/* =========================================================================
+   THREE.JS SCENE, HDR ENVIRONMENT, POST-PROCESSING & 3D MODELS
+   ========================================================================= */
+const stageWrap = document.getElementById("stageWrap");
+const canvas = document.getElementById("glCanvas");
+const renderer = new THREE.WebGLRenderer({
+  canvas, antialias:true, powerPreference:"high-performance", preserveDrawingBuffer:true
+});
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.15;
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x03091f);
+scene.fog = new THREE.FogExp2(0x040c28, 0.0075);
+
+const camera = new THREE.PerspectiveCamera(50, 16/9, 0.2, 1600);
+camera.position.set(-14, 13, 32);
+
+const controls = new THREE.OrbitControls(camera, canvas);
+controls.enableDamping = true;
+controls.dampingFactor = 0.07;
+controls.maxPolarAngle = Math.PI * 0.495;
+
+// PMREM HDR-like environment for reflections & metallic PBR
+const pmrem = new THREE.PMREMGenerator(renderer);
+scene.environment = pmrem.fromScene(new THREE.RoomEnvironment(), 0.04).texture;
+
+// Post-processing (Bloom + Volumetric/Flare/DoF/Blur shaders)
+let composer = null, bloomPass = null, fxPass = null;
+function initPostProcessing(){
+  if(!THREE.EffectComposer) return;
+  composer = new THREE.EffectComposer(renderer);
+  const renderPass = new THREE.RenderPass(scene, camera);
+  composer.addPass(renderPass);
+
+  bloomPass = new THREE.UnrealBloomPass(
+    new THREE.Vector2(Math.max(1, canvas.clientWidth), Math.max(1, canvas.clientHeight)),
+    0.75, 0.45, 0.78
+  );
+  composer.addPass(bloomPass);
+
+  const cineShader = {
+    uniforms:{
+      tDiffuse:{value:null},
+      uTime:{value:0},
+      uGodRays:{value:1.0},
+      uFlare:{value:1.0},
+      uBlur:{value:0.35},
+      uSunPos:{value:new THREE.Vector2(0.75, 0.78)}
+    },
+    vertexShader:`
+      varying vec2 vUv;
+      void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }
+    `,
+    fragmentShader:`
+      uniform sampler2D tDiffuse;
+      uniform float uTime, uGodRays, uFlare, uBlur;
+      uniform vec2 uSunPos;
+      varying vec2 vUv;
+      void main(){
+        vec4 base = texture2D(tDiffuse, vUv);
+        vec2 dir = vUv - uSunPos;
+        float dist = length(dir);
+
+        // Volumetric God Rays approximation
+        vec3 rays = vec3(0.0);
+        if(uGodRays > 0.1){
+          for(int i=1;i<=6;i++){
+            float f = float(i) * 0.018;
+            vec3 s = texture2D(tDiffuse, vUv - dir * f).rgb;
+            float lum = max(max(s.r, s.g), s.b);
+            if(lum > 0.72) rays += s * (0.14 / float(i));
+          }
+        }
+
+        // Cinematic Lens Flare & Anamorphic streak
+        vec3 flare = vec3(0.0);
+        if(uFlare > 0.1){
+          float halo = exp(-dist * 7.5) * 0.22;
+          float streak = exp(-abs(vUv.y - uSunPos.y) * 48.0) * exp(-abs(vUv.x - uSunPos.x) * 4.0) * 0.25;
+          flare = vec3(0.35, 0.85, 1.0) * (halo + streak);
+        }
+
+        // Subtle DoF & Radial Motion Blur
+        vec3 col = base.rgb;
+        if(uBlur > 0.05){
+          float edge = smoothstep(0.35, 0.95, dist);
+          vec3 blurSample = texture2D(tDiffuse, vUv - dir * 0.012 * uBlur).rgb;
+          col = mix(col, blurSample, edge * 0.35 * uBlur);
+        }
+
+        col += rays * uGodRays + flare * uFlare;
+        // Subtle vignette
+        col *= (1.0 - 0.18 * smoothstep(0.45, 1.15, dist));
+        gl_FragColor = vec4(col, base.a);
+      }
+    `
+  };
+  fxPass = new THREE.ShaderPass(cineShader);
+  composer.addPass(fxPass);
+}
+initPostProcessing();
+
+// Lights & Dynamic Shadows
+const hemiLight = new THREE.HemisphereLight(0x7dd3fc, 0x090d1e, 1.15);
+scene.add(hemiLight);
+const dirLight = new THREE.DirectionalLight(0xffffff, 2.1);
+dirLight.position.set(26, 38, 22);
+dirLight.castShadow = true;
+dirLight.shadow.mapSize.set(1024, 1024);
+dirLight.shadow.camera.near = 2; dirLight.shadow.camera.far = 140;
+const dCam = 48;
+dirLight.shadow.camera.left = -dCam; dirLight.shadow.camera.right = dCam;
+dirLight.shadow.camera.top = dCam; dirLight.shadow.camera.bottom = -dCam;
+scene.add(dirLight);
+
+const srcPointLight = new THREE.PointLight(0x00f0ff, 3.2, 28);
+scene.add(srcPointLight);
+
+// Dynamic Volumetric Clouds & Sun Disc
+const sunMesh = new THREE.Mesh(
+  new THREE.SphereGeometry(4.5, 24, 24),
+  new THREE.MeshBasicMaterial({color:0xfff3b0})
+);
+sunMesh.position.set(65, 55, -80);
+scene.add(sunMesh);
+
+const cloudGroup = new THREE.Group();
+const cloudGeo = new THREE.IcosahedronGeometry(1, 2);
+const cloudMat = new THREE.MeshStandardMaterial({
+  color:0x1e3a6e, emissive:0x0c1b3a, roughness:0.9, metalness:0.05, transparent:true, opacity:0.55
+});
+const cloudCount = 32;
+const cloudInst = new THREE.InstancedMesh(cloudGeo, cloudMat, cloudCount);
+const cloudData = [];
+const _dummy = new THREE.Object3D();
+for(let i=0;i<cloudCount;i++){
+  const cx = (Math.random()-0.5)*160;
+  const cy = 14 + Math.random()*18;
+  const cz = -45 + (Math.random()-0.5)*90;
+  const sx = 6 + Math.random()*10;
+  const sy = 2.2 + Math.random()*2.5;
+  const sz = 4 + Math.random()*7;
+  cloudData.push({cx,cy,cz,sx,sy,sz,spd:1.2+Math.random()*2});
+  _dummy.position.set(cx,cy,cz); _dummy.scale.set(sx,sy,sz); _dummy.updateMatrix();
+  cloudInst.setMatrixAt(i, _dummy.matrix);
+}
+cloudGroup.add(cloudInst);
+scene.add(cloudGroup);
+
+// Environment Ground / Ocean / Underwater floor
+const envPlane = new THREE.Mesh(
+  new THREE.PlaneGeometry(420, 420, 48, 48),
+  new THREE.MeshStandardMaterial({
+    color:0x071530, emissive:0x030918, roughness:0.35, metalness:0.75
+  })
+);
+envPlane.rotation.x = -Math.PI/2;
+envPlane.position.y = -2.2;
+envPlane.receiveShadow = true;
+scene.add(envPlane);
+
+const gridHelper = new THREE.GridHelper(220, 44, 0x00f0ff, 0x102a5c);
+gridHelper.position.y = -2.14;
+gridHelper.material.transparent = true;
+gridHelper.material.opacity = 0.28;
+scene.add(gridHelper);
+
+// Observer 3D Character
+const observerGroup = new THREE.Group();
+(function buildObserver(){
+  const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.45, 1.1, 6, 12),
+    new THREE.MeshStandardMaterial({color:0xff2bd6, emissive:0x831843, emissiveIntensity:0.7, roughness:0.3}));
+  body.position.y = 1.0; body.castShadow = true;
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.42, 16, 16),
+    new THREE.MeshStandardMaterial({color:0xffb0eb, emissive:0x9d174d, emissiveIntensity:0.5}));
+  head.position.y = 2.15; head.castShadow = true;
+  const ring = new THREE.Mesh(new THREE.RingGeometry(1.1, 1.45, 32),
+    new THREE.MeshBasicMaterial({color:0xff2bd6, side:THREE.DoubleSide, transparent:true, opacity:0.65}));
+  ring.rotation.x = -Math.PI/2; ring.position.y = -2.05;
+  observerGroup.add(body, head, ring);
+})();
+scene.add(observerGroup);
+
+/* =========================================================================
+   8 DISTINCT 3D OBJECT BUILDERS (INSTANCED / GROUPED + GLTF LOADER)
+   ========================================================================= */
+const sourceRoot = new THREE.Group();
+scene.add(sourceRoot);
+const modelCache = {};
+let customGlbModel = null;
+const gltfLoader = THREE.GLTFLoader ? new THREE.GLTFLoader() : null;
+
+function matGlow(color, emissive, metalness=0.75, roughness=0.25){
+  return new THREE.MeshStandardMaterial({
+    color, emissive, emissiveIntensity:0.85, metalness, roughness
+  });
+}
+
+function buildPresetModel(type){
+  if(modelCache[type]) return modelCache[type];
+  const g = new THREE.Group();
+  const hull = matGlow(0x1e293b, 0x0284c7, 0.85, 0.22);
+  const accent = matGlow(0x00f0ff, 0x00f0ff, 0.4, 0.2);
+  const hot = new THREE.MeshBasicMaterial({color:0xff6a00});
+
+  if(type === "jet"){
+    // F-35 style fighter
+    const fuse = new THREE.Mesh(new THREE.ConeGeometry(0.9, 7.5, 6), hull);
+    fuse.rotation.z = -Math.PI/2; fuse.castShadow = true;
+    const wing = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.14, 7.2), hull);
+    wing.position.set(-0.4, 0, 0); wing.castShadow = true;
+    const tailL = new THREE.Mesh(new THREE.BoxGeometry(1.4, 1.5, 0.14), accent);
+    tailL.position.set(-2.6, 0.8, 1.3); tailL.rotation.x = 0.35;
+    const tailR = tailL.clone(); tailR.position.z = -1.3; tailR.rotation.x = -0.35;
+    const flame = new THREE.Mesh(new THREE.ConeGeometry(0.65, 3.6, 14), hot);
+    flame.rotation.z = Math.PI/2; flame.position.set(-5.3, 0, 0); flame.name = "flame";
+    g.add(fuse, wing, tailL, tailR, flame);
+  } else if(type === "car"){
+    const body = new THREE.Mesh(new THREE.BoxGeometry(5.6, 1.1, 2.4), matGlow(0xdc2626, 0x7f1d1d, 0.8, 0.2));
+    body.position.y = 0.6; body.castShadow = true;
+    const cabin = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.85, 2.0), accent);
+    cabin.position.set(-0.2, 1.45, 0); cabin.castShadow = true;
+    const wheels = [];
+    const wGeo = new THREE.CylinderGeometry(0.65, 0.65, 0.45, 20); wGeo.rotateX(Math.PI/2);
+    const wMat = new THREE.MeshStandardMaterial({color:0x0f172a, roughness:0.7});
+    [[-1.8,-0.2,1.25],[-1.8,-0.2,-1.25],[1.8,-0.2,1.25],[1.8,-0.2,-1.25]].forEach(p=>{
+      const w = new THREE.Mesh(wGeo, wMat); w.position.set(...p); w.castShadow = true;
+      g.add(w); wheels.push(w);
+    });
+    g.userData.wheels = wheels;
+    g.add(body, cabin);
+  } else if(type === "ambulance"){
+    const box = new THREE.Mesh(new THREE.BoxGeometry(5.8, 2.2, 2.5), matGlow(0xf8fafc, 0x1e3a8a, 0.35, 0.3));
+    box.position.y = 1.1; box.castShadow = true;
+    const stripe = new THREE.Mesh(new THREE.BoxGeometry(5.9, 0.32, 2.58), new THREE.MeshBasicMaterial({color:0xff2a4b}));
+    stripe.position.y = 1.1;
+    const beacon = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.35, 0.45, 16), new THREE.MeshBasicMaterial({color:0x38bdf8}));
+    beacon.position.set(1.5, 2.42, 0); beacon.name = "beacon";
+    const wheels = [];
+    const wGeo = new THREE.CylinderGeometry(0.68, 0.68, 0.45, 18); wGeo.rotateX(Math.PI/2);
+    const wMat = new THREE.MeshStandardMaterial({color:0x111827});
+    [[-1.9,-0.2,1.3],[-1.9,-0.2,-1.3],[1.9,-0.2,1.3],[1.9,-0.2,-1.3]].forEach(p=>{
+      const w = new THREE.Mesh(wGeo, wMat); w.position.set(...p); g.add(w); wheels.push(w);
+    });
+    g.userData.wheels = wheels;
+    g.add(box, stripe, beacon);
+  } else if(type === "rocket"){
+    const stage1 = new THREE.Mesh(new THREE.CylinderGeometry(1.05, 1.05, 9.5, 24), matGlow(0xe2e8f0, 0x3b82f6, 0.7, 0.25));
+    stage1.rotation.z = -Math.PI/2; stage1.castShadow = true;
+    const nose = new THREE.Mesh(new THREE.ConeGeometry(1.05, 2.6, 24), accent);
+    nose.rotation.z = -Math.PI/2; nose.position.set(6.0, 0, 0);
+    const plume = new THREE.Mesh(new THREE.ConeGeometry(1.15, 5.5, 20), hot);
+    plume.rotation.z = Math.PI/2; plume.position.set(-7.4, 0, 0); plume.name = "flame";
+    g.add(stage1, nose, plume);
+  } else if(type === "train"){
+    const body = new THREE.Mesh(new THREE.BoxGeometry(9.0, 2.0, 2.4), matGlow(0xe2e8f0, 0x00f0ff, 0.75, 0.2));
+    body.position.y = 0.8; body.castShadow = true;
+    const nose = new THREE.Mesh(new THREE.ConeGeometry(1.4, 3.2, 16), accent);
+    nose.rotation.z = -Math.PI/2; nose.position.set(6.0, 0.8, 0);
+    g.add(body, nose);
+  } else if(type === "moto"){
+    const frame = new THREE.Mesh(new THREE.BoxGeometry(3.0, 0.9, 0.9), matGlow(0xf97316, 0xc2410c, 0.8, 0.2));
+    frame.position.y = 0.6; frame.castShadow = true;
+    const wheels = [];
+    const wGeo = new THREE.TorusGeometry(0.65, 0.22, 12, 24);
+    const wMat = new THREE.MeshStandardMaterial({color:0x111827, roughness:0.6});
+    [[-1.15,-0.2,0],[1.15,-0.2,0]].forEach(p=>{
+      const w = new THREE.Mesh(wGeo, wMat); w.position.set(...p); g.add(w); wheels.push(w);
+    });
+    g.userData.wheels = wheels;
+    g.add(frame);
+  } else if(type === "ship"){
+    const hullM = new THREE.Mesh(new THREE.BoxGeometry(10.5, 2.0, 3.0), matGlow(0x1e3a8a, 0x0284c7, 0.6, 0.35));
+    hullM.position.y = 0.3; hullM.castShadow = true;
+    const bridge = new THREE.Mesh(new THREE.BoxGeometry(2.4, 1.8, 2.0), matGlow(0xf8fafc, 0x00f0ff, 0.4, 0.25));
+    bridge.position.set(-2.2, 2.0, 0);
+    g.add(hullM, bridge);
+  } else if(type === "sub"){
+    const tube = new THREE.Mesh(new THREE.CapsuleGeometry(1.3, 6.2, 12, 20), matGlow(0x0f172a, 0x38bdf8, 0.85, 0.25));
+    tube.rotation.z = Math.PI/2; tube.position.y = 0.4; tube.castShadow = true;
+    const tower = new THREE.Mesh(new THREE.BoxGeometry(1.8, 1.6, 1.1), accent);
+    tower.position.set(0.4, 2.0, 0);
+    g.add(tube, tower);
+  }
+
+  modelCache[type] = g;
+  return g;
+}
+
+let activeModel = null;
+function setActivePreset(type){
+  S.preset = type;
+  const p = PRESETS[type] || PRESETS.jet;
+  S.vs = p.vs; S.vo = p.vo; S.freq = p.freq; S.sound = p.sound; S.simScale = p.simScale;
+  syncControlsFromState();
+
+  // Environment adaptation per medium
+  if(p.medium === "ocean"){
+    envPlane.material.color.setHex(0x032642); envPlane.material.emissive.setHex(0x064e78);
+    scene.background = new THREE.Color(0x04182e);
+  } else if(p.medium === "underwater"){
+    envPlane.material.color.setHex(0x021b2b); envPlane.material.emissive.setHex(0x043952);
+    scene.background = new THREE.Color(0x021221);
+  } else if(p.medium === "space"){
+    envPlane.visible = false; gridHelper.visible = false;
+    scene.background = new THREE.Color(0x01020a);
+  } else {
+    envPlane.visible = true; gridHelper.visible = true;
+    envPlane.material.color.setHex(0x071530); envPlane.material.emissive.setHex(0x030918);
+    scene.background = new THREE.Color(0x03091f);
+  }
+
+  if(customGlbModel) return;
+  if(activeModel) sourceRoot.remove(activeModel);
+  activeModel = buildPresetModel(type);
+  sourceRoot.add(activeModel);
+}
+
+const glbInput = document.getElementById("glbFileInput");
+if(glbInput && gltfLoader){
+  glbInput.addEventListener("change", e => {
+    const file = e.target.files && e.target.files[0];
+    if(!file) return;
+    const url = URL.createObjectURL(file);
+    gltfLoader.load(url, gltf => {
+      if(activeModel) sourceRoot.remove(activeModel);
+      customGlbModel = gltf.scene;
+      customGlbModel.traverse(ch => { if(ch.isMesh){ ch.castShadow = true; ch.receiveShadow = true; } });
+      activeModel = customGlbModel;
+      sourceRoot.add(activeModel);
+      URL.revokeObjectURL(url);
+    });
+  });
+}
+
+/* =========================================================================
+   8 DOPPLER VISUALIZATION MODES (OBJECT POOLING + INSTANCING)
+   ========================================================================= */
+const MAX_RINGS = 90;
+const ringPool = [];
+const ringGeo = new THREE.RingGeometry(0.92, 1.0, 48);
+ringGeo.rotateX(-Math.PI/2);
+
+for(let i=0;i<MAX_RINGS;i++){
+  const mat = new THREE.MeshBasicMaterial({
+    color:0x00f0ff, side:THREE.DoubleSide, transparent:true, opacity:0,
+    blending:THREE.AdditiveBlending, depthWrite:false
+  });
+  const mesh = new THREE.Mesh(ringGeo, mat);
+  mesh.visible = false;
+  scene.add(mesh);
+  ringPool.push({mesh, mat, active:false, ex:0, r:0, age:0});
+}
+
+function spawnWavefront(x){
+  let slot = ringPool.find(item => !item.active);
+  if(!slot){
+    slot = ringPool.reduce((oldest, cur) => cur.age > oldest.age ? cur : oldest, ringPool[0]);
+  }
+  slot.active = true; slot.ex = x; slot.r = 0.4; slot.age = 0;
+  slot.mesh.position.set(x, 0.2, 0);
+  slot.mesh.scale.setScalar(0.4);
+  slot.mesh.visible = true;
+}
+
+// Instanced Particles for Particle Waves & Density / Energy Field
+const PART_MAX = 1400;
+const partGeo = new THREE.SphereGeometry(0.18, 8, 8);
+const partMat = new THREE.MeshBasicMaterial({color:0xffffff, transparent:true, opacity:0.85});
+const partInst = new THREE.InstancedMesh(partGeo, partMat, PART_MAX);
+partInst.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+scene.add(partInst);
+
+// Mach Cone & Shock Wave Mesh
+const machConeMesh = new THREE.Mesh(
+  new THREE.ConeGeometry(14, 28, 36, 1, true),
+  new THREE.MeshBasicMaterial({
+    color:0xff6a00, wireframe:true, transparent:true, opacity:0.55, side:THREE.DoubleSide
+  })
+);
+machConeMesh.rotation.z = Math.PI/2;
+machConeMesh.visible = false;
+scene.add(machConeMesh);
+
+// Condensation / Exhaust Trail
+const TRAIL_PTS = 120;
+const trailPositions = new Float32Array(TRAIL_PTS * 3);
+const trailGeo = new THREE.BufferGeometry();
+trailGeo.setAttribute("position", new THREE.BufferAttribute(trailPositions, 3));
+const trailLine = new THREE.Line(trailGeo, new THREE.LineBasicMaterial({
+  color:0xff9500, transparent:true, opacity:0.75
+}));
+scene.add(trailLine);
+let trailHead = 0;
+
+function colorForDoppler(dopplerRatio){
+  // Compressed (<1): orange -> red -> yellow; Stretched (>1): cyan -> sky -> violet
+  const c = new THREE.Color();
+  if(dopplerRatio < 0.98){
+    const t0 = Math.min(1, (0.98 - dopplerRatio) * 2.5);
+    c.setHex(0xff6a00).lerp(new THREE.Color(t0 > 0.5 ? 0xffd000 : 0xff2a4b), t0);
+  } else if(dopplerRatio > 1.02){
+    const t1 = Math.min(1, (dopplerRatio - 1.02) * 2.5);
+    c.setHex(0x00f0ff).lerp(new THREE.Color(t1 > 0.5 ? 0xa855f7 : 0x38bdf8), t1);
+  } else {
+    c.setHex(0x00f0ff);
+  }
+  return c;
+}
+
+function updateWaveVisuals(dt, phys){
+  const maxR = S.resolvedQuality === "low" ? 28 : 46;
+  const speedUnits = (S.sound / 343) * 14 * S.simScale;
+
+  for(const item of ringPool){
+    if(!item.active) continue;
+    item.r += speedUnits * dt;
+    item.age += dt;
+    if(item.r > maxR){
+      item.active = false; item.mesh.visible = false; continue;
+    }
+    const k = item.r / maxR;
+    const isAhead = (S.dirS > 0 && item.mesh.position.x > S.xs) || (S.dirS < 0 && item.mesh.position.x < S.xs);
+    const ratio = isAhead ? Math.max(0.45, 1 - phys.mach * 0.45) : Math.min(1.6, 1 + phys.mach * 0.45);
+    const col = colorForDoppler(ratio);
+    item.mat.color.copy(col);
+
+    if(S.waveMode === "shock" || S.waveMode === "sonicboom"){
+      item.mesh.scale.set(item.r * 1.15, 1, item.r * 0.72);
+      item.mat.opacity = (1 - k) * (phys.mach > 1 ? 0.95 : 0.65);
+    } else if(S.waveMode === "heatmap"){
+      item.mesh.scale.setScalar(item.r);
+      item.mat.opacity = (1 - k * 0.6) * 0.82;
+    } else if(S.waveMode === "energy"){
+      item.mesh.scale.set(item.r, 1 + Math.sin(S.wallT*6 + k*8)*0.25, item.r);
+      item.mat.opacity = (1 - k) * 0.78;
+    } else {
+      item.mesh.scale.setScalar(item.r);
+      item.mat.opacity = (1 - k) * 0.85;
+    }
+    item.mesh.visible = (S.waveMode !== "particles");
+  }
+
+  // Instanced particles (Particle Waves / Density / Energy)
+  const activeCount = S.resolvedQuality === "low" ? 350 : (S.resolvedQuality === "ultra" ? PART_MAX : 850);
+  partInst.count = activeCount;
+  const pCol = new THREE.Color();
+  for(let i=0;i<activeCount;i++){
+    const angle = (i * 2.39996) + S.simT * (1.8 + (i%5)*0.2);
+    const rad = ((i % 45) / 45) * maxR;
+    const px = S.xs + Math.cos(angle) * rad;
+    const pz = Math.sin(angle) * rad;
+    const py = S.waveMode === "energy" ? Math.sin(rad * 0.4 - S.simT * 6) * 1.8 : ((i % 7) - 3) * 0.35;
+    const ahead = (px - S.xs) * S.dirS > 0;
+    pCol.copy(colorForDoppler(ahead ? 0.75 : 1.25));
+    partInst.setColorAt(i, pCol);
+    const sc = (S.waveMode === "density" && ahead) ? 1.55 : 0.85;
+    _dummy.position.set(px, py, pz);
+    _dummy.scale.setScalar(sc);
+    _dummy.updateMatrix();
+    partInst.setMatrixAt(i, _dummy.matrix);
+  }
+  partInst.instanceMatrix.needsUpdate = true;
+  if(partInst.instanceColor) partInst.instanceColor.needsUpdate = true;
+
+  // Mach Cone rendering
+  if(phys.mach > 1.0 || S.waveMode === "machcone"){
+    const safeMach = Math.max(1.05, phys.mach);
+    const halfAngle = Math.asin(Math.min(0.95, 1 / safeMach));
+    const len = 24;
+    const rad = Math.tan(halfAngle) * len;
+    machConeMesh.visible = true;
+    machConeMesh.scale.set(rad/14, len/28, rad/14);
+    machConeMesh.position.set(S.xs - S.dirS * (len * 0.5), 0.5, 0);
+    machConeMesh.rotation.z = S.dirS > 0 ? -Math.PI/2 : Math.PI/2;
+  } else {
+    machConeMesh.visible = false;
+  }
+}
+
+/* =========================================================================
+   10 CAMERA MODES + AI DIRECTOR + SHORTS (9:16) & LONG VIDEO (16:9 / 1H)
+   ========================================================================= */
+const _desiredPos = new THREE.Vector3();
+const _desiredTarget = new THREE.Vector3();
+
+function updateCameras(dt, phys){
+  const jx = S.xs;
+  const jy = (S.preset === "jet" || S.preset === "rocket") ? 1.4 : 0.4;
+  const zScale = S.shortsMode ? 1.38 : 1.0;
+
+  if(S.longVideoMode){
+    S.longCamTimer += dt;
+    if(S.longCamTimer >= 10){
+      S.longCamTimer = 0;
+      S.longCamStep = (S.longCamStep + 1) % 12; // non-repeating 12-shot cycle
+    }
+    const ang = S.longCamStep * 0.5236 + S.wallT * 0.08;
+    const r = (24 + (S.longCamStep % 4) * 7) * zScale * S.zoomFactor;
+    _desiredPos.set(jx + Math.cos(ang) * r, 8 + (S.longCamStep % 3) * 6, Math.sin(ang) * r);
+    _desiredTarget.set(jx, jy, 0);
+    camera.position.lerp(_desiredPos, 1 - Math.exp(-dt * 2.2));
+    controls.target.lerp(_desiredTarget, 1 - Math.exp(-dt * 3.0));
+    return;
+  }
+
+  let mode = S.camMode;
+  if(mode === "ai"){
+    // AI director dynamically chooses framing by speed & Mach
+    const cycle = Math.floor(S.wallT / 5) % 4;
+    if(phys.mach > 1.0) mode = "drone";
+    else if(cycle === 0) mode = "chase";
+    else if(cycle === 1) mode = "follow";
+    else if(cycle === 2) mode = "helicopter";
+    else mode = "orbit";
+  }
+
+  const dist = (S.shortsMode ? 28 : 22) * S.zoomFactor;
+  if(mode === "follow"){
+    _desiredPos.set(jx - S.dirS * 8, jy + 7, dist);
+    _desiredTarget.set(jx, jy, 0);
+  } else if(mode === "chase"){
+    _desiredPos.set(jx - S.dirS * 16, jy + 5.5, 10 * zScale);
+    _desiredTarget.set(jx + S.dirS * 4, jy, 0);
+  } else if(mode === "cockpit"){
+    _desiredPos.set(jx + S.dirS * 2.2, jy + 1.2, 0.4);
+    _desiredTarget.set(jx + S.dirS * 18, jy, 0);
+  } else if(mode === "observer"){
+    _desiredPos.set(S.xo, 3.2, S.zo + 4);
+    _desiredTarget.set(jx, jy, 0);
+  } else if(mode === "drone"){
+    const a = S.wallT * 0.85;
+    _desiredPos.set(jx + Math.cos(a) * 18, 12 + Math.sin(S.wallT*1.4)*3, Math.sin(a) * 18);
+    _desiredTarget.set(jx, jy, 0);
+  } else if(mode === "satellite"){
+    _desiredPos.set(jx, 46 * zScale, 0.1);
+    _desiredTarget.set(jx, 0, 0);
+  } else if(mode === "orbit"){
+    const a = S.wallT * 0.55;
+    _desiredPos.set(jx + Math.cos(a) * dist, 9, Math.sin(a) * dist);
+    _desiredTarget.set(jx, jy, 0);
+  } else if(mode === "fpv"){
+    _desiredPos.set(jx + S.dirS * 3.5, jy + 0.6 + Math.sin(S.wallT*12)*0.15, 0);
+    _desiredTarget.set(jx + S.dirS * 22, jy, 0);
+  } else if(mode === "helicopter"){
+    _desiredPos.set(jx - S.dirS * 10, 14, dist * 0.9);
+    _desiredTarget.set(jx, jy, 0);
+  }
+
+  if(!S.cinemaActive && controls.enabled) return;
+  camera.position.lerp(_desiredPos, 1 - Math.exp(-dt * 4.5));
+  controls.target.lerp(_desiredTarget, 1 - Math.exp(-dt * 6.0));
+}
+
+/* =========================================================================
+   WEB AUDIO API (DOPPLER SYNTH + REFERENCE TONE + CINEMA AMBIENCE)
+   ========================================================================= */
+const AudioEngine = {
+  ctx:null, osc:null, refOsc:null, gain:null, refGain:null, droneGain:null, ready:false,
+  init(){
+    if(this.ready){ if(this.ctx.state === "suspended") this.ctx.resume(); return; }
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if(!AC) return;
+    const ctx = new AC();
+    this.ctx = ctx;
+    this.gain = ctx.createGain(); this.gain.gain.value = 0;
+    this.refGain = ctx.createGain(); this.refGain.gain.value = 0;
+    this.droneGain = ctx.createGain(); this.droneGain.gain.value = 0;
+
+    this.osc = ctx.createOscillator();
+    this.osc.type = "sawtooth";
+    this.osc.frequency.value = S.freq;
+    this.osc.connect(this.gain);
+
+    this.refOsc = ctx.createOscillator();
+    this.refOsc.type = "sine";
+    this.refOsc.frequency.value = S.freq;
+    this.refOsc.connect(this.refGain);
+
+    const drone = ctx.createOscillator();
+    drone.type = "triangle";
+    drone.frequency.value = 65;
+    drone.connect(this.droneGain);
+
+    this.gain.connect(ctx.destination);
+    this.refGain.connect(ctx.destination);
+    this.droneGain.connect(ctx.destination);
+
+    this.osc.start(); this.refOsc.start(); drone.start();
+    this.ready = true;
+  },
+  update(phys){
+    if(!this.ready || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    if(S.muted || !S.playing){
+      this.gain.gain.setTargetAtTime(0, now, 0.05);
+      this.refGain.gain.setTargetAtTime(0, now, 0.05);
+      this.droneGain.gain.setTargetAtTime(0, now, 0.08);
+      return;
+    }
+    const f = phys.fObs ? Math.max(40, Math.min(4000, phys.fObs)) : phys.fAct;
+    const atten = Math.max(0.03, Math.min(0.32, 8 / Math.max(4, phys.dist)));
+    this.osc.frequency.setTargetAtTime(f, now, 0.04);
+    this.gain.gain.setTargetAtTime(atten * S.volume, now, 0.05);
+
+    this.refOsc.frequency.setTargetAtTime(phys.fAct, now, 0.05);
+    this.refGain.gain.setTargetAtTime(S.refTone ? 0.14 * S.volume : 0, now, 0.05);
+
+    this.droneGain.gain.setTargetAtTime((S.cinemaActive && S.cineMusic) ? 0.07 * S.volume : 0, now, 0.1);
+  }
+};
+
+/* =========================================================================
+   CHART.JS REAL-TIME CHARTS (ZOOM + CSV EXPORT)
+   ========================================================================= */
+let chartZoomWindow = 16;
+const chartHistory = [];
+
+function createLineChart(canvasId, datasets){
+  const ctx = document.getElementById(canvasId).getContext("2d");
+  return new Chart(ctx, {
+    type:"line",
+    data:{labels:[], datasets},
+    options:{
+      responsive:true, maintainAspectRatio:false, animation:false,
+      plugins:{legend:{labels:{color:"#cbd5e1", boxWidth:12}}},
+      scales:{
+        x:{ticks:{color:"#94a3b8", maxTicksLimit:6}, grid:{color:"rgba(148,163,184,.12)"}},
+        y:{ticks:{color:"#94a3b8", maxTicksLimit:5}, grid:{color:"rgba(148,163,184,.12)"}}
+      }
+    }
+  });
+}
+
+const chFreq = createLineChart("chartFreq", [
+  {label:"f′ (Hz)", data:[], borderColor:"#00f0ff", borderWidth:2, pointRadius:0},
+  {label:"f (Hz)", data:[], borderColor:"#ff2bd6", borderWidth:1.5, borderDash:[4,4], pointRadius:0}
+]);
+const chWave = createLineChart("chartWave", [
+  {label:"λ′ (m)", data:[], borderColor:"#ffb020", borderWidth:2, pointRadius:0}
+]);
+const chMach = createLineChart("chartMach", [
+  {label:"Mach", data:[], borderColor:"#a855f7", borderWidth:2, pointRadius:0},
+  {label:"Shift/10", data:[], borderColor:"#22c55e", borderWidth:1.5, pointRadius:0}
+]);
+const chKin = createLineChart("chartKin", [
+  {label:"Rel V (m/s)", data:[], borderColor:"#38bdf8", borderWidth:2, pointRadius:0},
+  {label:"Dist (m)", data:[], borderColor:"#f43f5e", borderWidth:1.5, pointRadius:0}
+]);
+
+let lastChartPush = 0;
+function pushCharts(phys){
+  if(S.wallT - lastChartPush < 0.12) return;
+  lastChartPush = S.wallT;
+  const tLabel = S.wallT.toFixed(1) + "s";
+  const fObsVal = phys.fObs ? Number(phys.fObs.toFixed(1)) : null;
+  const lamVal = phys.lamF ? Number(phys.lamF.toFixed(2)) : null;
+
+  chartHistory.push({
+    t:S.wallT.toFixed(2), fObs:fObsVal ?? "", fAct:phys.fAct.toFixed(1),
+    lambda:lamVal ?? "", mach:phys.mach.toFixed(3), shift:phys.shiftCents.toFixed(1),
+    relVel:phys.relVel.toFixed(1), dist:phys.dist.toFixed(1)
+  });
+
+  const maxPts = Math.max(15, Math.round(chartZoomWindow / 0.12));
+  const trim = ch => {
+    ch.data.labels.push(tLabel);
+    if(ch.data.labels.length > maxPts) ch.data.labels.shift();
+    ch.data.datasets.forEach(ds => {
+      if(ds.data.length >= maxPts) ds.data.shift();
+    });
+  };
+
+  trim(chFreq);
+  chFreq.data.datasets[0].data.push(fObsVal);
+  chFreq.data.datasets[1].data.push(Number(phys.fAct.toFixed(1)));
+  chFreq.update("none");
+
+  trim(chWave);
+  chWave.data.datasets[0].data.push(lamVal);
+  chWave.update("none");
+
+  trim(chMach);
+  chMach.data.datasets[0].data.push(Number(phys.mach.toFixed(2)));
+  chMach.data.datasets[1].data.push(Number((phys.shiftCents/10).toFixed(1)));
+  chMach.update("none");
+
+  trim(chKin);
+  chKin.data.datasets[0].data.push(Number(phys.relVel.toFixed(1)));
+  chKin.data.datasets[1].data.push(Number(phys.dist.toFixed(1)));
+  chKin.update("none");
+}
+
+document.getElementById("btnZoomIn").addEventListener("click", () => { chartZoomWindow = Math.max(4, chartZoomWindow * 0.7); });
+document.getElementById("btnZoomOut").addEventListener("click", () => { chartZoomWindow = Math.min(60, chartZoomWindow * 1.35); });
+document.getElementById("btnExportCsv").addEventListener("click", () => {
+  const header = "time_s,f_obs_hz,f_act_hz,lambda_m,mach,shift_cents,rel_vel_ms,dist_m\n";
+  const rows = chartHistory.map(r => `${r.t},${r.fObs},${r.fAct},${r.lambda},${r.mach},${r.shift},${r.relVel},${r.dist}`).join("\n");
+  const blob = new Blob([header + rows], {type:"text/csv"});
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob); a.download = "doppler-telemetry.csv"; a.click();
+});
+
+/* =========================================================================
+   VIDEO RECORDING STUDIO (720p/1080p/1440p/4K, 30/60/120 FPS, WEBM/MP4)
+   ========================================================================= */
+function startRecording(customSec){
+  if(S.recording) return;
+  AudioEngine.init();
+  const res = parseInt(document.getElementById("selRes").value, 10) || 1080;
+  const fps = parseInt(document.getElementById("selFps").value, 10) || 60;
+  const fmt = document.getElementById("selFormat").value;
+  const dur = customSec ?? (parseInt(document.getElementById("selDuration").value, 10) || 0);
+
+  // Scale canvas resolution smoothly while preserving aspect ratio
+  const aspect = canvas.clientWidth / Math.max(1, canvas.clientHeight);
+  const targetH = Math.min(2160, res);
+  const targetW = Math.round(targetH * aspect);
+  renderer.setSize(targetW, targetH, false);
+
+  const stream = canvas.captureStream ? canvas.captureStream(fps) : null;
+  if(!stream || typeof MediaRecorder === "undefined"){
+    alert("Бул браузер MediaRecorder/captureStream колдобойт. Экраныңыздын орнотулган экран жаздыргычын колдонуңуз.");
+    return;
+  }
+
+  let mimeType = "video/webm;codecs=vp9";
+  if(fmt === "mp4" && MediaRecorder.isTypeSupported("video/mp4")){
+    mimeType = "video/mp4";
+  } else if(!MediaRecorder.isTypeSupported(mimeType)){
+    mimeType = "video/webm";
+  }
+
+  S.recChunks = [];
+  S.mediaRecorder = new MediaRecorder(stream, {mimeType});
+  S.mediaRecorder.ondataavailable = e => { if(e.data && e.data.size > 0) S.recChunks.push(e.data); };
+  S.mediaRecorder.onstop = () => {
+    const ext = mimeType.includes("mp4") ? "mp4" : "webm";
+    const blob = new Blob(S.recChunks, {type:mimeType});
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = `doppler-${res}p-${fps}fps.${ext}`;
+    a.click();
+    resizeViewport();
+  };
+
+  S.mediaRecorder.start(250);
+  S.recording = true;
+  S.recStart = performance.now();
+  S.recTargetSec = dur;
+  document.getElementById("badgeRec").style.display = "inline-flex";
+  document.getElementById("btnStartRec").disabled = true;
+  document.getElementById("btnStopRec").disabled = false;
+}
+
+function stopRecording(){
+  if(!S.recording) return;
+  S.recording = false;
+  document.getElementById("badgeRec").style.display = "none";
+  document.getElementById("btnStartRec").disabled = false;
+  document.getElementById("btnStopRec").disabled = true;
+  if(S.mediaRecorder && S.mediaRecorder.state !== "inactive"){
+    S.mediaRecorder.stop();
+  }
+}
+
+document.getElementById("btnStartRec").addEventListener("click", () => startRecording());
+document.getElementById("btnStopRec").addEventListener("click", stopRecording);
+document.getElementById("btnQuickRec").addEventListener("click", () => S.recording ? stopRecording() : startRecording());
+
+/* =========================================================================
+   MODES: HOT SHORTS, AI CINEMA, CLEAN SCREEN, BATTERY & QUALITY MANAGER
+   ========================================================================= */
+function enterFullscreenSafe(){
+  const el = document.documentElement;
+  const req = el.requestFullscreen || el.webkitRequestFullscreen;
+  if(req && !document.fullscreenElement){
+    req.call(el).catch(()=>{});
+  }
+}
+
+function setCleanMode(active){
+  S.cleanActive = active;
+  document.body.classList.toggle("clean-active", active);
+  if(active){
+    enterFullscreenSafe();
+    if(window.innerWidth <= 640){
+      document.getElementById("inspectorPanel").classList.remove("open");
+      document.getElementById("drawerBackdrop").classList.remove("show");
+    }
+  } else {
+    S.hudHidden = false;
+    document.body.classList.remove("hud-hidden");
+  }
+  resizeViewport();
+}
+
+function setShortsMode(enable){
+  S.shortsMode = enable;
+  if(enable) S.longVideoMode = false;
+  stageWrap.classList.toggle("aspect-9-16", enable && !S.cleanActive);
+  stageWrap.classList.toggle("aspect-16-9", false);
+  resizeViewport();
+}
+
+function setLongVideoMode(enable){
+  S.longVideoMode = enable;
+  if(enable){
+    S.shortsMode = false;
+    S.cinemaActive = true;
+    S.longCamStep = 0; S.longCamTimer = 0;
+  }
+  stageWrap.classList.toggle("aspect-16-9", enable && !S.cleanActive);
+  stageWrap.classList.toggle("aspect-9-16", false);
+  resizeViewport();
+}
+
+function activateHotShorts(){
+  AudioEngine.init();
+  S.playing = true;
+  S.cinemaActive = true;
+  S.viralText = true;
+  S.autoExplain = true;
+  setShortsMode(true);
+  setCleanMode(true);
+  triggerViralHook();
+}
+
+function activateAICinema(){
+  AudioEngine.init();
+  S.playing = true;
+  S.cinemaActive = true;
+  S.camMode = "ai";
+  document.getElementById("selCamMode").value = "ai";
+  setCleanMode(true);
+}
+
+document.getElementById("btnHotShorts").addEventListener("click", activateHotShorts);
+document.getElementById("btnQuickShorts").addEventListener("click", () => setShortsMode(!S.shortsMode));
+document.getElementById("btnQuickLong").addEventListener("click", () => setLongVideoMode(!S.longVideoMode));
+document.getElementById("btnAspect916").addEventListener("click", () => setShortsMode(!S.shortsMode));
+document.getElementById("btnAspect169").addEventListener("click", () => setLongVideoMode(!S.longVideoMode));
+document.getElementById("btnCinema").addEventListener("click", activateAICinema);
+document.getElementById("btnQuickCine").addEventListener("click", activateAICinema);
+document.getElementById("btnClean").addEventListener("click", () => setCleanMode(!S.cleanActive));
+
+// Auto-adapt 9:16 vertical mode on portrait mobile
+function checkPortraitAutoShorts(){
+  const isPortraitPhone = window.innerWidth <= 768 && window.innerHeight > window.innerWidth;
+  if(isPortraitPhone && !S.longVideoMode && !S.shortsMode){
+    setShortsMode(true);
+  }
+}
+
+// Dynamic Quality & Battery Manager
+function evaluateQuality(fps){
+  if(S.batterySaver){
+    S.resolvedQuality = "low";
+  } else if(S.qualityMode === "auto"){
+    if(fps < 32) S.resolvedQuality = "low";
+    else if(fps >= 58) S.resolvedQuality = "ultra";
+    else S.resolvedQuality = "high";
+  } else {
+    S.resolvedQuality = S.qualityMode;
+  }
+
+  if(bloomPass){
+    bloomPass.enabled = S.bloom && S.resolvedQuality !== "low";
+    bloomPass.strength = S.resolvedQuality === "ultra" ? 0.95 : 0.65;
+  }
+  if(fxPass){
+    fxPass.uniforms.uGodRays.value = (S.godRays && S.resolvedQuality !== "low") ? 1.0 : 0.0;
+    fxPass.uniforms.uFlare.value = (S.godRays && S.resolvedQuality !== "low") ? 1.0 : 0.0;
+    fxPass.uniforms.uBlur.value = (S.motionBlur && S.resolvedQuality === "ultra") ? 0.45 : 0.0;
+  }
+  dirLight.castShadow = S.resolvedQuality !== "low";
+  document.getElementById("badgeQual").textContent =
+    `QUAL: ${S.resolvedQuality.toUpperCase()} · ${Math.round(fps)}FPS` + (S.batterySaver ? " · ECO" : "");
+}
+
+/* =========================================================================
+   TOUCH GESTURES (1 FINGER, 2 FINGERS, 3 FINGERS, DOUBLE TAP, LONG PRESS)
+   ========================================================================= */
+(function setupGestures(){
+  let tapCount = 0, tapTimer = null, longPressTimer = null, pinchStartDist = 0;
+
+  stageWrap.addEventListener("touchstart", e => {
+    if(e.touches.length === 3){
+      S.cinemaActive = !S.cinemaActive;
+      controls.enabled = !S.cinemaActive;
+    } else if(e.touches.length === 2){
+      const dx = e.touches[0].clientX - e.touches[1].clientX;
+      const dy = e.touches[0].clientY - e.touches[1].clientY;
+      pinchStartDist = Math.max(10, Math.hypot(dx, dy));
+    } else if(e.touches.length === 1){
+      longPressTimer = setTimeout(() => {
+        S.focusObj = !S.focusObj;
+        S.cinemaActive = true;
+      }, 650);
+    }
+  }, {passive:true});
+
+  stageWrap.addEventListener("touchmove", e => {
+    clearTimeout(longPressTimer);
+    if(e.touches.length === 2 && pinchStartDist > 0){
+      const dx = e.touches[0].clientX - e.touches[1].clientX;
+      const dy = e.touches[0].clientY - e.touches[1].clientY;
+      const d = Math.max(10, Math.hypot(dx, dy));
+      S.zoomFactor = Math.max(0.45, Math.min(2.4, S.zoomFactor * (pinchStartDist / d)));
+      pinchStartDist = d;
+    }
+  }, {passive:true});
+
+  stageWrap.addEventListener("touchend", () => {
+    clearTimeout(longPressTimer);
+    pinchStartDist = 0;
+    tapCount++;
+    clearTimeout(tapTimer);
+    tapTimer = setTimeout(() => {
+      if(tapCount >= 2 && S.cleanActive){
+        S.hudHidden = !S.hudHidden;
+        document.body.classList.toggle("hud-hidden", S.hudHidden);
+      }
+      tapCount = 0;
+    }, 280);
+  }, {passive:true});
+
+  canvas.addEventListener("dblclick", () => {
+    if(S.cleanActive){
+      S.hudHidden = !S.hudHidden;
+      document.body.classList.toggle("hud-hidden", S.hudHidden);
+    }
+  });
+})();
+
+/* =========================================================================
+   CONTROLS, ACCORDION, EDUCATION, QUIZ & CERTIFICATE
+   ========================================================================= */
+function syncControlsFromState(){
+  document.getElementById("slSrc").value = S.vs;
+  document.getElementById("outSrc").textContent = S.vs + " m/s";
+  document.getElementById("slObs").value = S.vo;
+  document.getElementById("outObs").textContent = S.vo + " m/s";
+  document.getElementById("slFreq").value = S.freq;
+  document.getElementById("outFreq").textContent = S.freq + " Hz";
+  document.getElementById("slSound").value = S.sound;
+  document.getElementById("outSound").textContent = S.sound + " m/s";
+  document.getElementById("slSim").value = S.simScale;
+  document.getElementById("outSim").textContent = S.simScale + "×";
+  document.getElementById("selDirS").value = String(S.dirS);
+  document.getElementById("selDirO").value = String(S.dirO);
+  document.querySelectorAll("[data-preset]").forEach(b => b.classList.toggle("active", b.dataset.preset === S.preset));
+}
+
+document.getElementById("slSrc").addEventListener("input", e => { S.vs = +e.target.value; syncControlsFromState(); });
+document.getElementById("slObs").addEventListener("input", e => { S.vo = +e.target.value; syncControlsFromState(); });
+document.getElementById("slFreq").addEventListener("input", e => { S.freq = +e.target.value; syncControlsFromState(); });
+document.getElementById("slSound").addEventListener("input", e => { S.sound = +e.target.value; syncControlsFromState(); });
+document.getElementById("slSim").addEventListener("input", e => { S.simScale = +e.target.value; syncControlsFromState(); });
+document.getElementById("selDirS").addEventListener("change", e => { S.dirS = +e.target.value; });
+document.getElementById("selDirO").addEventListener("change", e => { S.dirO = +e.target.value; });
+document.getElementById("selWaveMode").addEventListener("change", e => { S.waveMode = e.target.value; });
+document.getElementById("slWaveDensity").addEventListener("input", e => {
+  S.waveDensity = +e.target.value;
+  document.getElementById("outWaveDensity").textContent = S.waveDensity.toFixed(1) + "×";
+});
+document.getElementById("selCamMode").addEventListener("change", e => {
+  S.camMode = e.target.value;
+  S.cinemaActive = (S.camMode === "ai");
+  controls.enabled = !S.cinemaActive;
+});
+document.getElementById("chkAutoExplain").addEventListener("change", e => { S.autoExplain = e.target.checked; });
+document.getElementById("chkViralText").addEventListener("change", e => { S.viralText = e.target.checked; });
+document.getElementById("chkCineMusic").addEventListener("change", e => { S.cineMusic = e.target.checked; });
+document.getElementById("selQuality").addEventListener("change", e => { S.qualityMode = e.target.value; evaluateQuality(S.fpsSmoothed); });
+document.getElementById("chkBloom").addEventListener("change", e => { S.bloom = e.target.checked; evaluateQuality(S.fpsSmoothed); });
+document.getElementById("chkGodRays").addEventListener("change", e => { S.godRays = e.target.checked; evaluateQuality(S.fpsSmoothed); });
+document.getElementById("chkMotionBlur").addEventListener("change", e => { S.motionBlur = e.target.checked; evaluateQuality(S.fpsSmoothed); });
+document.getElementById("chkSSR").addEventListener("change", e => { S.ssr = e.target.checked; });
+
+document.querySelectorAll("[data-preset]").forEach(btn => {
+  btn.addEventListener("click", () => {
+    customGlbModel = null;
+    setActivePreset(btn.dataset.preset);
+  });
+});
+
+document.querySelectorAll("[data-acc]").forEach(head => {
+  head.addEventListener("click", () => head.parentElement.classList.toggle("open"));
+});
+
+const inspector = document.getElementById("inspectorPanel");
+const backdrop = document.getElementById("drawerBackdrop");
+document.getElementById("btnOpenPanel").addEventListener("click", () => {
+  inspector.classList.toggle("open");
+  backdrop.classList.toggle("show", inspector.classList.contains("open") && window.innerWidth <= 640);
+});
+backdrop.addEventListener("click", () => {
+  inspector.classList.remove("open");
+  backdrop.classList.remove("show");
+});
+
+document.getElementById("btnPlay").addEventListener("click", () => { AudioEngine.init(); S.playing = true; });
+document.getElementById("btnPause").addEventListener("click", () => { S.playing = false; });
+document.getElementById("btnReset").addEventListener("click", () => {
+  S.xs = -35; S.xo = 0; S.simT = 0; chartHistory.length = 0;
+  [chFreq,chWave,chMach,chKin].forEach(ch=>{ ch.data.labels=[]; ch.data.datasets.forEach(d=>d.data=[]); ch.update("none"); });
+});
+document.getElementById("btnAudio").addEventListener("click", () => { AudioEngine.init(); S.muted = !S.muted; applyLocalization(); });
+document.getElementById("btnRefTone").addEventListener("click", () => { AudioEngine.init(); S.refTone = !S.refTone; });
+document.getElementById("btnBattery").addEventListener("click", () => {
+  S.batterySaver = !S.batterySaver;
+  document.getElementById("btnBattery").classList.toggle("active", S.batterySaver);
+  evaluateQuality(S.fpsSmoothed);
+});
+document.getElementById("btnResetCam").addEventListener("click", () => {
+  S.cinemaActive = false; S.longVideoMode = false; S.zoomFactor = 1.0;
+  controls.enabled = true;
+  camera.position.set(-14, 13, 32);
+  controls.target.set(0, 0.5, 0);
+  controls.update();
+});
+
+window.addEventListener("keydown", e => {
+  if(e.key === "Escape" && S.cleanActive){
+    setCleanMode(false);
+  }
+});
+
+// Education tabs, Practice examples, Quiz & Certificate
+document.querySelectorAll("[data-edutab]").forEach(btn => {
+  btn.addEventListener("click", () => {
+    document.querySelectorAll("[data-edutab]").forEach(b=>b.classList.remove("active"));
+    document.querySelectorAll(".edu-panel").forEach(p=>p.classList.remove("active"));
+    btn.classList.add("active");
+    document.getElementById("tab-" + btn.dataset.edutab).classList.add("active");
+  });
+});
+
+document.getElementById("exApproach").addEventListener("click", () => {
+  S.vs = 120; S.vo = 0; S.freq = 500; S.sound = 340; S.dirS = 1; S.xs = -18;
+  syncControlsFromState();
+  const fP = (500 * 340 / (340 - 120)).toFixed(1);
+  document.getElementById("practiceCalc").textContent = `f′ = 500 × 340 / (340 − 120) = ${fP} Hz (Жогорулады)`;
+});
+document.getElementById("exRecede").addEventListener("click", () => {
+  S.vs = 100; S.vo = 0; S.freq = 500; S.sound = 340; S.dirS = -1; S.xs = 18;
+  syncControlsFromState();
+  const fP = (500 * 340 / (340 + 100)).toFixed(1);
+  document.getElementById("practiceCalc").textContent = `f′ = 500 × 340 / (340 + 100) = ${fP} Hz (Төмөндөдү)`;
+});
+document.getElementById("exSonic").addEventListener("click", () => {
+  setActivePreset("jet");
+  S.vs = 480; S.sound = 343; S.dirS = 1; S.xs = -20;
+  syncControlsFromState();
+  document.getElementById("practiceCalc").textContent = `Mach = 480 / 343 = 1.40 > 1 → Мах конусу жана Sonic Boom!`;
+});
+
+const QUIZ_ITEMS = [
+  {q:"1. Булак байкоочуга жакындаганда угулган жыштык (f′) кандай өзгөрөт?", opts:["Өсөт (f′ > f)","Азаят (f′ < f)","Өзгөрбөйт"], ans:0},
+  {q:"2. Мах саны 1ден жогору болгондо эмне пайда болот?", opts:["Мах конусу & Соккулук толкун","Толкундар токтоп калат","Жыштык нөл болот"], ans:0},
+  {q:"3. Алыстап бара жаткан булактын артында толкун узундугу кандай болот?", opts:["Созулат (чоңоёт)","Кысылат (кичирейет)","Дайыма 0 м"], ans:0}
+];
+let quizScore = 0;
+(function renderQuiz(){
+  const box = document.getElementById("quizContainer");
+  box.innerHTML = "";
+  QUIZ_ITEMS.forEach((item, idx) => {
+    const wrap = document.createElement("div");
+    wrap.style.marginBottom = "12px";
+    wrap.innerHTML = `<p><strong>${item.q}</strong></p>`;
+    item.opts.forEach((optText, oIdx) => {
+      const b = document.createElement("button");
+      b.className = "quiz-opt";
+      b.textContent = optText;
+      b.addEventListener("click", () => {
+        wrap.querySelectorAll("button").forEach(x=>x.disabled=true);
+        if(oIdx === item.ans){ b.classList.add("ok"); quizScore++; }
+        else b.classList.add("bad");
+      });
+      wrap.appendChild(b);
+    });
+    box.appendChild(wrap);
+  });
+})();
+
+document.getElementById("btnGenCert").addEventListener("click", () => {
+  const name = (document.getElementById("certNameInput").value || "Физика Изилдөөчү").trim();
+  const dateStr = new Date().toLocaleDateString();
+  document.getElementById("certPreview").innerHTML = `
+    <div style="padding:14px;border:1px solid #00f0ff;border-radius:12px;background:rgba(0,240,255,.08)">
+      <div style="font-size:.8rem;color:#94a8d8">OFFICIAL COMPLETION CERTIFICATE · ${dateStr}</div>
+      <div style="font-size:1.35rem;font-weight:800;color:#fff;margin:6px 0">${name}</div>
+      <div>«Doppler Effect 3D — AI Cinematic Physics Studio» курсун ийгиликтүү аяктады.</div>
+    </div>`;
+});
+document.getElementById("btnPrintCert").addEventListener("click", () => window.print());
+
+/* =========================================================================
+   VIRAL CAPTIONS & AUTO EXPLAIN SCRIPT
+   ========================================================================= */
+const bigEl = document.getElementById("viralBig");
+const subEl = document.getElementById("viralSub");
+
+function triggerViralHook(){
+  if(!S.viralText) return;
+  const hooks = t("shortsHooks");
+  S.hookIdx = (S.hookIdx + 1) % hooks.length;
+  bigEl.textContent = hooks[S.hookIdx];
+  bigEl.classList.add("show");
+  setTimeout(() => bigEl.classList.remove("show"), 2600);
+}
+
+function updateScriptSubtitles(dt, phys){
+  if(!S.autoExplain && !S.viralText){
+    subEl.classList.remove("show");
+    bigEl.classList.remove("show");
+    return;
+  }
+  S.hookTimer += dt;
+  if(S.shortsMode && S.viralText && S.hookTimer > 5.5){
+    S.hookTimer = 0;
+    triggerViralHook();
+  }
+
+  S.scriptTimer += dt;
+  if(S.scriptTimer > 3.2){
+    S.scriptTimer = 0;
+    const lines = t("script");
+    if(phys.mach > 1.05){
+      subEl.textContent = "⚡ SONIC BOOM! Mach " + phys.mach.toFixed(2);
+    } else if(phys.relVel > 1){
+      subEl.textContent = lines[0] + " · " + lines[1];
+    } else if(phys.relVel < -1){
+      subEl.textContent = lines[3] + " · " + lines[4];
+    } else {
+      S.scriptIdx = (S.scriptIdx + 1) % lines.length;
+      subEl.textContent = lines[S.scriptIdx];
+    }
+    subEl.classList.toggle("show", S.autoExplain || S.shortsMode);
+  }
+}
+
+/* =========================================================================
+   MAIN ANIMATION LOOP & RESIZE
+   ========================================================================= */
+function resizeViewport(){
+  const w = S.cleanActive ? window.innerWidth : stageWrap.clientWidth;
+  const h = S.cleanActive ? window.innerHeight : stageWrap.clientHeight;
+  if(w <= 0 || h <= 0) return;
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+  renderer.setSize(w, h, false);
+  if(composer) composer.setSize(w, h);
+  if(bloomPass) bloomPass.setSize(w, h);
+}
+window.addEventListener("resize", () => { resizeViewport(); checkPortraitAutoShorts(); });
+
+let lastTime = performance.now();
+let fpsAcc = 0, fpsFrames = 0;
+
+function animate(now){
+  requestAnimationFrame(animate);
+  const rawDt = Math.min(0.05, Math.max(0.001, (now - lastTime) / 1000));
+  lastTime = now;
+
+  // FPS & Dynamic Quality evaluation
+  fpsAcc += rawDt; fpsFrames++;
+  if(fpsAcc >= 1.0){
+    const instFps = fpsFrames / fpsAcc;
+    S.fpsSmoothed = S.fpsSmoothed * 0.6 + instFps * 0.4;
+    evaluateQuality(S.fpsSmoothed);
+    fpsAcc = 0; fpsFrames = 0;
+  }
+
+  const fpsCap = S.batterySaver ? 30 : 144;
+  if(rawDt < (1 / fpsCap) * 0.85) return;
+
+  S.wallT += rawDt;
+  const phys = computePhysics();
+
+  if(S.playing){
+    const dtSim = rawDt * S.simScale;
+    S.simT += dtSim;
+    S.xs += S.dirS * (S.vs / 24) * dtSim;
+    S.xo += S.dirO * (S.vo / 24) * dtSim;
+    if(S.xs > 48) S.xs = -48;
+    if(S.xs < -48) S.xs = 48;
+    if(S.xo > 48) S.xo = -48;
+    if(S.xo < -48) S.xo = 48;
+
+    const emitInterval = Math.max(0.06, 0.34 / S.waveDensity);
+    S.emitAccum += dtSim;
+    while(S.emitAccum >= emitInterval){
+      S.emitAccum -= emitInterval;
+      spawnWavefront(S.xs);
+    }
+  }
+
+  // Move active 3D object & animations
+  const objY = (S.preset === "jet" || S.preset === "rocket") ? 1.4 : 0.3;
+  sourceRoot.position.set(S.xs, objY, 0);
+  sourceRoot.rotation.y = S.dirS > 0 ? 0 : Math.PI;
+  srcPointLight.position.set(S.xs, objY + 2.2, 0);
+
+  if(activeModel){
+    if(activeModel.userData.wheels){
+      activeModel.userData.wheels.forEach(w => { w.rotation.z -= S.dirS * (S.vs * 0.05) * rawDt; });
+    }
+    const flame = activeModel.getObjectByName("flame");
+    if(flame){
+      const fScale = 0.6 + Math.min(2.2, S.vs / 180) + Math.sin(S.wallT * 45) * 0.15;
+      flame.scale.set(fScale, 1, 1);
+    }
+    const beacon = activeModel.getObjectByName("beacon");
+    if(beacon){
+      const flash = Math.sin(S.wallT * 18) > 0;
+      beacon.material.color.setHex(flash ? 0xff2a4b : 0x38bdf8);
+    }
+  }
+
+  // Trail update
+  trailPositions.copyWithin(3, 0, (TRAIL_PTS - 1) * 3);
+  trailPositions[0] = S.xs - S.dirS * 3.5;
+  trailPositions[1] = objY;
+  trailPositions[2] = 0;
+  trailGeo.attributes.position.needsUpdate = true;
+
+  // Observer placement
+  observerGroup.position.set(S.xo, 0, S.zo);
+  observerGroup.lookAt(S.xs, 0, 0);
+
+  // Clouds drift
+  if(S.resolvedQuality !== "low"){
+    for(let i=0;i<cloudCount;i++){
+      const cd = cloudData[i];
+      let cx = ((cd.cx + S.wallT * cd.spd + 80) % 160) - 80;
+      _dummy.position.set(cx, cd.cy, cd.cz);
+      _dummy.scale.set(cd.sx, cd.sy, cd.sz);
+      _dummy.updateMatrix();
+      cloudInst.setMatrixAt(i, _dummy.matrix);
+    }
+    cloudInst.instanceMatrix.needsUpdate = true;
+  }
+
+  updateWaveVisuals(rawDt, phys);
+  updateCameras(rawDt, phys);
+  if(controls.enabled) controls.update();
+
+  // Telemetry & HUD
+  document.getElementById("stFobs").textContent = phys.fObs ? phys.fObs.toFixed(1) + " Hz" : "—";
+  document.getElementById("stFact").textContent = phys.fAct.toFixed(1) + " Hz";
+  document.getElementById("stLam").textContent = phys.lamF ? phys.lamF.toFixed(2) + " m" : "—";
+  document.getElementById("stMach").textContent = phys.mach.toFixed(2);
+  document.getElementById("stShift").textContent = (phys.shiftCents >= 0 ? "+" : "") + phys.shiftCents.toFixed(0) + " cents";
+  document.getElementById("stRelV").textContent = phys.relVel.toFixed(1) + " m/s";
+  document.getElementById("stDist").textContent = phys.dist.toFixed(1) + " m";
+
+  const mBadge = document.getElementById("badgeMotion");
+  if(phys.relVel > 0.5){ mBadge.textContent = "APPROACHING"; mBadge.className = "pill green"; }
+  else if(phys.relVel < -0.5){ mBadge.textContent = "RECEDING"; mBadge.className = "pill orange"; }
+  else { mBadge.textContent = "STEADY"; mBadge.className = "pill"; }
+
+  document.getElementById("badgeMach").textContent = "Mach " + phys.mach.toFixed(2);
+  document.getElementById("badgeCam").textContent = "CAM: " + (S.longVideoMode ? "1H CYCLE" : S.camMode.toUpperCase());
+
+  if(S.recording){
+    const elapsedSec = Math.floor((now - S.recStart) / 1000);
+    const mm = String(Math.floor(elapsedSec / 60)).padStart(2, "0");
+    const ss = String(elapsedSec % 60).padStart(2, "0");
+    document.getElementById("badgeRec").textContent = `● REC ${mm}:${ss}`;
+    if(S.recTargetSec > 0 && elapsedSec >= S.recTargetSec){
+      stopRecording();
+    }
+  }
+
+  updateScriptSubtitles(rawDt, phys);
+  AudioEngine.update(phys);
+  pushCharts(phys);
+
+  if(fxPass){
+    fxPass.uniforms.uTime.value = S.wallT;
+  }
+  if(composer && S.resolvedQuality !== "low"){
+    composer.render();
+  } else {
+    renderer.render(scene, camera);
+  }
+}
+
+// Init
+setActivePreset("jet");
+applyLocalization();
+checkPortraitAutoShorts();
+resizeViewport();
+requestAnimationFrame(animate);
+})();
+</script>
+</body>
+</html>
