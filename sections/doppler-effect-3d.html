@@ -1757,7 +1757,7 @@
       }
 
       /* =====================================================================
-         SCIENTIFIC MULTI-VOICE ACOUSTIC SYNTHESIZER WITH DOPPLER SHIFT
+         SCIENTIFIC MULTI-VOICE + REALISTIC ROCKET EXHAUST SYNTHESIZER
          ===================================================================== */
       const audioSys = {
         ctx: null,
@@ -1766,6 +1766,9 @@
         rumbleOsc: null,
         modOsc: null,
         modGain: null,
+        noiseNode: null,
+        noiseFilter: null,
+        noiseGain: null,
         filter: null,
         masterGain: null,
         ensure() {
@@ -1802,13 +1805,37 @@
           this.rumbleOsc.frequency.value = 85;
 
           const rumbleGain = ctx.createGain();
-          rumbleGain.gain.value = 0.28;
+          rumbleGain.gain.value = 0.32;
 
           this.modOsc = ctx.createOscillator();
           this.modOsc.type = "sine";
           this.modOsc.frequency.value = 5.0;
           this.modGain = ctx.createGain();
           this.modGain.gain.value = 0;
+
+          // Filtered pink/white noise buffer for realistic rocket & jet gas plume roar
+          const bufLen = ctx.sampleRate * 2;
+          const noiseBuf = ctx.createBuffer(1, bufLen, ctx.sampleRate);
+          const data = noiseBuf.getChannelData(0);
+          let b0 = 0, b1 = 0, b2 = 0;
+          for (let i = 0; i < bufLen; i++) {
+            const white = Math.random() * 2 - 1;
+            b0 = 0.99765 * b0 + white * 0.099046;
+            b1 = 0.96300 * b1 + white * 0.2965164;
+            b2 = 0.57000 * b2 + white * 1.0526913;
+            data[i] = (b0 + b1 + b2 + white * 0.1848) * 0.22;
+          }
+          this.noiseNode = ctx.createBufferSource();
+          this.noiseNode.buffer = noiseBuf;
+          this.noiseNode.loop = true;
+
+          this.noiseFilter = ctx.createBiquadFilter();
+          this.noiseFilter.type = "bandpass";
+          this.noiseFilter.frequency.value = 240;
+          this.noiseFilter.Q.value = 0.7;
+
+          this.noiseGain = ctx.createGain();
+          this.noiseGain.gain.value = 0;
 
           this.modOsc.connect(this.modGain);
           this.modGain.connect(this.mainOsc.frequency);
@@ -1819,6 +1846,10 @@
           this.rumbleOsc.connect(rumbleGain);
           rumbleGain.connect(this.filter);
 
+          this.noiseNode.connect(this.noiseFilter);
+          this.noiseFilter.connect(this.noiseGain);
+          this.noiseGain.connect(this.masterGain);
+
           this.filter.connect(this.masterGain);
           this.masterGain.connect(ctx.destination);
 
@@ -1826,6 +1857,7 @@
           this.harmOsc.start();
           this.rumbleOsc.start();
           this.modOsc.start();
+          this.noiseNode.start();
         },
         sync(phys) {
           if (!this.ctx || !this.masterGain) return;
@@ -1833,11 +1865,13 @@
           if (!state.audioEnabled || !state.playing || phys.fObserved === null) {
             this.masterGain.gain.setTargetAtTime(0, t, 0.05);
             this.modGain.gain.setTargetAtTime(0, t, 0.05);
+            this.noiseGain.gain.setTargetAtTime(0, t, 0.05);
             return;
           }
 
           const spec = OBJECT_CATALOG[state.objectKey] || OBJECT_CATALOG.ambulance;
-          const fDoppler = Math.max(40, Math.min(3400, phys.fObserved));
+          const fDoppler = Math.max(38, Math.min(3400, phys.fObserved));
+          const dopplerRatio = Math.max(0.45, Math.min(2.2, fDoppler / Math.max(60, state.freq)));
 
           let mainType = "sawtooth";
           let mainFreq = fDoppler;
@@ -1846,9 +1880,10 @@
           let modRate = 4.0;
           let modDepth = 0;
           let cutoff = 2400;
+          let plumeGain = 0.03;
+          let plumeFreq = 320 * dopplerRatio;
 
           if (spec.soundKind === "siren") {
-            // Alternating two-tone emergency siren shifted by Doppler
             const sweep = Math.sin(state.wallTime * 4.5);
             mainType = "sine";
             mainFreq = fDoppler * (1.0 + 0.18 * sweep);
@@ -1857,8 +1892,8 @@
             modRate = 2.0;
             modDepth = 12;
             cutoff = 2800;
+            plumeGain = 0.02;
           } else if (spec.soundKind === "engine") {
-            // High-RPM sport / F1 engine note
             mainType = "sawtooth";
             const rpmFactor = 0.85 + 0.25 * Math.sin(state.wallTime * 9.0);
             mainFreq = fDoppler * rpmFactor;
@@ -1867,8 +1902,9 @@
             modRate = 18.0;
             modDepth = 16;
             cutoff = 3200;
+            plumeGain = 0.08;
+            plumeFreq = 480 * dopplerRatio;
           } else if (spec.soundKind === "train") {
-            // Deep rail horn + rhythmic wheel-on-rail clack
             mainType = "square";
             mainFreq = fDoppler * 0.72;
             harmFreq = mainFreq * 1.5;
@@ -1876,8 +1912,9 @@
             modRate = Math.max(4, state.vs * 0.12);
             modDepth = 22;
             cutoff = 1750;
+            plumeGain = 0.14;
+            plumeFreq = 260 * dopplerRatio;
           } else if (spec.soundKind === "jet") {
-            // Supersonic / fighter jet turbine & afterburner roar
             mainType = "sawtooth";
             mainFreq = fDoppler * 1.05;
             harmFreq = mainFreq * 1.33;
@@ -1885,8 +1922,9 @@
             modRate = 24.0;
             modDepth = 14;
             cutoff = 3600;
+            plumeGain = 0.42;
+            plumeFreq = 850 * dopplerRatio;
           } else if (spec.soundKind === "turbine") {
-            // Commercial airliner fan/turbine tone
             mainType = "triangle";
             mainFreq = fDoppler;
             harmFreq = mainFreq * 2.0;
@@ -1894,17 +1932,20 @@
             modRate = 6.0;
             modDepth = 6;
             cutoff = 2200;
+            plumeGain = 0.22;
+            plumeFreq = 540 * dopplerRatio;
           } else if (spec.soundKind === "rocket") {
-            // Heavy low-frequency rocket exhaust thunder
+            // Authentic rocket engine: deep turbulent combustion roar + low sub-bass thunder shifted by Doppler
             mainType = "sawtooth";
-            mainFreq = Math.max(45, fDoppler * 0.58);
-            harmFreq = Math.max(60, mainFreq * 1.5);
-            rumbleFreq = Math.max(30, 48 + Math.sin(state.wallTime * 15) * 10);
-            modRate = 12.0;
-            modDepth = 28;
-            cutoff = 1350;
+            mainFreq = Math.max(36, 58 * dopplerRatio);
+            harmFreq = Math.max(54, 92 * dopplerRatio);
+            rumbleFreq = Math.max(28, 42 * dopplerRatio + Math.sin(state.wallTime * 19) * 6);
+            modRate = 15.0;
+            modDepth = 11;
+            cutoff = Math.max(220, 920 * dopplerRatio);
+            plumeGain = 0.85;
+            plumeFreq = Math.max(95, 230 * dopplerRatio);
           } else if (spec.soundKind === "heli") {
-            // Rotor blade chop modulation
             mainType = "triangle";
             mainFreq = fDoppler * 0.8;
             harmFreq = mainFreq * 1.5;
@@ -1912,6 +1953,8 @@
             modRate = 9.5;
             modDepth = 36;
             cutoff = 1600;
+            plumeGain = 0.25;
+            plumeFreq = 180 * dopplerRatio;
           }
 
           this.mainOsc.type = mainType;
@@ -1922,7 +1965,11 @@
           this.modGain.gain.setTargetAtTime(modDepth, t, 0.05);
           this.filter.frequency.setTargetAtTime(cutoff, t, 0.06);
 
-          const amp = Math.max(0.015, Math.min(0.28, 26 / Math.max(12, phys.distance)));
+          const distFactor = Math.max(0.08, Math.min(1.0, 28 / Math.max(10, phys.distance)));
+          this.noiseFilter.frequency.setTargetAtTime(Math.max(70, Math.min(4200, plumeFreq)), t, 0.04);
+          this.noiseGain.gain.setTargetAtTime(plumeGain * distFactor * 0.65, t, 0.05);
+
+          const amp = Math.max(0.015, Math.min(0.3, 26 / Math.max(12, phys.distance)));
           this.masterGain.gain.setTargetAtTime(amp, t, 0.05);
         },
         playSonicBoom() {
@@ -2378,7 +2425,6 @@
           frameTimeAccum = 0;
         }
 
-        // Advance chapters across the full documentary program (1 -> 2 -> 3 -> 4 -> loop)
         if (state.playing && (state.epicMode || state.directorMode)) {
           state.epicElapsedSec = (state.epicElapsedSec + rawDt) % state.epicTotalSec;
           const chapterSpan = state.epicMode
