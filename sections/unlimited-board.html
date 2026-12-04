@@ -354,11 +354,18 @@ body.presentation-active #text-editor-box{
     <div class="prop-row">
       <select id="propAnimType" onchange="updateSelectedFromInputs()">
         <option value="none">Жок (None)</option>
-        <option value="fade">Fade</option>
-        <option value="slide">Slide</option>
-        <option value="zoom">Zoom</option>
-        <option value="bounce">Bounce</option>
-        <option value="rotate">Rotate</option>
+        <option value="fade">Fade (Пайда болуу)</option>
+        <option value="slide">Slide (Жылжып келүү)</option>
+        <option value="zoom">Zoom (Чоңоюп келүү)</option>
+        <option value="bounce">Bounce (Секирүү)</option>
+        <option value="rotate">Rotate (Айланып келүү)</option>
+        <option value="teleprompter">Ылдыйдан өйдө окуу (Scroll Up)</option>
+        <option value="typewriter">Тамгалап куралуу (Typewriter)</option>
+        <option value="mosaic">Бөлүкчө/Мозаикадан куралуу</option>
+        <option value="pulse">Пульс (Pulse)</option>
+        <option value="float">Калкып туруу (Float)</option>
+        <option value="wipe">Сызылып ачылуу (Wipe)</option>
+        <option value="pop">Тез чыгуу (Pop)</option>
       </select>
       <input type="number" id="propAnimOrder" min="0" max="999" step="1" placeholder="№" title="Кино режиминдеги кезеги (мис: 1, 2, 3)" style="max-width:64px" onchange="updateSelectedFromInputs()">
       <button class="mini-btn" style="flex:0 0 auto;padding:6px 8px" onclick="replayAnimationOnSelected()" title="Анимацияны ойнотуу"><i class="fa-solid fa-play"></i></button>
@@ -445,7 +452,6 @@ body.presentation-active #text-editor-box{
 if (window.pdfjsLib) {
   pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
 }
-
 const STORAGE_KEY = 'bilimal_unlimited_world_projects_v3';
 const AUTOSAVE_KEY = 'bilimal_unlimited_world_autosave_v3';
 
@@ -494,10 +500,7 @@ const state = {
   toastTimer: null
 };
 
-function uid() {
-  return 'obj_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 7);
-}
-
+function uid() { return 'obj_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 7); }
 function showToast(msg, ms = 2000) {
   const el = document.getElementById('toast');
   el.textContent = msg;
@@ -505,21 +508,9 @@ function showToast(msg, ms = 2000) {
   clearTimeout(state.toastTimer);
   state.toastTimer = setTimeout(() => el.classList.remove('show'), ms);
 }
-
-function screenToWorld(sx, sy) {
-  return { x: (sx - state.camX) / state.zoom, y: (sy - state.camY) / state.zoom };
-}
-
-function worldToScreen(wx, wy) {
-  return { x: wx * state.zoom + state.camX, y: wy * state.zoom + state.camY };
-}
-
-function stripRuntimeProps(o) {
-  const copy = Object.assign({}, o);
-  delete copy._animStart;
-  return copy;
-}
-
+function screenToWorld(sx, sy) { return { x: (sx - state.camX) / state.zoom, y: (sy - state.camY) / state.zoom }; }
+function worldToScreen(wx, wy) { return { x: wx * state.zoom + state.camX, y: wy * state.zoom + state.camY }; }
+function stripRuntimeProps(o) { const copy = Object.assign({}, o); delete copy._animStart; return copy; }
 function pushHistory() {
   const snapshot = JSON.stringify(state.objects.map(stripRuntimeProps));
   if (state.undoStack[state.undoStack.length - 1] === snapshot) return;
@@ -527,7 +518,6 @@ function pushHistory() {
   if (state.undoStack.length > state.maxHistory) state.undoStack.shift();
   state.redoStack = [];
 }
-
 function undo() {
   if (state.undoStack.length <= 1) { showToast('Артка кайтарууга кадам жок'); return; }
   const current = state.undoStack.pop();
@@ -536,7 +526,6 @@ function undo() {
   loadObjectsArray(prev, false);
   showToast('Undo');
 }
-
 function redo() {
   if (!state.redoStack.length) { showToast('Алдыга жылдырууга кадам жок'); return; }
   const next = state.redoStack.pop();
@@ -544,18 +533,14 @@ function redo() {
   loadObjectsArray(JSON.parse(next), false);
   showToast('Redo');
 }
-
 function loadObjectsArray(arr, record = true) {
-  state.objects = Array.isArray(arr) ? arr : [];
+  state.objects = Array.isArray(arr) ? arr.map(o => Object.assign({ _animStart: performance.now() }, o)) : [];
   state.selectedIds.clear();
   syncMediaOverlays();
   refreshPropertiesPanel();
   if (record) pushHistory();
 }
-
-function getViewportCenterWorld() {
-  return screenToWorld(canvas.clientWidth / 2, canvas.clientHeight / 2);
-}
+function getViewportCenterWorld() { return screenToWorld(canvas.clientWidth / 2, canvas.clientHeight / 2); }
 
 /* Жазып жатканда четинен чыгып кеткен объектти/текстти кайра чекеден чыгарып бекитүү */
 function snapAndLockActiveTextOrObj() {
@@ -568,36 +553,24 @@ function snapAndLockActiveTextOrObj() {
     textEditorBox.classList.remove('show');
     state.editingTextId = null;
   }
-
   const target = getFirstSelected() || [...state.objects].reverse().find(o => !o.hidden && o.type !== 'connector');
   if (!target) { showToast('Тартууга объект жок'); return; }
-
   const vw = canvas.clientWidth;
   const vh = canvas.clientHeight;
   const margin = 36;
   const maxScreenW = Math.max(180, vw - margin * 2);
   const maxScreenH = Math.max(120, vh - margin * 2 - 70);
-
   let screenW = (target.w || 220) * state.zoom;
   let screenH = (target.h || 80) * state.zoom;
-  if (screenW > maxScreenW) {
-    screenW = maxScreenW;
-    target.w = Math.max(60, screenW / state.zoom);
-  }
-  if (screenH > maxScreenH) {
-    screenH = maxScreenH;
-    target.h = Math.max(40, screenH / state.zoom);
-  }
-
+  if (screenW > maxScreenW) { screenW = maxScreenW; target.w = Math.max(60, screenW / state.zoom); }
+  if (screenH > maxScreenH) { screenH = maxScreenH; target.h = Math.max(40, screenH / state.zoom); }
   let scr = worldToScreen(target.x, target.y);
   let clampedX = Math.max(margin, Math.min(vw - margin - screenW, scr.x));
   let clampedY = Math.max(margin + 46, Math.min(vh - margin - 54 - screenH, scr.y));
-
   if (scr.x < margin || scr.x + screenW > vw - margin || scr.y < margin + 46 || scr.y + screenH > vh - margin - 54) {
     clampedX = margin;
     clampedY = Math.max(margin + 46, Math.min(vh - margin - 54 - screenH, clampedY));
   }
-
   const newWorld = screenToWorld(clampedX, clampedY);
   const dx = newWorld.x - target.x;
   const dy = newWorld.y - target.y;
@@ -606,7 +579,6 @@ function snapAndLockActiveTextOrObj() {
   if (target.type === 'pen' && Array.isArray(target.points)) {
     target.points = target.points.map(p => ({ x: p.x + dx, y: p.y + dy }));
   }
-
   selectOnly(target.id);
   syncMediaOverlays();
   refreshPropertiesPanel();
@@ -672,7 +644,6 @@ function getNextAnimOrder() {
   const maxOrder = state.objects.reduce((m, o) => Math.max(m, o.animOrder || 0), 0);
   return maxOrder + 1;
 }
-
 function toggleQuickSequenceOnObj(obj) {
   if (!obj || obj.locked || obj.hidden || obj.type === 'connector') return;
   selectOnly(obj.id);
@@ -682,7 +653,9 @@ function toggleQuickSequenceOnObj(obj) {
   } else {
     const nextNum = getNextAnimOrder();
     obj.animOrder = nextNum;
-    if (!obj.animType || obj.animType === 'none') obj.animType = 'zoom';
+    if (!obj.animType || obj.animType === 'none') {
+      obj.animType = (obj.type === 'text') ? 'teleprompter' : (obj.type === 'image') ? 'mosaic' : 'zoom';
+    }
     obj._animStart = performance.now();
     showToast(`№${nextNum} кезек коюлду`);
   }
@@ -710,38 +683,12 @@ function addShape(kind) {
 function createStickyNote(customText = 'Жаңы стикер', customFill = '#facc15', customPos = null) {
   closePopovers();
   const c = customPos || getViewportCenterWorld();
-  addObject(createBaseObj('sticky', {
-    name: 'Sticky Note',
-    x: c.x - 95,
-    y: c.y - 95,
-    w: 190,
-    h: 190,
-    fill: customFill,
-    stroke: 'rgba(255,255,255,0.22)',
-    strokeWidth: 1,
-    text: customText,
-    fontSize: 16,
-    align: 'left',
-    textColor: '#0f172a'
-  }));
+  addObject(createBaseObj('sticky', { name: 'Sticky Note', x: c.x - 95, y: c.y - 95, w: 190, h: 190, fill: customFill, stroke: 'rgba(255,255,255,0.22)', strokeWidth: 1, text: customText, fontSize: 16, align: 'left', textColor: '#0f172a' }));
   setTool('select');
 }
 
 function createCommentPin(wx, wy) {
-  const pin = addObject(createBaseObj('comment', {
-    name: 'Комментарий',
-    x: wx - 18,
-    y: wy - 18,
-    w: 220,
-    h: 96,
-    fill: 'rgba(236,72,153,0.22)',
-    stroke: '#ec4899',
-    strokeWidth: 2,
-    text: '',
-    fontSize: 15,
-    align: 'left',
-    textColor: '#fdf2f8'
-  }), true);
+  const pin = addObject(createBaseObj('comment', { name: 'Комментарий', x: wx - 18, y: wy - 18, w: 220, h: 96, fill: 'rgba(236,72,153,0.22)', stroke: '#ec4899', strokeWidth: 2, text: '', fontSize: 15, align: 'left', textColor: '#fdf2f8' }), true);
   setTool('select');
   startInlineTextEdit(pin);
 }
@@ -766,17 +713,7 @@ function createTableObject() {
 function createFrameObject() {
   closePopovers();
   const idx = state.objects.filter(o => o.type === 'frame').length + 1;
-  addObject(createBaseObj('frame', {
-    name: `Frame ${idx}`,
-    text: `Frame ${idx}`,
-    w: 720,
-    h: 440,
-    fill: 'rgba(12,26,56,0.16)',
-    stroke: 'rgba(236,72,153,0.65)',
-    strokeWidth: 2,
-    fontSize: 15,
-    animOrder: idx
-  }));
+  addObject(createBaseObj('frame', { name: `Frame ${idx}`, text: `Frame ${idx}`, w: 720, h: 440, fill: 'rgba(12,26,56,0.16)', stroke: 'rgba(236,72,153,0.65)', strokeWidth: 2, fontSize: 15, animOrder: idx }));
   setTool('select');
   showToast(`Frame ${idx} кошулду`);
 }
@@ -786,11 +723,7 @@ function addMindNode(relation = 'root') {
   const selected = getFirstSelected();
   if (relation === 'root' || !selected || selected.type !== 'mindnode') {
     const c = getViewportCenterWorld();
-    addObject(createBaseObj('mindnode', {
-      name: 'Билим Түйүнү', text: 'Билим Түйүнү',
-      x: c.x - 95, y: c.y - 36, w: 190, h: 72,
-      fill: 'rgba(139,92,246,0.28)', stroke: '#a855f7', bold: true
-    }));
+    addObject(createBaseObj('mindnode', { name: 'Билим Түйүнү', text: 'Билим Түйүнү', x: c.x - 95, y: c.y - 36, w: 190, h: 72, fill: 'rgba(139,92,246,0.28)', stroke: '#a855f7', bold: true }));
     setTool('select');
     return;
   }
@@ -800,15 +733,15 @@ function addMindNode(relation = 'root') {
     text: relation === 'child' ? 'Бутак' : 'Түйүн',
     x: selected.x + (relation === 'child' ? 235 : 0),
     y: selected.y + (relation === 'child' ? 0 : 115),
-    w: 170, h: 64,
-    fill: 'rgba(0,229,255,0.16)', stroke: '#00e5ff', parentId
+    w: 170,
+    h: 64,
+    fill: 'rgba(0,229,255,0.16)',
+    stroke: '#00e5ff',
+    parentId
   });
   addObject(newNode);
   if (parentId) {
-    state.objects.push(createBaseObj('connector', {
-      name: 'Mind Link', fromId: parentId, toId: newNode.id,
-      stroke: '#a855f7', strokeWidth: 2, fill: 'transparent', w: 10, h: 10
-    }));
+    state.objects.push(createBaseObj('connector', { name: 'Mind Link', fromId: parentId, toId: newNode.id, stroke: '#a855f7', strokeWidth: 2, fill: 'transparent', w: 10, h: 10 }));
   }
   setTool('select');
 }
@@ -866,15 +799,18 @@ function addFlowNode(kind, label) {
   };
   const c = colors[kind] || colors.process;
   const node = addObject(createBaseObj('flownode', {
-    name: `Flow: ${label}`, text: label, x, y,
-    w: kind === 'decision' ? 140 : 175, h: kind === 'decision' ? 110 : 76,
-    fill: c.fill, stroke: c.stroke, flowShape: c.shape
+    name: `Flow: ${label}`,
+    text: label,
+    x,
+    y,
+    w: kind === 'decision' ? 140 : 175,
+    h: kind === 'decision' ? 110 : 76,
+    fill: c.fill,
+    stroke: c.stroke,
+    flowShape: c.shape
   }));
   if (prevFlow) {
-    state.objects.push(createBaseObj('connector', {
-      name: 'Flow Arrow', fromId: prevFlow.id, toId: node.id,
-      stroke: '#58d9ff', strokeWidth: 2, fill: 'transparent', w: 10, h: 10
-    }));
+    state.objects.push(createBaseObj('connector', { name: 'Flow Arrow', fromId: prevFlow.id, toId: node.id, stroke: '#58d9ff', strokeWidth: 2, fill: 'transparent', w: 10, h: 10 }));
   }
   setTool('select');
 }
@@ -886,17 +822,11 @@ function triggerMediaUpload(kind) {
   const el = document.getElementById(map[kind]);
   if (el) { el.value = ''; el.click(); }
 }
-
-function openVideoModal() {
-  closePopovers();
-  document.getElementById('videoModal').classList.add('show');
-}
-
+function openVideoModal() { closePopovers(); document.getElementById('videoModal').classList.add('show'); }
 function extractYouTubeId(url) {
   const m = url.match(/(?:youtu\.be\/|youtube\.com\/(?:watch\?v=|embed\/|shorts\/))([A-Za-z0-9_-]{6,})/);
   return m ? m[1] : '';
 }
-
 function addYouTubeFromInput() {
   const raw = document.getElementById('youtubeUrlInput').value.trim();
   const vid = extractYouTubeId(raw);
@@ -905,7 +835,6 @@ function addYouTubeFromInput() {
   addObject(createBaseObj('video', { name: 'YouTube Video', youtubeId: vid, w: 440, h: 260 }));
   document.getElementById('youtubeUrlInput').value = '';
 }
-
 function handleFileUpload(event, kind) {
   const file = event.target.files && event.target.files[0];
   if (!file) return;
@@ -916,7 +845,7 @@ function handleFileUpload(event, kind) {
       const img = await loadImageCached(dataUrl);
       const ratio = img.width && img.height ? img.height / img.width : 0.75;
       const w = Math.min(360, img.width || 300);
-      addObject(createBaseObj('image', { name: file.name, src: dataUrl, w, h: Math.round(w * ratio) }));
+      addObject(createBaseObj('image', { name: file.name, src: dataUrl, w, h: Math.round(w * ratio), animType: 'mosaic' }));
     } else if (kind === 'video') {
       addObject(createBaseObj('video', { name: file.name, src: dataUrl, w: 420, h: 250 }));
     } else if (kind === 'audio') {
@@ -934,7 +863,6 @@ function handleFileUpload(event, kind) {
   };
   reader.readAsDataURL(file);
 }
-
 function loadImageCached(src) {
   return new Promise((resolve) => {
     if (state.imageCache.has(src)) { resolve(state.imageCache.get(src)); return; }
@@ -944,7 +872,6 @@ function loadImageCached(src) {
     img.src = src;
   });
 }
-
 window.addEventListener('dragover', e => e.preventDefault());
 window.addEventListener('drop', e => {
   e.preventDefault();
@@ -978,17 +905,9 @@ function syncMediaOverlays() {
         ev.stopPropagation();
         const cur = getObjById(o.id);
         if (!cur || cur.locked) return;
-        if (state.tool === 'sequence') {
-          toggleQuickSequenceOnObj(cur);
-          return;
-        }
+        if (state.tool === 'sequence') { toggleQuickSequenceOnObj(cur); return; }
         selectOnly(o.id);
-        state.activeObjDrag = {
-          id: o.id,
-          mode: 'move',
-          startWorld: screenToWorld(ev.clientX, ev.clientY),
-          origObj: cloneBasic(cur)
-        };
+        state.activeObjDrag = { id: o.id, mode: 'move', startWorld: screenToWorld(ev.clientX, ev.clientY), origObj: cloneBasic(cur) };
       });
       card.addEventListener('pointerdown', () => {
         const cur = getObjById(o.id);
@@ -1020,6 +939,24 @@ function syncMediaOverlays() {
     card.style.transform = `rotate(${o.rotation || 0}deg)`;
     card.classList.toggle('selected', state.selectedIds.has(o.id));
   });
+}
+
+async function renderPdfCardPage(card, obj) {
+  if (!window.pdfjsLib || !obj.src) return;
+  try {
+    const pdfDoc = await pdfjsLib.getDocument(obj.src).promise;
+    obj.pdfPagesCount = pdfDoc.numPages || 1;
+    const page = await pdfDoc.getPage(Math.min(obj.pdfPage || 1, obj.pdfPagesCount));
+    const viewport = page.getViewport({ scale: 1.2 });
+    const pCanvas = card.querySelector('.pdf-preview-canvas');
+    if (!pCanvas) return;
+    const pctx = pCanvas.getContext('2d');
+    pCanvas.width = viewport.width;
+    pCanvas.height = viewport.height;
+    await page.render({ canvasContext: pctx, viewport }).promise;
+    const lbl = card.querySelector('.pdf-page-lbl');
+    if (lbl) lbl.textContent = `${obj.pdfPage || 1}/${obj.pdfPagesCount}`;
+  } catch (_) {}
 }
 
 function updateOverlayTransform() {
@@ -1054,7 +991,6 @@ function startInlineTextEdit(obj) {
   inlineEditor.value = obj.text || '';
   setTimeout(() => { inlineEditor.focus(); inlineEditor.select(); }, 10);
 }
-
 function applyInlineTextColor(hexColor) {
   inlineEditor.style.color = hexColor;
   if (state.editingTextId) {
@@ -1068,7 +1004,6 @@ function applyInlineTextColor(hexColor) {
     if (el && hexColor.startsWith('#')) el.value = hexColor;
   }
 }
-
 function commitInlineTextEdit() {
   if (!state.editingTextId) return;
   const obj = state.objects.find(o => o.id === state.editingTextId);
@@ -1085,44 +1020,18 @@ function commitInlineTextEdit() {
   pushHistory();
   refreshPropertiesPanel();
 }
-
-function cancelTextEdit() {
-  textEditorBox.classList.remove('show');
-  state.editingTextId = null;
-}
-
-function editSelectedText() {
-  const sel = getFirstSelected();
-  if (sel) startInlineTextEdit(sel);
-}
-
+function cancelTextEdit() { textEditorBox.classList.remove('show'); state.editingTextId = null; }
+function editSelectedText() { const sel = getFirstSelected(); if (sel) startInlineTextEdit(sel); }
 inlineEditor.addEventListener('keydown', e => {
-  if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
-    e.preventDefault();
-    commitInlineTextEdit();
-  } else if (e.key === 'Escape') {
-    cancelTextEdit();
-  }
+  if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); commitInlineTextEdit(); }
+  else if (e.key === 'Escape') { cancelTextEdit(); }
 });
 
 /* Pointer & Touch */
 function getObjById(id) { return state.objects.find(o => o.id === id); }
 function getFirstSelected() { const id = [...state.selectedIds][0]; return id ? getObjById(id) : null; }
-
-function selectOnly(id) {
-  state.selectedIds.clear();
-  if (id) state.selectedIds.add(id);
-  syncMediaOverlays();
-  refreshPropertiesPanel();
-}
-
-function clearSelection() {
-  commitInlineTextEdit();
-  state.selectedIds.clear();
-  syncMediaOverlays();
-  refreshPropertiesPanel();
-}
-
+function selectOnly(id) { state.selectedIds.clear(); if (id) state.selectedIds.add(id); syncMediaOverlays(); refreshPropertiesPanel(); }
+function clearSelection() { commitInlineTextEdit(); state.selectedIds.clear(); syncMediaOverlays(); refreshPropertiesPanel(); }
 function hitTestObject(wx, wy) {
   for (let i = state.objects.length - 1; i >= 0; i--) {
     const o = state.objects[i];
@@ -1143,7 +1052,6 @@ function hitTestObject(wx, wy) {
   }
   return null;
 }
-
 function pointToSegmentDist(px, py, x1, y1, x2, y2) {
   const dx = x2 - x1, dy = y2 - y1;
   const lenSq = dx * dx + dy * dy;
@@ -1151,7 +1059,6 @@ function pointToSegmentDist(px, py, x1, y1, x2, y2) {
   t = Math.max(0, Math.min(1, t));
   return Math.hypot(px - (x1 + t * dx), py - (y1 + t * dy));
 }
-
 function getHandleAt(wx, wy, obj) {
   if (!obj || obj.locked) return null;
   const rotHandleX = obj.x + obj.w / 2;
@@ -1162,7 +1069,6 @@ function getHandleAt(wx, wy, obj) {
   if (Math.hypot(wx - brX, wy - brY) < 14 / state.zoom) return 'resize-br';
   return null;
 }
-
 function eraseAtWorldPoint(wx, wy, radius = 22) {
   let changed = false;
   for (let i = state.objects.length - 1; i >= 0; i--) {
@@ -1172,11 +1078,7 @@ function eraseAtWorldPoint(wx, wy, radius = 22) {
       const beforeLen = o.points.length;
       o.points = o.points.filter(p => Math.hypot(p.x - wx, p.y - wy) > radius);
       if (o.points.length !== beforeLen) changed = true;
-      if (o.points.length < 2) {
-        state.objects.splice(i, 1);
-        state.selectedIds.delete(o.id);
-        changed = true;
-      }
+      if (o.points.length < 2) { state.objects.splice(i, 1); state.selectedIds.delete(o.id); changed = true; }
     } else if (o.type !== 'frame' && o.type !== 'connector') {
       const cx = o.x + (o.w || 0) / 2;
       const cy = o.y + (o.h || 0) / 2;
@@ -1187,20 +1089,13 @@ function eraseAtWorldPoint(wx, wy, radius = 22) {
       }
     }
   }
-  if (changed) {
-    syncMediaOverlays();
-    refreshPropertiesPanel();
-  }
+  if (changed) { syncMediaOverlays(); refreshPropertiesPanel(); }
   return changed;
 }
 
 const activeTouches = new Map();
-
 canvas.addEventListener('pointerdown', (e) => {
-  if (state.presentationMode || state.cinemaMode) {
-    nextFrameSlide();
-    return;
-  }
+  if (state.presentationMode || state.cinemaMode) { nextFrameSlide(); return; }
   closePopovers();
   if (state.editingTextId) commitInlineTextEdit();
   activeTouches.set(e.pointerId, { x: e.clientX, y: e.clientY });
@@ -1216,31 +1111,18 @@ canvas.addEventListener('pointerdown', (e) => {
   }
 
   const wPos = screenToWorld(e.clientX, e.clientY);
-
   if (state.tool === 'sequence') {
     const hit = hitTestObject(wPos.x, wPos.y);
-    if (hit) {
-      toggleQuickSequenceOnObj(hit);
-    } else {
-      state.isDraggingCanvas = true;
-      state.dragStartScreen = { x: e.clientX, y: e.clientY };
-      state.dragStartCam = { x: state.camX, y: state.camY };
-    }
+    if (hit) { toggleQuickSequenceOnObj(hit); }
+    else { state.isDraggingCanvas = true; state.dragStartScreen = { x: e.clientX, y: e.clientY }; state.dragStartCam = { x: state.camX, y: state.camY }; }
     return;
   }
-
   if (state.tool === 'connector') {
     const hit = hitTestObject(wPos.x, wPos.y);
     if (hit) {
-      if (!state.connectorStartId) {
-        state.connectorStartId = hit.id;
-        selectOnly(hit.id);
-        showToast('Экинчи объектти басып байланыштырыңыз');
-      } else if (state.connectorStartId !== hit.id) {
-        state.objects.push(createBaseObj('connector', {
-          name: 'Connector', fromId: state.connectorStartId, toId: hit.id,
-          stroke: '#00e5ff', strokeWidth: 2.5, fill: 'transparent', w: 10, h: 10
-        }));
+      if (!state.connectorStartId) { state.connectorStartId = hit.id; selectOnly(hit.id); showToast('Экинчи объектти басып байланыштырыңыз'); }
+      else if (state.connectorStartId !== hit.id) {
+        state.objects.push(createBaseObj('connector', { name: 'Connector', fromId: state.connectorStartId, toId: hit.id, stroke: '#00e5ff', strokeWidth: 2.5, fill: 'transparent', w: 10, h: 10 }));
         state.connectorStartId = null;
         pushHistory();
         setTool('select');
@@ -1249,54 +1131,22 @@ canvas.addEventListener('pointerdown', (e) => {
     }
     return;
   }
-
-  if (state.tool === 'comment') {
-    createCommentPin(wPos.x, wPos.y);
-    return;
-  }
-
+  if (state.tool === 'comment') { createCommentPin(wPos.x, wPos.y); return; }
   if (state.tool === 'text') {
-    const textObj = addObject(createBaseObj('text', {
-      name: 'Текст',
-      text: '',
-      x: wPos.x,
-      y: wPos.y,
-      w: 220,
-      h: 48,
-      fill: 'transparent',
-      stroke: 'transparent',
-      strokeWidth: 0,
-      fontSize: 22,
-      bold: false,
-      align: 'left'
-    }), true);
+    const textObj = addObject(createBaseObj('text', { name: 'Текст', text: '', x: wPos.x, y: wPos.y, w: 220, h: 48, fill: 'transparent', stroke: 'transparent', strokeWidth: 0, fontSize: 22, bold: false, align: 'left', animType: 'teleprompter' }), true);
     setTool('select');
     startInlineTextEdit(textObj);
     return;
   }
-
   if (state.tool === 'eraser') {
     state.drawingStroke = { id: 'eraser_active', type: 'eraser', didErase: false };
     if (eraseAtWorldPoint(wPos.x, wPos.y, 24)) state.drawingStroke.didErase = true;
     return;
   }
-
   if (state.tool === 'pen') {
-    state.drawingStroke = {
-      id: uid(),
-      type: 'pen',
-      name: 'Pen Stroke',
-      points: [wPos],
-      stroke: state.penColor,
-      strokeWidth: state.penWidth,
-      x: wPos.x, y: wPos.y, w: 10, h: 10,
-      opacity: 1, rotation: 0, fill: 'transparent',
-      _animStart: performance.now(),
-      locked: false, hidden: false
-    };
+    state.drawingStroke = { id: uid(), type: 'pen', name: 'Pen Stroke', points: [wPos], stroke: state.penColor, strokeWidth: state.penWidth, x: wPos.x, y: wPos.y, w: 10, h: 10, opacity: 1, rotation: 0, fill: 'transparent', animType: 'wipe', _animStart: performance.now(), locked: false, hidden: false };
     return;
   }
-
   if (state.tool === 'pan' || e.button === 1) {
     state.isDraggingCanvas = true;
     state.dragStartScreen = { x: e.clientX, y: e.clientY };
@@ -1307,18 +1157,12 @@ canvas.addEventListener('pointerdown', (e) => {
   const firstSel = getFirstSelected();
   if (firstSel && !firstSel.locked) {
     const handle = getHandleAt(wPos.x, wPos.y, firstSel);
-    if (handle) {
-      state.activeObjDrag = { id: firstSel.id, mode: handle, startWorld: wPos, origObj: cloneBasic(firstSel) };
-      return;
-    }
+    if (handle) { state.activeObjDrag = { id: firstSel.id, mode: handle, startWorld: wPos, origObj: cloneBasic(firstSel) }; return; }
   }
-
   const hit = hitTestObject(wPos.x, wPos.y);
   if (hit) {
     selectOnly(hit.id);
-    if (!hit.locked) {
-      state.activeObjDrag = { id: hit.id, mode: 'move', startWorld: wPos, origObj: cloneBasic(hit) };
-    }
+    if (!hit.locked) { state.activeObjDrag = { id: hit.id, mode: 'move', startWorld: wPos, origObj: cloneBasic(hit) }; }
   } else {
     clearSelection();
     state.isDraggingCanvas = true;
@@ -1329,7 +1173,6 @@ canvas.addEventListener('pointerdown', (e) => {
 
 window.addEventListener('pointermove', (e) => {
   if (activeTouches.has(e.pointerId)) activeTouches.set(e.pointerId, { x: e.clientX, y: e.clientY });
-
   if (state.isPinching && activeTouches.size === 2) {
     const pts = [...activeTouches.values()];
     const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
@@ -1338,7 +1181,6 @@ window.addEventListener('pointermove', (e) => {
     zoomAtScreenPoint(clampZoom(state.pinchStartZoom * (dist / Math.max(10, state.pinchStartDist))), midX, midY);
     return;
   }
-
   if (state.drawingStroke) {
     const wPos = screenToWorld(e.clientX, e.clientY);
     if (state.drawingStroke.type === 'eraser') {
@@ -1348,7 +1190,6 @@ window.addEventListener('pointermove', (e) => {
     }
     return;
   }
-
   if (state.activeObjDrag) {
     const { id, mode, startWorld, origObj } = state.activeObjDrag;
     const obj = getObjById(id);
@@ -1356,7 +1197,6 @@ window.addEventListener('pointermove', (e) => {
     const curWorld = screenToWorld(e.clientX, e.clientY);
     const dx = curWorld.x - startWorld.x;
     const dy = curWorld.y - startWorld.y;
-
     if (mode === 'move') {
       obj.x = origObj.x + dx;
       obj.y = origObj.y + dy;
@@ -1375,7 +1215,6 @@ window.addEventListener('pointermove', (e) => {
     refreshPropertiesInputsOnly();
     return;
   }
-
   if (state.isDraggingCanvas) {
     state.camX = state.dragStartCam.x + (e.clientX - state.dragStartScreen.x);
     state.camY = state.dragStartCam.y + (e.clientY - state.dragStartScreen.y);
@@ -1384,32 +1223,24 @@ window.addEventListener('pointermove', (e) => {
 });
 
 function handleGlobalPointerUp(e) {
-  if (e && typeof e.pointerId === 'number') {
-    activeTouches.delete(e.pointerId);
-  } else {
-    activeTouches.clear();
-  }
+  if (e && typeof e.pointerId === 'number') { activeTouches.delete(e.pointerId); }
+  else { activeTouches.clear(); }
   if (activeTouches.size < 2) state.isPinching = false;
-
   if (state.drawingStroke) {
     const st = state.drawingStroke;
     state.drawingStroke = null;
     if (st.type === 'eraser') {
       if (st.didErase) pushHistory();
     } else if (st.points && st.points.length > 1) {
+      st._animStart = performance.now();
       state.objects.push(st);
       pushHistory();
     }
     return;
   }
-  if (state.activeObjDrag) {
-    state.activeObjDrag = null;
-    pushHistory();
-    return;
-  }
+  if (state.activeObjDrag) { state.activeObjDrag = null; pushHistory(); return; }
   state.isDraggingCanvas = false;
 }
-
 window.addEventListener('pointerup', handleGlobalPointerUp);
 window.addEventListener('pointercancel', handleGlobalPointerUp);
 window.addEventListener('blur', handleGlobalPointerUp);
@@ -1422,10 +1253,7 @@ canvas.addEventListener('dblclick', (e) => {
     selectOnly(hit.id);
     startInlineTextEdit(hit);
   } else {
-    const textObj = addObject(createBaseObj('text', {
-      name: 'Текст', text: '', x: wPos.x, y: wPos.y, w: 220, h: 48,
-      fill: 'transparent', stroke: 'transparent', strokeWidth: 0, fontSize: 22, align: 'left'
-    }), true);
+    const textObj = addObject(createBaseObj('text', { name: 'Текст', text: '', x: wPos.x, y: wPos.y, w: 220, h: 48, fill: 'transparent', stroke: 'transparent', strokeWidth: 0, fontSize: 22, align: 'left', animType: 'teleprompter' }), true);
     startInlineTextEdit(textObj);
   }
 });
@@ -1437,7 +1265,6 @@ canvas.addEventListener('wheel', (e) => {
 }, { passive: false });
 
 function clampZoom(z) { return Math.max(state.minZoom, Math.min(state.maxZoom, z)); }
-
 function zoomAtScreenPoint(newZoom, sx, sy) {
   const worldBefore = screenToWorld(sx, sy);
   state.zoom = newZoom;
@@ -1446,20 +1273,24 @@ function zoomAtScreenPoint(newZoom, sx, sy) {
   updateOverlayTransform();
   updateZoomLabel();
 }
-
 function zoomBy(factor) { zoomAtScreenPoint(clampZoom(state.zoom * factor), canvas.clientWidth / 2, canvas.clientHeight / 2); }
 function updateZoomLabel() { document.getElementById('zoomPercent').textContent = Math.round(state.zoom * 100) + '%'; }
-
 function fitToScreen() {
   const visible = state.objects.filter(o => !o.hidden);
   if (!visible.length) {
-    state.zoom = 1; state.camX = canvas.clientWidth / 2; state.camY = canvas.clientHeight / 2;
-    updateOverlayTransform(); updateZoomLabel(); return;
+    state.zoom = 1;
+    state.camX = canvas.clientWidth / 2;
+    state.camY = canvas.clientHeight / 2;
+    updateOverlayTransform();
+    updateZoomLabel();
+    return;
   }
   let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
   visible.forEach(o => {
-    minX = Math.min(minX, o.x); minY = Math.min(minY, o.y);
-    maxX = Math.max(maxX, o.x + (o.w || 120)); maxY = Math.max(maxY, o.y + (o.h || 80));
+    minX = Math.min(minX, o.x);
+    minY = Math.min(minY, o.y);
+    maxX = Math.max(maxX, o.x + (o.w || 120));
+    maxY = Math.max(maxY, o.y + (o.h || 80));
   });
   const pad = 90;
   state.zoom = clampZoom(Math.min((canvas.clientWidth - pad * 2) / Math.max(100, maxX - minX), (canvas.clientHeight - pad * 2) / Math.max(100, maxY - minY)));
@@ -1484,7 +1315,6 @@ function refreshPropertiesPanel() {
   document.getElementById('propObjectTitle').textContent = sel.name || sel.type;
   refreshPropertiesInputsOnly();
 }
-
 function refreshPropertiesInputsOnly() {
   const sel = getFirstSelected();
   if (!sel) return;
@@ -1508,7 +1338,6 @@ function refreshPropertiesInputsOnly() {
   document.getElementById('btnLockLayer').classList.toggle('active', !!sel.locked);
   document.getElementById('btnHideLayer').classList.toggle('active', !!sel.hidden);
 }
-
 function updateSelectedFromInputs() {
   const sel = getFirstSelected();
   if (!sel) return;
@@ -1525,79 +1354,47 @@ function updateSelectedFromInputs() {
     inlineEditor.style.color = sel.textColor;
   }
   sel.strokeWidth = Number(document.getElementById('propStrokeW').value) || 0;
-  if (sel.type === 'pen') {
-    state.penColor = sel.stroke;
-    state.penWidth = sel.strokeWidth || 3.5;
-  }
+  if (sel.type === 'pen') { state.penColor = sel.stroke; state.penWidth = sel.strokeWidth || 3.5; }
   sel.fontFamily = document.getElementById('propFontFamily').value;
   sel.fontSize = Math.max(10, Number(document.getElementById('propFontSize').value) || 20);
   sel.animType = document.getElementById('propAnimType').value;
   sel.animOrder = Math.max(0, parseInt(document.getElementById('propAnimOrder').value, 10) || 0);
+  sel._animStart = performance.now();
   syncMediaOverlays();
   pushHistory();
 }
-
-function toggleTextStyle(prop) {
-  const sel = getFirstSelected();
-  if (!sel) return;
-  sel[prop] = !sel[prop];
-  refreshPropertiesInputsOnly();
-  pushHistory();
-}
-
-function setTextAlign(align) {
-  const sel = getFirstSelected();
-  if (!sel) return;
-  sel.align = align;
-  pushHistory();
-}
-
+function toggleTextStyle(prop) { const sel = getFirstSelected(); if (!sel) return; sel[prop] = !sel[prop]; refreshPropertiesInputsOnly(); pushHistory(); }
+function setTextAlign(align) { const sel = getFirstSelected(); if (!sel) return; sel.align = align; pushHistory(); }
 function replayAnimationOnSelected() {
   const sel = getFirstSelected();
   if (sel) {
-    if (!sel.animType || sel.animType === 'none') sel.animType = 'zoom';
+    if (!sel.animType || sel.animType === 'none') {
+      sel.animType = (sel.type === 'text') ? 'teleprompter' : (sel.type === 'image') ? 'mosaic' : 'zoom';
+    }
     sel._animStart = performance.now();
     refreshPropertiesInputsOnly();
   }
 }
-
 function bringToFront() {
   const sel = getFirstSelected();
   if (!sel) return;
   const i = state.objects.indexOf(sel);
   if (i > -1) { state.objects.splice(i, 1); state.objects.push(sel); pushHistory(); renderLayersList(); }
 }
-
 function sendToBack() {
   const sel = getFirstSelected();
   if (!sel) return;
   const i = state.objects.indexOf(sel);
   if (i > -1) { state.objects.splice(i, 1); state.objects.unshift(sel); pushHistory(); renderLayersList(); }
 }
-
-function toggleLockSelected() {
-  const sel = getFirstSelected();
-  if (!sel) return;
-  sel.locked = !sel.locked;
-  refreshPropertiesInputsOnly();
-  pushHistory();
-}
-
-function toggleHideSelected() {
-  const sel = getFirstSelected();
-  if (!sel) return;
-  sel.hidden = !sel.hidden;
-  syncMediaOverlays();
-  refreshPropertiesInputsOnly();
-  pushHistory();
-}
-
+function toggleLockSelected() { const sel = getFirstSelected(); if (!sel) return; sel.locked = !sel.locked; refreshPropertiesInputsOnly(); pushHistory(); }
+function toggleHideSelected() { const sel = getFirstSelected(); if (!sel) return; sel.hidden = !sel.hidden; syncMediaOverlays(); refreshPropertiesInputsOnly(); pushHistory(); }
 function renderLayersList() {
   const container = document.getElementById('layersListContainer');
   if (!container) return;
   container.innerHTML = '';
   [...state.objects].reverse().slice(0, 30).forEach(o => {
-    const ordTag = o.animOrder ? ` [№${o.animOrder}]` : '';
+    const ordTag = o.animOrder ? `[№${o.animOrder}]` : '';
     const row = document.createElement('div');
     row.className = 'layer-item' + (state.selectedIds.has(o.id) ? ' active' : '');
     row.innerHTML = `<span class="layer-item-title">${escapeHtml((o.name || o.type) + ordTag)}</span><span class="layer-item-actions"><button onclick="toggleObjLockById('${o.id}')"><i class="fa-solid ${o.locked ? 'fa-lock' : 'fa-lock-open'}"></i></button><button onclick="toggleObjHideById('${o.id}')"><i class="fa-solid ${o.hidden ? 'fa-eye-slash' : 'fa-eye'}"></i></button></span>`;
@@ -1605,21 +1402,19 @@ function renderLayersList() {
     container.appendChild(row);
   });
 }
-
 function toggleObjLockById(id) { const o = getObjById(id); if (o) { o.locked = !o.locked; refreshPropertiesPanel(); pushHistory(); } }
 function toggleObjHideById(id) { const o = getObjById(id); if (o) { o.hidden = !o.hidden; syncMediaOverlays(); refreshPropertiesPanel(); pushHistory(); } }
-
 function duplicateSelected() {
   const sel = getFirstSelected();
   if (!sel) return;
   const copy = cloneBasic(sel);
   copy.id = uid();
   copy.name = (sel.name || sel.type) + ' (copy)';
-  copy.x += 28; copy.y += 28;
+  copy.x += 28;
+  copy.y += 28;
   if (copy.points) copy.points = copy.points.map(p => ({ x: p.x + 28, y: p.y + 28 }));
   addObject(copy);
 }
-
 function deleteSelected() {
   if (!state.selectedIds.size) return;
   state.objects = state.objects.filter(o => !state.selectedIds.has(o.id) && !state.selectedIds.has(o.fromId) && !state.selectedIds.has(o.toId));
@@ -1628,7 +1423,6 @@ function deleteSelected() {
   refreshPropertiesPanel();
   pushHistory();
 }
-
 function cloneBasic(o) { return JSON.parse(JSON.stringify(stripRuntimeProps(o))); }
 
 /* Кино режими & Presentation */
@@ -1643,7 +1437,6 @@ function syncPresentationChrome(active) {
     refreshPropertiesPanel();
   }
 }
-
 function getOrderedTourTargets() {
   const all = state.objects.filter(o => !o.hidden && !['connector', 'eraser', 'pen'].includes(o.type));
   const numbered = all
@@ -1653,13 +1446,13 @@ function getOrderedTourTargets() {
   const frames = all.filter(o => o.type === 'frame');
   return frames.length ? frames : all;
 }
-
 function triggerTargetAnimation(item) {
   if (!item) return;
-  if (!item.animType || item.animType === 'none') item.animType = 'zoom';
+  if (!item.animType || item.animType === 'none') {
+    item.animType = (item.type === 'text') ? 'teleprompter' : (item.type === 'image') ? 'mosaic' : 'zoom';
+  }
   item._animStart = performance.now();
 }
-
 function startPresentationMode() {
   const targets = getOrderedTourTargets();
   if (!targets.length) { showToast('Көрсөтө турган объект табылган жок'); return; }
@@ -1670,15 +1463,15 @@ function startPresentationMode() {
   focusTarget(targets[0], 0, targets.length);
   triggerTargetAnimation(targets[0]);
 }
-
 function stopPresentationMode() {
-  state.presentationMode = false; state.cinemaMode = false; state.cinemaTarget = null;
+  state.presentationMode = false;
+  state.cinemaMode = false;
+  state.cinemaTarget = null;
   document.getElementById('presentation-hud').classList.remove('show');
   document.getElementById('cinemaBtn').classList.remove('active');
   document.getElementById('cinemaAutoBtn').classList.remove('active');
   syncPresentationChrome(false);
 }
-
 function nextFrameSlide() {
   const targets = getOrderedTourTargets();
   if (!targets.length) return;
@@ -1686,7 +1479,6 @@ function nextFrameSlide() {
   focusTarget(targets[state.presentationIndex], state.presentationIndex, targets.length);
   triggerTargetAnimation(targets[state.presentationIndex]);
 }
-
 function prevFrameSlide() {
   const targets = getOrderedTourTargets();
   if (!targets.length) return;
@@ -1694,7 +1486,6 @@ function prevFrameSlide() {
   focusTarget(targets[state.presentationIndex], state.presentationIndex, targets.length);
   triggerTargetAnimation(targets[state.presentationIndex]);
 }
-
 function focusTarget(item, idx, total) {
   const ordLabel = item.animOrder ? `№${item.animOrder}` : `${idx + 1}`;
   document.getElementById('slideCounter').textContent = `${ordLabel} (${idx + 1}/${total})`;
@@ -1703,7 +1494,6 @@ function focusTarget(item, idx, total) {
   const cx = item.x + w / 2, cy = item.y + h / 2;
   state.cinemaTarget = { zoom: targetZoom, camX: canvas.clientWidth / 2 - cx * targetZoom, camY: canvas.clientHeight / 2 - cy * targetZoom };
 }
-
 function toggleCinemaMode() {
   state.cinemaMode = !state.cinemaMode;
   document.getElementById('cinemaBtn').classList.toggle('active', state.cinemaMode);
@@ -1711,7 +1501,7 @@ function toggleCinemaMode() {
   if (state.cinemaMode) {
     state.presentationMode = true;
     syncPresentationChrome(true);
-    state.cinemaTime = state.presentationIndex * 2.5;
+    state.cinemaTime = state.presentationIndex * 3.2;
     const targets = getOrderedTourTargets();
     if (targets.length) {
       focusTarget(targets[state.presentationIndex % targets.length], state.presentationIndex % targets.length, targets.length);
@@ -1730,25 +1520,19 @@ function createKnowledgeWorldDemo() {
   pushHistory();
   const c = getViewportCenterWorld();
   const chain = [
-    { title: 'Күн системасы', dx: -680, dy: -260, fill: 'rgba(139,92,246,0.3)', stroke: '#a855f7', order: 1 },
-    { title: 'Жер', dx: -440, dy: -160, fill: 'rgba(56,189,248,0.22)', stroke: '#38bdf8', order: 2 },
-    { title: 'Евразия / Континент', dx: -200, dy: -60, fill: 'rgba(0,229,255,0.18)', stroke: '#00e5ff', order: 3 },
-    { title: 'Кыргызстан', dx: 40, dy: 40, fill: 'rgba(236,72,153,0.22)', stroke: '#ec4899', order: 4 },
-    { title: 'Бишкек / Талас', dx: 280, dy: 140, fill: 'rgba(255,189,88,0.22)', stroke: '#ffbd58', order: 5 },
-    { title: 'Мектеп → Класс → Сабак', dx: 520, dy: 240, fill: 'rgba(16,185,129,0.24)', stroke: '#10b981', order: 6 }
+    { title: 'Күн системасы', dx: -680, dy: -260, fill: 'rgba(139,92,246,0.3)', stroke: '#a855f7', order: 1, anim: 'zoom' },
+    { title: 'Жер', dx: -440, dy: -160, fill: 'rgba(56,189,248,0.22)', stroke: '#38bdf8', order: 2, anim: 'typewriter' },
+    { title: 'Евразия / Континент', dx: -200, dy: -60, fill: 'rgba(0,229,255,0.18)', stroke: '#00e5ff', order: 3, anim: 'teleprompter' },
+    { title: 'Кыргызстан', dx: 40, dy: 40, fill: 'rgba(236,72,153,0.22)', stroke: '#ec4899', order: 4, anim: 'pop' },
+    { title: 'Бишкек / Талас', dx: 280, dy: 140, fill: 'rgba(255,189,88,0.22)', stroke: '#ffbd58', order: 5, anim: 'bounce' },
+    { title: 'Мектеп → Класс → Сабак', dx: 520, dy: 240, fill: 'rgba(16,185,129,0.24)', stroke: '#10b981', order: 6, anim: 'teleprompter' }
   ];
   let prevNode = null;
   chain.forEach((step) => {
-    const node = createBaseObj('mindnode', {
-      name: step.title, text: step.title,
-      x: c.x + step.dx, y: c.y + step.dy, w: 205, h: 72,
-      fill: step.fill, stroke: step.stroke, bold: true, animType: 'zoom', animOrder: step.order
-    });
+    const node = createBaseObj('mindnode', { name: step.title, text: step.title, x: c.x + step.dx, y: c.y + step.dy, w: 205, h: 72, fill: step.fill, stroke: step.stroke, bold: true, animType: step.anim, animOrder: step.order });
     state.objects.push(node);
     if (prevNode) {
-      state.objects.push(createBaseObj('connector', {
-        fromId: prevNode.id, toId: node.id, stroke: '#00e5ff', strokeWidth: 2.5, fill: 'transparent', w: 10, h: 10
-      }));
+      state.objects.push(createBaseObj('connector', { fromId: prevNode.id, toId: node.id, stroke: '#00e5ff', strokeWidth: 2.5, fill: 'transparent', w: 10, h: 10 }));
     }
     prevNode = node;
   });
@@ -1757,14 +1541,15 @@ function createKnowledgeWorldDemo() {
 
 function aiGenerateMindMap() {
   const topic = (document.getElementById('aiTopicInput').value || 'Кыргызстандын тарыхы').trim();
-  closePopovers(); pushHistory();
+  closePopovers();
+  pushHistory();
   const c = getViewportCenterWorld();
-  const root = createBaseObj('mindnode', { name: topic, text: topic, x: c.x - 105, y: c.y - 36, w: 210, h: 72, fill: 'rgba(139,92,246,0.3)', stroke: '#a855f7', bold: true, animType: 'zoom', animOrder: 1 });
+  const root = createBaseObj('mindnode', { name: topic, text: topic, x: c.x - 105, y: c.y - 36, w: 210, h: 72, fill: 'rgba(139,92,246,0.3)', stroke: '#a855f7', bold: true, animType: 'typewriter', animOrder: 1 });
   state.objects.push(root);
   const branches = ['Хронология', 'Сүрөттөр & Булактар', 'Видео баян', 'Тест & Суроолор'];
   branches.forEach((b, i) => {
     const ang = -Math.PI / 2 + (i / (branches.length - 1)) * Math.PI;
-    const node = createBaseObj('mindnode', { name: b, text: b, x: root.x + Math.cos(ang) * 245, y: root.y + Math.sin(ang) * 170, w: 175, h: 64, fill: 'rgba(0,229,255,0.16)', stroke: '#00e5ff', parentId: root.id, animType: 'slide', animOrder: i + 2 });
+    const node = createBaseObj('mindnode', { name: b, text: b, x: root.x + Math.cos(ang) * 245, y: root.y + Math.sin(ang) * 170, w: 175, h: 64, fill: 'rgba(0,229,255,0.16)', stroke: '#00e5ff', parentId: root.id, animType: i % 2 === 0 ? 'teleprompter' : 'slide', animOrder: i + 2 });
     state.objects.push(node, createBaseObj('connector', { fromId: root.id, toId: node.id, stroke: '#ec4899', strokeWidth: 2, fill: 'transparent', w: 10, h: 10 }));
   });
   selectOnly(root.id);
@@ -1773,16 +1558,17 @@ function aiGenerateMindMap() {
 
 function aiGenerateLessonPlan() {
   const topic = (document.getElementById('aiTopicInput').value || 'Sticker Wall').trim();
-  closePopovers(); pushHistory();
+  closePopovers();
+  pushHistory();
   const c = getViewportCenterWorld();
   const steps = [
-    { title: `Идея: ${topic}`, color: '#facc15' },
-    { title: 'Факт & Маалымат', color: '#38bdf8' },
-    { title: 'Схема / Мисал', color: '#4ade80' },
-    { title: 'Суроо / Тест', color: '#f472b6' }
+    { title: `Идея: ${topic}`, color: '#facc15', anim: 'typewriter' },
+    { title: 'Факт & Маалымат', color: '#38bdf8', anim: 'teleprompter' },
+    { title: 'Схема / Мисал', color: '#4ade80', anim: 'bounce' },
+    { title: 'Суроо / Тест', color: '#f472b6', anim: 'pop' }
   ];
   steps.forEach((s, idx) => {
-    state.objects.push(createBaseObj('sticky', { name: s.title, text: s.title, x: c.x - 430 + idx * 220, y: c.y - 95, w: 195, h: 190, fill: s.color, stroke: 'rgba(255,255,255,0.25)', textColor: '#0f172a', fontSize: 16, bold: true, animType: 'bounce', animOrder: idx + 1 }));
+    state.objects.push(createBaseObj('sticky', { name: s.title, text: s.title, x: c.x - 430 + idx * 220, y: c.y - 95, w: 195, h: 190, fill: s.color, stroke: 'rgba(255,255,255,0.25)', textColor: '#0f172a', fontSize: 16, bold: true, animType: s.anim, animOrder: idx + 1 }));
   });
   showToast('Sticker Wall стикерлери кошулду');
 }
@@ -1807,26 +1593,27 @@ function getProjectPayload() {
     version: 3,
     name: (document.getElementById('projectNameInput').value || 'Билим Дүйнөсү').trim(),
     updatedAt: new Date().toISOString(),
-    camX: state.camX, camY: state.camY, zoom: state.zoom,
+    camX: state.camX,
+    camY: state.camY,
+    zoom: state.zoom,
     objects: state.objects.map(stripRuntimeProps)
   };
 }
-
 function saveProjectManual() {
   const payload = getProjectPayload();
   const list = getSavedProjectsList();
   const idx = list.findIndex(p => p.name === payload.name);
-  if (idx > -1) list[idx] = payload; else list.unshift(payload);
+  if (idx > -1) list[idx] = payload;
+  else list.unshift(payload);
   localStorage.setItem(STORAGE_KEY, JSON.stringify(list.slice(0, 30)));
   localStorage.setItem(AUTOSAVE_KEY, JSON.stringify(payload));
   document.getElementById('autosaveText').textContent = 'Сакталды ✓';
   showToast(`"${payload.name}" сакталды`);
 }
-
 function getSavedProjectsList() {
-  try { return JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]'); } catch (_) { return []; }
+  try { return JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]'); }
+  catch (_) { return []; }
 }
-
 function openProjectsModal() {
   const list = getSavedProjectsList();
   const box = document.getElementById('savedProjectsList');
@@ -1839,10 +1626,16 @@ function openProjectsModal() {
   });
   document.getElementById('projectsModal').classList.add('show');
 }
-
-function loadSavedProjectByIndex(idx) { const p = getSavedProjectsList()[idx]; if (p) { applyProjectPayload(p); closeModal('projectsModal'); showToast(`"${p.name}" ачылды`); } }
-function deleteSavedProjectByIndex(idx) { const l = getSavedProjectsList(); l.splice(idx, 1); localStorage.setItem(STORAGE_KEY, JSON.stringify(l)); openProjectsModal(); }
-
+function loadSavedProjectByIndex(idx) {
+  const p = getSavedProjectsList()[idx];
+  if (p) { applyProjectPayload(p); closeModal('projectsModal'); showToast(`"${p.name}" ачылды`); }
+}
+function deleteSavedProjectByIndex(idx) {
+  const l = getSavedProjectsList();
+  l.splice(idx, 1);
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(l));
+  openProjectsModal();
+}
 function applyProjectPayload(proj) {
   if (proj.name) document.getElementById('projectNameInput').value = proj.name;
   state.camX = proj.camX ?? canvas.clientWidth / 2;
@@ -1852,7 +1645,6 @@ function applyProjectPayload(proj) {
   updateOverlayTransform();
   updateZoomLabel();
 }
-
 setInterval(() => {
   localStorage.setItem(AUTOSAVE_KEY, JSON.stringify(getProjectPayload()));
   document.getElementById('autosaveText').textContent = 'Auto ' + new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
@@ -1863,7 +1655,6 @@ function exportJSON() {
   downloadBlob(new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' }), `${slugify(payload.name)}.json`);
   showToast('JSON экспорттолду');
 }
-
 function importJSON(event) {
   const file = event.target.files && event.target.files[0];
   if (!file) return;
@@ -1875,7 +1666,6 @@ function importJSON(event) {
   reader.readAsText(file);
   event.target.value = '';
 }
-
 function exportImage(format = 'png') {
   const name = slugify(document.getElementById('projectNameInput').value || 'board');
   canvas.toBlob((blob) => {
@@ -1883,7 +1673,6 @@ function exportImage(format = 'png') {
     showToast(`${format.toUpperCase()} жүктөлдү`);
   }, format === 'jpeg' ? 'image/jpeg' : 'image/png', 0.94);
 }
-
 function exportPDF() {
   if (!window.jspdf || !window.jspdf.jsPDF) { showToast('PDF китепканасы жок'); return; }
   const { jsPDF } = window.jspdf;
@@ -1892,11 +1681,12 @@ function exportPDF() {
   doc.save(`${slugify(document.getElementById('projectNameInput').value || 'board')}.pdf`);
   showToast('PDF сакталды');
 }
-
 function downloadBlob(blob, filename) {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
-  a.href = url; a.download = filename; a.click();
+  a.href = url;
+  a.download = filename;
+  a.click();
   setTimeout(() => URL.revokeObjectURL(url), 1500);
 }
 
@@ -1907,36 +1697,27 @@ function setTool(tool) {
   document.querySelectorAll('.tool-btn').forEach(b => b.classList.toggle('active', b.dataset.tool === tool));
   if (tool === 'pen') canvas.style.cursor = 'crosshair';
   else if (tool === 'eraser') canvas.style.cursor = 'cell';
-  else if (tool === 'sequence') {
-    canvas.style.cursor = 'pointer';
-    showToast('Тез номерлөө режими: объекттерди басып №1, №2, №3... коюңуз');
-  } else if (tool === 'text' || tool === 'comment') canvas.style.cursor = 'text';
+  else if (tool === 'sequence') { canvas.style.cursor = 'pointer'; showToast('Тез номерлөө режими: объекттерди басып №1, №2, №3... коюңуз'); }
+  else if (tool === 'text' || tool === 'comment') canvas.style.cursor = 'text';
   else if (tool === 'pan') canvas.style.cursor = 'grab';
   else canvas.style.cursor = 'default';
 }
-
 function togglePinDock() {
   state.dockPinned = !state.dockPinned;
   document.getElementById('leftDock').classList.toggle('pinned', state.dockPinned);
   document.getElementById('pinDockBtn').classList.toggle('active', state.dockPinned);
 }
-
 function togglePopover(id, ev) {
   if (ev) ev.stopPropagation();
   const el = document.getElementById(id);
   const wasShown = el.classList.contains('show');
   closePopovers();
-  if (!wasShown) {
-    el.classList.add('show');
-    document.getElementById('leftDock').classList.add('open');
-  }
+  if (!wasShown) { el.classList.add('show'); document.getElementById('leftDock').classList.add('open'); }
 }
-
 function closePopovers() {
   document.querySelectorAll('.sub-popover').forEach(p => p.classList.remove('show'));
   document.getElementById('leftDock').classList.remove('open');
 }
-
 function closeModal(id) { document.getElementById(id).classList.remove('show'); }
 function toggleMinimap() {
   const hidden = document.getElementById('minimapBox').classList.toggle('hidden');
@@ -1951,7 +1732,6 @@ let draggingMinimap = false;
 minimapCanvas.addEventListener('pointerdown', (e) => { draggingMinimap = true; moveCameraFromMinimap(e); });
 window.addEventListener('pointermove', (e) => { if (draggingMinimap) moveCameraFromMinimap(e); });
 window.addEventListener('pointerup', () => { draggingMinimap = false; });
-
 function moveCameraFromMinimap(e) {
   const rect = minimapCanvas.getBoundingClientRect();
   const wx = ((e.clientX - rect.left) / Math.max(1, rect.width) - 0.5) * 4000;
@@ -1962,68 +1742,53 @@ function moveCameraFromMinimap(e) {
 }
 
 window.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape' && (state.presentationMode || state.cinemaMode)) {
-    e.preventDefault();
-    stopPresentationMode();
-    return;
-  }
-  if ((state.presentationMode || state.cinemaMode) && (e.key === 'ArrowRight' || e.key === ' ')) {
-    e.preventDefault();
-    nextFrameSlide();
-    return;
-  }
-  if ((state.presentationMode || state.cinemaMode) && e.key === 'ArrowLeft') {
-    e.preventDefault();
-    prevFrameSlide();
-    return;
-  }
-
+  if (e.key === 'Escape' && (state.presentationMode || state.cinemaMode)) { e.preventDefault(); stopPresentationMode(); return; }
+  if ((state.presentationMode || state.cinemaMode) && (e.key === 'ArrowRight' || e.key === ' ')) { e.preventDefault(); nextFrameSlide(); return; }
+  if ((state.presentationMode || state.cinemaMode) && e.key === 'ArrowLeft') { e.preventDefault(); prevFrameSlide(); return; }
   const tag = document.activeElement && document.activeElement.tagName;
   const isTyping = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || !!state.editingTextId;
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); saveProjectManual(); return; }
   if (isTyping) return;
-
   if (e.key.toLowerCase() === 't') {
     e.preventDefault();
     const c = getViewportCenterWorld();
-    const tObj = addObject(createBaseObj('text', {
-      name: 'Текст', text: '', x: c.x - 100, y: c.y - 24, w: 220, h: 48,
-      fill: 'transparent', stroke: 'transparent', strokeWidth: 0, fontSize: 22, align: 'left'
-    }), true);
+    const tObj = addObject(createBaseObj('text', { name: 'Текст', text: '', x: c.x - 100, y: c.y - 24, w: 220, h: 48, fill: 'transparent', stroke: 'transparent', strokeWidth: 0, fontSize: 22, align: 'left', animType: 'teleprompter' }), true);
     startInlineTextEdit(tObj);
   } else if (e.key === 'Enter') {
     const sel = getFirstSelected();
-    if (sel && ['text', 'sticky', 'mindnode', 'flownode', 'shape', 'comment'].includes(sel.type)) {
-      e.preventDefault();
-      startInlineTextEdit(sel);
-    }
-  } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && !e.shiftKey) {
-    e.preventDefault(); undo();
-  } else if (((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') || ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'z')) {
-    e.preventDefault(); redo();
-  } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'c') {
+    if (sel && ['text', 'sticky', 'mindnode', 'flownode', 'shape', 'comment'].includes(sel.type)) { e.preventDefault(); startInlineTextEdit(sel); }
+  } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && !e.shiftKey) { e.preventDefault(); undo(); }
+  else if (((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') || ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'z')) { e.preventDefault(); redo(); }
+  else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'c') {
     const sel = getFirstSelected();
     if (sel) { state.clipboard = [cloneBasic(sel)]; showToast('Көчүрүлдү'); }
   } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'v') {
-    if (state.clipboard.length) { const p = cloneBasic(state.clipboard[0]); p.id = uid(); p.x += 36; p.y += 36; addObject(p); showToast('Чапталды'); }
-  } else if (e.key === 'Delete' || e.key === 'Backspace') {
-    deleteSelected();
-  } else if (e.key === 'Escape') {
-    closePopovers(); clearSelection();
-  }
+    if (state.clipboard.length) {
+      const p = cloneBasic(state.clipboard[0]);
+      p.id = uid();
+      p.x += 36;
+      p.y += 36;
+      addObject(p);
+      showToast('Чапталды');
+    }
+  } else if (e.key === 'Delete' || e.key === 'Backspace') { deleteSelected(); }
+  else if (e.key === 'Escape') { closePopovers(); clearSelection(); }
 });
 
-/* Render Loop */
+/* Render Loop & Кеңейтилген Анимация Кыймылдаткычы */
 function resizeCanvas() {
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
   const w = window.innerWidth, h = window.innerHeight;
-  canvas.width = Math.floor(w * dpr); canvas.height = Math.floor(h * dpr);
-  canvas.style.width = w + 'px'; canvas.style.height = h + 'px';
+  canvas.width = Math.floor(w * dpr);
+  canvas.height = Math.floor(h * dpr);
+  canvas.style.width = w + 'px';
+  canvas.style.height = h + 'px';
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
   const mw = minimapCanvas.parentElement.clientWidth || 168;
   const mh = minimapCanvas.parentElement.clientHeight || 112;
-  minimapCanvas.width = Math.floor(mw * dpr); minimapCanvas.height = Math.floor(mh * dpr);
+  minimapCanvas.width = Math.floor(mw * dpr);
+  minimapCanvas.height = Math.floor(mh * dpr);
   mctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 }
 window.addEventListener('resize', resizeCanvas);
@@ -2045,15 +1810,210 @@ function drawGrid(vw, vh) {
 
 function computeAnimTransform(obj, now) {
   const type = obj.animType || 'none';
-  if (type === 'none') return { alpha: obj.opacity ?? 1, dx: 0, dy: 0, scale: 1, extraRot: 0 };
-  const t = Math.min(1, Math.max(0, (now - (obj._animStart || now)) / 1000) / 0.75);
+  const baseAlpha = obj.opacity ?? 1;
+  const elapsedSec = Math.max(0, (now - (obj._animStart || now)) / 1000);
+
+  if (type === 'none') {
+    return {
+      alpha: baseAlpha,
+      dx: 0,
+      dy: 0,
+      scale: 1,
+      extraRot: 0,
+      typeProgress: 1,
+      scrollUpOffset: 0,
+      mosaicProgress: 1,
+      wipeProgress: 1
+    };
+  }
+
+  // Текстти ылдыйдан өйдө карай сыдырып окуу анимациясы (Teleprompter / Scroll Up)
+  if (type === 'teleprompter') {
+    const h = obj.h || 100;
+    const scrollDuration = Math.max(2.6, Math.min(8.0, (String(obj.text || '').length / 22) + 2.2));
+    const p = Math.min(1, elapsedSec / scrollDuration);
+    const fadeIn = Math.min(1, elapsedSec / 0.35);
+    const scrollUpOffset = (1 - p) * Math.max(48, h * 0.65);
+    return {
+      alpha: baseAlpha * fadeIn,
+      dx: 0,
+      dy: (1 - fadeIn) * 18,
+      scale: 1,
+      extraRot: 0,
+      typeProgress: 1,
+      scrollUpOffset,
+      mosaicProgress: 1,
+      wipeProgress: 1
+    };
+  }
+
+  // Сөздөрдүн / тамгалардын куралып келиши (Typewriter)
+  if (type === 'typewriter') {
+    const textLen = Math.max(1, String(obj.text || obj.name || '').length);
+    const dur = Math.max(0.9, Math.min(3.6, textLen * 0.065));
+    const typeProgress = Math.min(1, elapsedSec / dur);
+    return {
+      alpha: baseAlpha,
+      dx: 0,
+      dy: 0,
+      scale: 1,
+      extraRot: 0,
+      typeProgress,
+      scrollUpOffset: 0,
+      mosaicProgress: 1,
+      wipeProgress: 1
+    };
+  }
+
+  // Сүрөттүн бөлүкчө / мозаикадан куралышы (Mosaic / Pixel Assemble)
+  if (type === 'mosaic') {
+    const dur = 1.25;
+    const raw = Math.min(1, elapsedSec / dur);
+    const ease = 1 - Math.pow(1 - raw, 3);
+    return {
+      alpha: baseAlpha * Math.min(1, raw * 2.2),
+      dx: 0,
+      dy: (1 - ease) * 14,
+      scale: 0.92 + 0.08 * ease,
+      extraRot: 0,
+      typeProgress: 1,
+      scrollUpOffset: 0,
+      mosaicProgress: ease,
+      wipeProgress: 1
+    };
+  }
+
+  // Сызылып ачылуу (Wipe)
+  if (type === 'wipe') {
+    const dur = 0.85;
+    const raw = Math.min(1, elapsedSec / dur);
+    const ease = 1 - Math.pow(1 - raw, 3);
+    return {
+      alpha: baseAlpha,
+      dx: 0,
+      dy: 0,
+      scale: 1,
+      extraRot: 0,
+      typeProgress: 1,
+      scrollUpOffset: 0,
+      mosaicProgress: 1,
+      wipeProgress: ease
+    };
+  }
+
+  // Пульс (Pulse)
+  if (type === 'pulse') {
+    const pulse = 1 + Math.sin(elapsedSec * 4.2) * 0.045;
+    return {
+      alpha: baseAlpha,
+      dx: 0,
+      dy: 0,
+      scale: pulse,
+      extraRot: 0,
+      typeProgress: 1,
+      scrollUpOffset: 0,
+      mosaicProgress: 1,
+      wipeProgress: 1
+    };
+  }
+
+  // Калкып туруу (Float)
+  if (type === 'float') {
+    const floatY = Math.sin(elapsedSec * 2.4) * 8;
+    return {
+      alpha: baseAlpha,
+      dx: 0,
+      dy: floatY,
+      scale: 1,
+      extraRot: Math.sin(elapsedSec * 1.6) * 1.5,
+      typeProgress: 1,
+      scrollUpOffset: 0,
+      mosaicProgress: 1,
+      wipeProgress: 1
+    };
+  }
+
+  // Тез чыгуу (Pop)
+  if (type === 'pop') {
+    const dur = 0.45;
+    const raw = Math.min(1, elapsedSec / dur);
+    const overshoot = raw < 1 ? 1 + Math.sin(raw * Math.PI) * 0.16 * (1 - raw) : 1;
+    return {
+      alpha: baseAlpha * Math.min(1, raw * 2.5),
+      dx: 0,
+      dy: 0,
+      scale: (0.5 + 0.5 * raw) * overshoot,
+      extraRot: 0,
+      typeProgress: 1,
+      scrollUpOffset: 0,
+      mosaicProgress: 1,
+      wipeProgress: 1
+    };
+  }
+
+  const t = Math.min(1, elapsedSec / 0.75);
   const ease = 1 - Math.pow(1 - t, 3);
-  if (type === 'fade') return { alpha: (obj.opacity ?? 1) * ease, dx: 0, dy: 0, scale: 1, extraRot: 0 };
-  if (type === 'slide') return { alpha: obj.opacity ?? 1, dx: (1 - ease) * -60, dy: (1 - ease) * 24, scale: 1, extraRot: 0 };
-  if (type === 'zoom') return { alpha: obj.opacity ?? 1, dx: 0, dy: 0, scale: 0.4 + 0.6 * ease, extraRot: 0 };
-  if (type === 'bounce') return { alpha: obj.opacity ?? 1, dx: 0, dy: -(t < 1 ? Math.abs(Math.sin(t * Math.PI * 2.5)) * (1 - t) * 24 : 0), scale: 1, extraRot: 0 };
-  if (type === 'rotate') return { alpha: obj.opacity ?? 1, dx: 0, dy: 0, scale: 1, extraRot: (1 - ease) * 45 };
-  return { alpha: obj.opacity ?? 1, dx: 0, dy: 0, scale: 1, extraRot: 0 };
+  if (type === 'fade') return { alpha: baseAlpha * ease, dx: 0, dy: 0, scale: 1, extraRot: 0, typeProgress: 1, scrollUpOffset: 0, mosaicProgress: 1, wipeProgress: 1 };
+  if (type === 'slide') return { alpha: baseAlpha, dx: (1 - ease) * -60, dy: (1 - ease) * 24, scale: 1, extraRot: 0, typeProgress: 1, scrollUpOffset: 0, mosaicProgress: 1, wipeProgress: 1 };
+  if (type === 'zoom') return { alpha: baseAlpha, dx: 0, dy: 0, scale: 0.4 + 0.6 * ease, extraRot: 0, typeProgress: 1, scrollUpOffset: 0, mosaicProgress: 1, wipeProgress: 1 };
+  if (type === 'bounce') return { alpha: baseAlpha, dx: 0, dy: -(t < 1 ? Math.abs(Math.sin(t * Math.PI * 2.5)) * (1 - t) * 24 : 0), scale: 1, extraRot: 0, typeProgress: 1, scrollUpOffset: 0, mosaicProgress: 1, wipeProgress: 1 };
+  if (type === 'rotate') return { alpha: baseAlpha, dx: 0, dy: 0, scale: 1, extraRot: (1 - ease) * 45, typeProgress: 1, scrollUpOffset: 0, mosaicProgress: 1, wipeProgress: 1 };
+
+  return { alpha: baseAlpha, dx: 0, dy: 0, scale: 1, extraRot: 0, typeProgress: 1, scrollUpOffset: 0, mosaicProgress: 1, wipeProgress: 1 };
+}
+
+function getTypewriterVisibleText(fullText, progress) {
+  const str = String(fullText || '');
+  if (progress >= 0.999) return str;
+  const chars = Array.from(str);
+  const count = Math.max(0, Math.min(chars.length, Math.round(chars.length * progress)));
+  return chars.slice(0, count).join('');
+}
+
+function drawMosaicImage(ctxRef, img, x, y, w, h, progress) {
+  if (progress >= 0.999) {
+    ctxRef.drawImage(img, x, y, w, h);
+    return;
+  }
+  const cols = 12;
+  const rows = 9;
+  const cellW = w / cols;
+  const cellH = h / rows;
+  const totalCells = cols * rows;
+
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      const idx = r * cols + c;
+      // Детерминанттуу псевдо-кокус кечигүү (бөлүкчөлөрдүн куралып келиши)
+      const seed = Math.abs(Math.sin((idx + 1) * 12.9898) * 43758.5453) % 1;
+      const startP = seed * 0.65;
+      const cellP = Math.max(0, Math.min(1, (progress - startP) / 0.35));
+      if (cellP <= 0) continue;
+
+      const easeCell = 1 - Math.pow(1 - cellP, 2);
+      const targetX = x + c * cellW;
+      const targetY = y + r * cellH;
+      const scatterX = (seed - 0.5) * 90 * (1 - easeCell);
+      const scatterY = (((idx * 7) % 11) / 11 - 0.5) * 90 * (1 - easeCell);
+
+      const sx = (c / cols) * img.naturalWidth;
+      const sy = (r / rows) * img.naturalHeight;
+      const sw = img.naturalWidth / cols;
+      const sh = img.naturalHeight / rows;
+
+      ctxRef.save();
+      ctxRef.globalAlpha *= easeCell;
+      ctxRef.drawImage(
+        img,
+        sx, sy, sw, sh,
+        targetX + scatterX,
+        targetY + scatterY,
+        cellW * (0.55 + 0.45 * easeCell),
+        cellH * (0.55 + 0.45 * easeCell)
+      );
+      ctxRef.restore();
+    }
+  }
 }
 
 function renderFrame(now) {
@@ -2062,7 +2022,7 @@ function renderFrame(now) {
   state.lastFrameTime = now;
 
   if (state.cinemaMode) {
-    state.cinemaTime += dt * 0.4;
+    state.cinemaTime += dt * 0.35;
     const targets = getOrderedTourTargets();
     if (targets.length) {
       const idx = Math.floor(state.cinemaTime) % targets.length;
@@ -2105,16 +2065,14 @@ function renderFrame(now) {
     if (o.x + o.w < viewMinX || o.x > viewMaxX || o.y + o.h < viewMinY || o.y > viewMaxY) continue;
     drawFrameObj(o, now);
   }
-
   for (let i = 0; i < state.objects.length; i++) {
     const o = state.objects[i];
     if (o.type === 'connector' && !o.hidden) drawConnectorObj(o);
   }
-
   for (let i = 0; i < state.objects.length; i++) {
     const o = state.objects[i];
     if (o.hidden || o.type === 'frame' || o.type === 'connector' || ['video', 'audio', 'pdf'].includes(o.type)) continue;
-    if (o.type === 'pen' || o.type === 'eraser') { drawStrokeObj(o); continue; }
+    if (o.type === 'pen' || o.type === 'eraser') { drawStrokeObj(o, now); continue; }
     if (o.x + (o.w || 100) < viewMinX || o.x > viewMaxX || o.y + (o.h || 100) < viewMinY || o.y > viewMaxY) continue;
     drawStandardObj(o, now);
   }
@@ -2128,7 +2086,7 @@ function renderFrame(now) {
     }
   }
 
-  if (state.drawingStroke && state.drawingStroke.type === 'pen') drawStrokeObj(state.drawingStroke);
+  if (state.drawingStroke && state.drawingStroke.type === 'pen') drawStrokeObj(state.drawingStroke, now);
 
   const firstSel = getFirstSelected();
   if (!state.presentationMode && !state.cinemaMode && firstSel && !firstSel.hidden && firstSel.type !== 'pen' && firstSel.type !== 'connector') {
@@ -2171,7 +2129,8 @@ function drawFrameObj(o, now) {
   ctx.strokeStyle = state.selectedIds.has(o.id) ? '#00e5ff' : (o.stroke || 'rgba(236,72,153,0.65)');
   ctx.lineWidth = state.selectedIds.has(o.id) ? 3 : (o.strokeWidth || 2);
   roundRectPath(ctx, 0, 0, o.w, o.h, 16);
-  ctx.fill(); ctx.stroke();
+  ctx.fill();
+  ctx.stroke();
   ctx.fillStyle = '#f9a8d4';
   ctx.font = '700 13px Inter, sans-serif';
   const ordBadge = o.animOrder ? `[№${o.animOrder}] ` : '';
@@ -2188,24 +2147,36 @@ function drawConnectorObj(o) {
   ctx.strokeStyle = o.stroke || '#00e5ff';
   ctx.fillStyle = o.stroke || '#00e5ff';
   ctx.lineWidth = o.strokeWidth || 2.5;
-  ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(x1, y1);
+  ctx.lineTo(x2, y2);
+  ctx.stroke();
   ctx.beginPath();
   ctx.moveTo(x2, y2);
   ctx.lineTo(x2 - 13 * Math.cos(ang - Math.PI / 6), y2 - 13 * Math.sin(ang - Math.PI / 6));
   ctx.lineTo(x2 - 13 * Math.cos(ang + Math.PI / 6), y2 - 13 * Math.sin(ang + Math.PI / 6));
-  ctx.closePath(); ctx.fill();
+  ctx.closePath();
+  ctx.fill();
   ctx.restore();
 }
 
-function drawStrokeObj(o) {
+function drawStrokeObj(o, now) {
   if (!o.points || o.points.length < 2) return;
+  const anim = computeAnimTransform(o, now || performance.now());
   ctx.save();
+  ctx.globalAlpha = anim.alpha;
   ctx.strokeStyle = o.stroke || '#00e5ff';
   ctx.lineWidth = o.strokeWidth || 3.5;
-  ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  const maxIdx = o.animType === 'wipe'
+    ? Math.max(2, Math.ceil(o.points.length * anim.wipeProgress))
+    : o.points.length;
   ctx.beginPath();
-  ctx.moveTo(o.points[0].x, o.points[0].y);
-  for (let i = 1; i < o.points.length; i++) ctx.lineTo(o.points[i].x, o.points[i].y);
+  ctx.moveTo(o.points[0].x + anim.dx, o.points[0].y + anim.dy);
+  for (let i = 1; i < maxIdx; i++) {
+    ctx.lineTo(o.points[i].x + anim.dx, o.points[i].y + anim.dy);
+  }
   ctx.stroke();
   ctx.restore();
 }
@@ -2220,21 +2191,34 @@ function drawStandardObj(o, now) {
   ctx.scale(anim.scale, anim.scale);
 
   const hw = o.w / 2, hh = o.h / 2;
+  if (o.animType === 'wipe' && anim.wipeProgress < 1) {
+    ctx.beginPath();
+    ctx.rect(-hw, -hh, o.w * anim.wipeProgress, o.h);
+    ctx.clip();
+  }
+
   ctx.strokeStyle = o.stroke || '#00e5ff';
   ctx.lineWidth = o.strokeWidth ?? 2;
 
   if (o.type === 'image' && o.src) {
     const cached = state.imageCache.get(o.src);
-    if (cached && cached.complete && cached.naturalWidth) ctx.drawImage(cached, -hw, -hh, o.w, o.h);
-    else loadImageCached(o.src);
+    if (cached && cached.complete && cached.naturalWidth) {
+      if (o.animType === 'mosaic') drawMosaicImage(ctx, cached, -hw, -hh, o.w, o.h, anim.mosaicProgress);
+      else ctx.drawImage(cached, -hw, -hh, o.w, o.h);
+    } else {
+      loadImageCached(o.src);
+    }
   } else if (o.type === 'table') {
     ctx.fillStyle = o.fill || 'rgba(10,22,48,0.92)';
     roundRectPath(ctx, -hw, -hh, o.w, o.h, 10);
-    ctx.fill(); ctx.stroke();
+    ctx.fill();
+    ctx.stroke();
     const rows = o.rows || [['A', 'B'], ['1', '2']];
     const rCount = rows.length, cCount = Math.max(1, rows[0].length);
     const cellW = o.w / cCount, cellH = o.h / rCount;
-    ctx.font = '600 12px Inter, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.font = '600 12px Inter, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
     for (let r = 0; r < rCount; r++) {
       for (let c = 0; c < cCount; c++) {
         const x0 = -hw + c * cellW, y0 = -hh + r * cellH;
@@ -2246,24 +2230,46 @@ function drawStandardObj(o, now) {
     }
   } else if (o.type === 'shape' && o.shapeKind === 'circle') {
     ctx.fillStyle = o.fill || 'transparent';
-    ctx.beginPath(); ctx.ellipse(0, 0, hw, hh, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath();
+    ctx.ellipse(0, 0, hw, hh, 0, 0, Math.PI * 2);
+    ctx.fill();
     if (o.strokeWidth > 0) ctx.stroke();
   } else if ((o.type === 'shape' && o.shapeKind === 'diamond') || (o.type === 'flownode' && o.flowShape === 'diamond')) {
     ctx.fillStyle = o.fill || 'transparent';
-    ctx.beginPath(); ctx.moveTo(0, -hh); ctx.lineTo(hw, 0); ctx.lineTo(0, hh); ctx.lineTo(-hw, 0); ctx.closePath(); ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(0, -hh);
+    ctx.lineTo(hw, 0);
+    ctx.lineTo(0, hh);
+    ctx.lineTo(-hw, 0);
+    ctx.closePath();
+    ctx.fill();
     if (o.strokeWidth > 0) ctx.stroke();
   } else if (o.type === 'shape' && o.shapeKind === 'triangle') {
     ctx.fillStyle = o.fill || 'transparent';
-    ctx.beginPath(); ctx.moveTo(0, -hh); ctx.lineTo(hw, hh); ctx.lineTo(-hw, hh); ctx.closePath(); ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(0, -hh);
+    ctx.lineTo(hw, hh);
+    ctx.lineTo(-hw, hh);
+    ctx.closePath();
+    ctx.fill();
     if (o.strokeWidth > 0) ctx.stroke();
   } else if (o.type === 'shape' && o.shapeKind === 'line') {
-    ctx.beginPath(); ctx.moveTo(-hw, 0); ctx.lineTo(hw, 0); ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(-hw, 0);
+    ctx.lineTo(hw, 0);
+    ctx.stroke();
   } else if (o.type === 'shape' && o.shapeKind === 'arrow') {
     ctx.fillStyle = o.fill || 'transparent';
     ctx.beginPath();
-    ctx.moveTo(-hw, -hh * 0.35); ctx.lineTo(hw * 0.35, -hh * 0.35); ctx.lineTo(hw * 0.35, -hh);
-    ctx.lineTo(hw, 0); ctx.lineTo(hw * 0.35, hh); ctx.lineTo(hw * 0.35, hh * 0.35); ctx.lineTo(-hw, hh * 0.35);
-    ctx.closePath(); ctx.fill();
+    ctx.moveTo(-hw, -hh * 0.35);
+    ctx.lineTo(hw * 0.35, -hh * 0.35);
+    ctx.lineTo(hw * 0.35, -hh);
+    ctx.lineTo(hw, 0);
+    ctx.lineTo(hw * 0.35, hh);
+    ctx.lineTo(hw * 0.35, hh * 0.35);
+    ctx.lineTo(-hw, hh * 0.35);
+    ctx.closePath();
+    ctx.fill();
     if (o.strokeWidth > 0) ctx.stroke();
   } else if (o.type !== 'text') {
     ctx.fillStyle = o.fill || '#0b2246';
@@ -2286,11 +2292,24 @@ function drawStandardObj(o, now) {
     ctx.fillStyle = o.textColor || '#f8fafc';
     ctx.textAlign = o.align || 'center';
     ctx.textBaseline = 'middle';
-    const lines = String(o.text).split('\n');
+
+    const displayText = o.animType === 'typewriter'
+      ? getTypewriterVisibleText(o.text, anim.typeProgress)
+      : String(o.text);
+
+    const lines = displayText.split('\n');
     const lineH = fSize * 1.3;
-    const yOffset = o.type === 'comment' ? 8 : 0;
+    const yOffset = (o.type === 'comment' ? 8 : 0) + (anim.scrollUpOffset || 0);
     const startY = yOffset - ((lines.length - 1) * lineH) / 2;
     const tx = o.align === 'left' ? -hw + 10 : o.align === 'right' ? hw - 10 : 0;
+
+    if (o.animType === 'teleprompter') {
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(-hw - 6, -hh - 6, o.w + 12, o.h + 12);
+      ctx.clip();
+    }
+
     lines.forEach((line, idx) => {
       const ly = startY + idx * lineH;
       ctx.fillText(line, tx, ly);
@@ -2300,8 +2319,11 @@ function drawStandardObj(o, now) {
         ctx.fillRect(ux, ly + fSize * 0.45, w, Math.max(1.5, fSize * 0.07));
       }
     });
-  }
 
+    if (o.animType === 'teleprompter') {
+      ctx.restore();
+    }
+  }
   ctx.restore();
 }
 
@@ -2312,12 +2334,15 @@ function drawSelectionHandles(o) {
   ctx.setLineDash([5 / state.zoom, 4 / state.zoom]);
   ctx.strokeRect(o.x, o.y, o.w, o.h);
   ctx.setLineDash([]);
-
   const cx = o.x + o.w / 2, ry = o.y - 26 / state.zoom;
-  ctx.beginPath(); ctx.moveTo(cx, o.y); ctx.lineTo(cx, ry); ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(cx, o.y);
+  ctx.lineTo(cx, ry);
+  ctx.stroke();
   ctx.fillStyle = '#ec4899';
-  ctx.beginPath(); ctx.arc(cx, ry, 6 / state.zoom, 0, Math.PI * 2); ctx.fill();
-
+  ctx.beginPath();
+  ctx.arc(cx, ry, 6 / state.zoom, 0, Math.PI * 2);
+  ctx.fill();
   ctx.fillStyle = '#00e5ff';
   const hs = 9 / state.zoom;
   ctx.fillRect(o.x + o.w - hs / 2, o.y + o.h - hs / 2, hs, hs);
@@ -2356,8 +2381,12 @@ function drawMinimap(vw, vh) {
   mctx.strokeRect((tl.x + span / 2) * scaleX, (tl.y + span / 2) * scaleY, (br.x - tl.x) * scaleX, (br.y - tl.y) * scaleY);
 }
 
-function escapeHtml(s) { return String(s || '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
-function slugify(s) { return String(s || 'board').trim().toLowerCase().replace(/[^a-zа-яөүң0-9-_]+/gi, '-').replace(/^-|-$/g, '') || 'bilimal-world'; }
+function escapeHtml(s) {
+  return String(s || '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+function slugify(s) {
+  return String(s || 'board').trim().toLowerCase().replace(/[^a-zа-яөүң0-9-_]+/gi, '-').replace(/^-|-$/g, '') || 'bilimal-world';
+}
 
 window.addEventListener('load', () => {
   resizeCanvas();
@@ -2380,32 +2409,12 @@ window.addEventListener('load', () => {
 
   if (!loadedAuto) {
     state.objects = [
-      createBaseObj('text', {
-        name: 'Башталгыч текст',
-        text: 'Чексиз акылдуу доска — каалаган жерге жазыңыз (T же Double Click)',
-        x: -260, y: -150, w: 520, h: 46,
-        fill: 'transparent', stroke: 'transparent', strokeWidth: 0,
-        fontSize: 20, bold: true, align: 'center', textColor: '#38bdf8',
-        animType: 'fade', animOrder: 1
-      }),
-      createBaseObj('sticky', {
-        name: 'Стикер',
-        text: 'Сүрөт, видео, PDF, Mind Map жана стикерлерди эркин коюңуз',
-        x: -240, y: -40, w: 210, h: 165,
-        fill: '#facc15', stroke: 'rgba(255,255,255,0.2)', textColor: '#0f172a', fontSize: 15, align: 'left',
-        animType: 'zoom', animOrder: 2
-      }),
-      createBaseObj('mindnode', {
-        name: 'Билим Дүйнөсү',
-        text: 'Билим Дүйнөсү',
-        x: 60, y: -5, w: 200, h: 72,
-        fill: 'rgba(139,92,246,0.28)', stroke: '#a855f7', bold: true,
-        animType: 'slide', animOrder: 3
-      })
+      createBaseObj('text', { name: 'Башталгыч текст', text: 'Чексиз акылдуу доска — каалаган жерге жазыңыз (T же Double Click)', x: -260, y: -150, w: 520, h: 46, fill: 'transparent', stroke: 'transparent', strokeWidth: 0, fontSize: 20, bold: true, align: 'center', textColor: '#38bdf8', animType: 'teleprompter', animOrder: 1 }),
+      createBaseObj('sticky', { name: 'Стикер', text: 'Сүрөт, видео, PDF, Mind Map жана стикерлерди эркин коюңуз', x: -240, y: -40, w: 210, h: 165, fill: '#facc15', stroke: 'rgba(255,255,255,0.2)', textColor: '#0f172a', fontSize: 15, align: 'left', animType: 'typewriter', animOrder: 2 }),
+      createBaseObj('mindnode', { name: 'Билим Дүйнөсү', text: 'Билим Дүйнөсү', x: 60, y: -5, w: 200, h: 72, fill: 'rgba(139,92,246,0.28)', stroke: '#a855f7', bold: true, animType: 'slide', animOrder: 3 })
     ];
     pushHistory();
   }
-
   requestAnimationFrame(renderFrame);
 });
 </script>
