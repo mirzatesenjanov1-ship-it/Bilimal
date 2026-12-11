@@ -1,0 +1,1268 @@
+<!DOCTYPE html>
+<html lang="ky">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="Менделеевдин таблицасы жана 3D атомдук модель — интерактивдүү химия жана физика лабораториясы | Bilimal.org" />
+  <title>Менделеевдин Таблицасы & 3D Атомдук Модель | Bilimal.org</title>
+
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+
+  <style>
+    :root {
+      --bg-color: #030712;
+      --panel-bg: rgba(10, 20, 44, 0.78);
+      --panel-heavy: rgba(7, 15, 34, 0.92);
+      --card-bg: rgba(13, 27, 56, 0.72);
+      --accent-cyan: #00e5ff;
+      --accent-sky: #38bdf8;
+      --accent-pink: #ec4899;
+      --accent-purple: #8b5cf6;
+      --accent-gold: #ffbd58;
+      --accent-green: #10b981;
+      --accent-orange: #f97316;
+      --accent-red: #f43f5e;
+      --text-main: #f8fafc;
+      --text-muted: #94a3b8;
+      --border-color: rgba(56, 189, 248, 0.24);
+      --neon-border: rgba(0, 229, 255, 0.65);
+      --glass-blur: blur(16px);
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    html {
+      scroll-behavior: smooth;
+    }
+
+    body {
+      margin: 0;
+      padding: 20px 18px 64px;
+      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+      background-color: var(--bg-color);
+      background-image:
+        radial-gradient(ellipse 85% 65% at 15% 10%, rgba(14, 165, 233, 0.22), transparent 55%),
+        radial-gradient(ellipse 80% 60% at 85% 18%, rgba(139, 92, 246, 0.20), transparent 55%),
+        radial-gradient(ellipse 75% 65% at 50% 85%, rgba(236, 72, 153, 0.12), transparent 60%),
+        linear-gradient(165deg, #02050f 0%, #050d24 48%, #071433 100%);
+      background-attachment: fixed;
+      color: var(--text-main);
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    .cyber-grid {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 0;
+      background-image:
+        linear-gradient(to right, rgba(56, 189, 248, 0.05) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(56, 189, 248, 0.05) 1px, transparent 1px);
+      background-size: 46px 46px;
+    }
+
+    .container {
+      max-width: 1480px;
+      margin: 0 auto;
+      position: relative;
+      z-index: 1;
+    }
+
+    .top-nav {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+
+    .btn-nav {
+      display: inline-flex;
+      align-items: center;
+      gap: 9px;
+      padding: 10px 16px;
+      border-radius: 12px;
+      text-decoration: none;
+      color: var(--text-main);
+      font-weight: 700;
+      font-size: 13.5px;
+      background: var(--panel-bg);
+      backdrop-filter: var(--glass-blur);
+      border: 1px solid var(--border-color);
+      cursor: pointer;
+      transition: all 0.22s ease;
+    }
+
+    .btn-nav:hover {
+      border-color: var(--accent-cyan);
+      transform: translateY(-2px);
+      box-shadow: 0 0 20px rgba(0, 229, 255, 0.24);
+    }
+
+    .hero-banner {
+      background: linear-gradient(135deg, rgba(10, 22, 48, 0.84) 0%, rgba(18, 28, 64, 0.75) 60%, rgba(8, 17, 38, 0.90) 100%);
+      backdrop-filter: var(--glass-blur);
+      border: 1px solid rgba(0, 229, 255, 0.35);
+      border-radius: 20px;
+      padding: 24px 26px;
+      margin-bottom: 20px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 18px;
+      box-shadow: 0 18px 44px rgba(0, 0, 0, 0.55);
+    }
+
+    .hero-banner h1 {
+      margin: 0 0 6px 0;
+      font-size: clamp(1.5rem, 3.2vw, 2.3rem);
+      font-weight: 900;
+      background: linear-gradient(90deg, #ffffff, #38bdf8, #00e5ff, #e879f9);
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+    }
+
+    .hero-banner p {
+      margin: 0;
+      color: #cbd5e1;
+      font-size: 0.98rem;
+      max-width: 720px;
+      line-height: 1.5;
+    }
+
+    .controls-bar {
+      background: var(--panel-bg);
+      backdrop-filter: var(--glass-blur);
+      border: 1px solid var(--border-color);
+      border-radius: 16px;
+      padding: 14px 16px;
+      margin-bottom: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .search-row {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .search-box {
+      position: relative;
+      flex: 1 1 280px;
+      max-width: 440px;
+    }
+
+    .search-box i {
+      position: absolute;
+      left: 13px;
+      top: 50%;
+      transform: translateY(-50%);
+      color: var(--accent-cyan);
+      font-size: 14px;
+    }
+
+    .search-box input {
+      width: 100%;
+      padding: 10px 14px 10px 38px;
+      border-radius: 11px;
+      border: 1px solid rgba(56, 189, 248, 0.3);
+      background: rgba(4, 11, 26, 0.85);
+      color: var(--text-main);
+      font-size: 13.5px;
+      outline: none;
+      transition: border-color 0.2s ease, box-shadow 0.2s ease;
+    }
+
+    .search-box input:focus {
+      border-color: var(--accent-cyan);
+      box-shadow: 0 0 14px rgba(0, 229, 255, 0.22);
+    }
+
+    .legend-filters {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 7px;
+    }
+
+    .cat-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 6px 11px;
+      border-radius: 999px;
+      font-size: 11.5px;
+      font-weight: 700;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      background: rgba(15, 29, 58, 0.75);
+      color: var(--text-main);
+      cursor: pointer;
+      transition: all 0.2s ease;
+    }
+
+    .cat-pill:hover, .cat-pill.active {
+      border-color: var(--accent-cyan);
+      background: rgba(0, 229, 255, 0.18);
+      transform: translateY(-1px);
+    }
+
+    .cat-dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      display: inline-block;
+    }
+
+    /* Негизги макет: Таблица + 3D Атом панели */
+    .workspace-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 410px;
+      gap: 20px;
+      align-items: start;
+    }
+
+    .table-scroll-wrap {
+      background: var(--panel-bg);
+      backdrop-filter: var(--glass-blur);
+      border: 1px solid var(--border-color);
+      border-radius: 18px;
+      padding: 14px;
+      overflow-x: auto;
+      box-shadow: 0 16px 38px rgba(0, 0, 0, 0.48);
+    }
+
+    .periodic-grid {
+      display: grid;
+      grid-template-columns: repeat(18, minmax(64px, 1fr));
+      gap: 6px;
+      min-width: 1180px;
+    }
+
+    .series-spacer {
+      grid-column: 1 / -1;
+      height: 12px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 11px;
+      color: var(--text-muted);
+      font-weight: 700;
+      padding: 2px 4px;
+    }
+
+    .series-spacer::after {
+      content: "";
+      flex: 1;
+      height: 1px;
+      background: rgba(56, 189, 248, 0.16);
+    }
+
+    .elem-card {
+      position: relative;
+      min-height: 76px;
+      padding: 6px 7px;
+      border-radius: 10px;
+      background: var(--card-bg);
+      border: 1px solid var(--cat-border, rgba(56, 189, 248, 0.28));
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      text-align: left;
+      transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease, opacity 0.2s ease;
+      overflow: hidden;
+    }
+
+    .elem-card::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: radial-gradient(circle at top right, var(--cat-glow, rgba(0, 229, 255, 0.16)), transparent 70%);
+      pointer-events: none;
+    }
+
+    .elem-card:hover {
+      transform: translateY(-3px) scale(1.03);
+      z-index: 3;
+      border-color: var(--cat-color, var(--accent-cyan));
+      box-shadow: 0 8px 20px rgba(0, 0, 0, 0.55), 0 0 14px var(--cat-glow, rgba(0, 229, 255, 0.35));
+    }
+
+    .elem-card.selected {
+      border: 2px solid #ffffff;
+      box-shadow: 0 0 22px var(--cat-color, var(--accent-cyan)), inset 0 0 10px var(--cat-glow, rgba(0, 229, 255, 0.3));
+      transform: translateY(-2px) scale(1.04);
+      z-index: 4;
+    }
+
+    .elem-card.dimmed {
+      opacity: 0.22;
+      pointer-events: none;
+    }
+
+    .elem-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 10px;
+      font-weight: 800;
+      color: var(--text-muted);
+      line-height: 1;
+    }
+
+    .elem-num {
+      color: var(--cat-color, var(--accent-cyan));
+    }
+
+    .elem-symbol {
+      font-size: 18px;
+      font-weight: 900;
+      line-height: 1.1;
+      color: #ffffff;
+      text-align: center;
+      margin: 2px 0;
+    }
+
+    .elem-name {
+      font-size: 9.5px;
+      font-weight: 600;
+      color: #cbd5e1;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      text-align: center;
+    }
+
+    /* Категория түстөрү */
+    .cat-alkali { --cat-color: #f43f5e; --cat-border: rgba(244, 63, 94, 0.45); --cat-glow: rgba(244, 63, 94, 0.22); }
+    .cat-alkaline { --cat-color: #fb923c; --cat-border: rgba(251, 146, 60, 0.45); --cat-glow: rgba(251, 146, 60, 0.22); }
+    .cat-transition { --cat-color: #38bdf8; --cat-border: rgba(56, 189, 248, 0.42); --cat-glow: rgba(56, 189, 248, 0.20); }
+    .cat-post { --cat-color: #34d399; --cat-border: rgba(52, 211, 153, 0.42); --cat-glow: rgba(52, 211, 153, 0.20); }
+    .cat-metalloid { --cat-color: #2dd4bf; --cat-border: rgba(45, 212, 191, 0.45); --cat-glow: rgba(45, 212, 191, 0.22); }
+    .cat-nonmetal { --cat-color: #a3e635; --cat-border: rgba(163, 230, 53, 0.42); --cat-glow: rgba(163, 230, 53, 0.20); }
+    .cat-halogen { --cat-color: #facc15; --cat-border: rgba(250, 204, 21, 0.45); --cat-glow: rgba(250, 204, 21, 0.22); }
+    .cat-noble { --cat-color: #c084fc; --cat-border: rgba(192, 132, 252, 0.45); --cat-glow: rgba(192, 132, 252, 0.24); }
+    .cat-lanthanide { --cat-color: #f472b6; --cat-border: rgba(244, 114, 182, 0.45); --cat-glow: rgba(244, 114, 182, 0.22); }
+    .cat-actinide { --cat-color: #fb7185; --cat-border: rgba(251, 113, 133, 0.45); --cat-glow: rgba(251, 113, 133, 0.22); }
+
+    /* Оң жактагы 3D Атомдук Модель Панели */
+    .atom-inspector {
+      position: sticky;
+      top: 16px;
+      background: var(--panel-heavy);
+      backdrop-filter: var(--glass-blur);
+      border: 1px solid var(--neon-border);
+      border-radius: 20px;
+      padding: 18px;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.65), 0 0 28px rgba(0, 229, 255, 0.16);
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .atom-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      padding-bottom: 12px;
+      border-bottom: 1px solid rgba(56, 189, 248, 0.2);
+    }
+
+    .atom-badge {
+      width: 58px;
+      height: 58px;
+      border-radius: 14px;
+      background: rgba(0, 229, 255, 0.12);
+      border: 1px solid rgba(0, 229, 255, 0.45);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .atom-badge span {
+      font-size: 10px;
+      font-weight: 800;
+      color: var(--accent-cyan);
+    }
+
+    .atom-badge strong {
+      font-size: 23px;
+      font-weight: 900;
+      line-height: 1.05;
+      color: #fff;
+    }
+
+    .atom-title-group h2 {
+      margin: 0;
+      font-size: 20px;
+      font-weight: 800;
+      color: #fff;
+    }
+
+    .atom-title-group .sub-meta {
+      font-size: 12px;
+      color: var(--text-muted);
+      margin-top: 2px;
+    }
+
+    .viewer-3d-box {
+      position: relative;
+      width: 100%;
+      height: 310px;
+      border-radius: 16px;
+      overflow: hidden;
+      background: radial-gradient(circle at center, rgba(14, 165, 233, 0.16), rgba(3, 7, 18, 0.96) 72%);
+      border: 1px solid rgba(56, 189, 248, 0.3);
+    }
+
+    #atom-3d-canvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+      cursor: grab;
+    }
+
+    #atom-3d-canvas:active {
+      cursor: grabbing;
+    }
+
+    .viewer-overlay-top {
+      position: absolute;
+      top: 10px;
+      left: 10px;
+      right: 10px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      pointer-events: none;
+      gap: 8px;
+    }
+
+    .viewer-tag {
+      background: rgba(4, 12, 28, 0.78);
+      border: 1px solid rgba(56, 189, 248, 0.28);
+      padding: 4px 9px;
+      border-radius: 8px;
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--accent-cyan);
+    }
+
+    .viewer-controls {
+      position: absolute;
+      bottom: 10px;
+      left: 10px;
+      right: 10px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .btn-3d {
+      padding: 6px 10px;
+      border-radius: 9px;
+      font-size: 11.5px;
+      font-weight: 700;
+      color: #fff;
+      background: rgba(11, 24, 52, 0.86);
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      transition: all 0.18s ease;
+    }
+
+    .btn-3d:hover, .btn-3d.active {
+      background: rgba(0, 229, 255, 0.24);
+      border-color: var(--accent-cyan);
+      color: var(--accent-cyan);
+    }
+
+    .particle-legend {
+      display: flex;
+      justify-content: space-around;
+      gap: 8px;
+      padding: 8px 10px;
+      border-radius: 11px;
+      background: rgba(5, 13, 30, 0.75);
+      border: 1px solid rgba(56, 189, 248, 0.14);
+      font-size: 11.5px;
+      font-weight: 600;
+    }
+
+    .particle-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .p-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      display: inline-block;
+    }
+
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 8px;
+    }
+
+    .stat-box {
+      background: rgba(8, 18, 40, 0.82);
+      border: 1px solid rgba(56, 189, 248, 0.16);
+      border-radius: 11px;
+      padding: 9px 11px;
+    }
+
+    .stat-box small {
+      display: block;
+      font-size: 10.5px;
+      color: var(--text-muted);
+      margin-bottom: 3px;
+    }
+
+    .stat-box strong {
+      font-size: 13px;
+      color: #fff;
+      font-weight: 700;
+    }
+
+    .shells-box {
+      background: rgba(8, 18, 40, 0.82);
+      border: 1px solid rgba(56, 189, 248, 0.16);
+      border-radius: 12px;
+      padding: 10px 12px;
+    }
+
+    .shells-box small {
+      display: block;
+      font-size: 11px;
+      color: var(--accent-cyan);
+      font-weight: 700;
+      margin-bottom: 6px;
+    }
+
+    .shell-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .shell-chip {
+      padding: 4px 9px;
+      border-radius: 8px;
+      font-size: 11.5px;
+      font-weight: 700;
+      background: rgba(0, 229, 255, 0.12);
+      border: 1px solid rgba(0, 229, 255, 0.28);
+      color: #e0f2fe;
+    }
+
+    .desc-box {
+      font-size: 12.8px;
+      line-height: 1.55;
+      color: #cbd5e1;
+      background: rgba(8, 18, 40, 0.65);
+      border-radius: 12px;
+      padding: 11px 13px;
+      border-left: 3px solid var(--accent-cyan);
+    }
+
+    @media (max-width: 1150px) {
+      .workspace-grid {
+        grid-template-columns: 1fr;
+      }
+      .atom-inspector {
+        position: static;
+      }
+    }
+
+    @media (max-width: 640px) {
+      body { padding: 14px 12px 48px; }
+      .hero-banner { padding: 18px 16px; }
+      .viewer-3d-box { height: 270px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="cyber-grid" aria-hidden="true"></div>
+
+  <div class="container">
+    <nav class="top-nav" aria-label="Навигация">
+      <a href="/sections/labs.html" class="btn-nav">
+        <i class="fa-solid fa-arrow-left"></i>
+        <span>Лабораториялык Иштерге кайтуу</span>
+      </a>
+      <a href="/sections/3d-simulations-models.html" class="btn-nav">
+        <i class="fa-solid fa-cubes"></i>
+        <span>3D Симуляциялар</span>
+      </a>
+    </nav>
+
+    <header class="hero-banner">
+      <div>
+        <h1><i class="fa-solid fa-atom"></i> Менделеевдин Мезгилдик Таблицасы & 3D Атом</h1>
+        <p>Каалаган химиялык элементти басыңыз — анын 3D атомдук моделин (ядросун жана электрондук орбиталарын) айлантып, изилдеп көрүңүз.</p>
+      </div>
+      <div class="viewer-tag" id="selectedQuickPill">
+        Тандалган элемент: #6 Көмүртек (C)
+      </div>
+    </header>
+
+    <section class="controls-bar" aria-label="Чыпка жана издөө">
+      <div class="search-row">
+        <div class="search-box">
+          <i class="fa-solid fa-magnifying-glass"></i>
+          <input type="text" id="elementSearch" placeholder="Элементтин аты, символу же номери боюнча издөө (мис: Fe, 26, Алтын)..." oninput="applyFilters()" />
+        </div>
+        <button class="btn-nav" onclick="resetFilters()">
+          <i class="fa-solid fa-rotate-left"></i>
+          <span>Баарын көрсөтүү</span>
+        </button>
+      </div>
+
+      <div class="legend-filters" id="categoryFilters"></div>
+    </section>
+
+    <div class="workspace-grid">
+      <!-- Сол жак: 18 мамычалуу Менделеевдин таблицасы -->
+      <section class="table-scroll-wrap" aria-label="Мезгилдик таблица">
+        <div class="periodic-grid" id="periodicGrid"></div>
+      </section>
+
+      <!-- Оң жак: 3D Атомдук Модель Инспектору -->
+      <aside class="atom-inspector" id="atomInspector" aria-label="3D Атомдук модель">
+        <div class="atom-header">
+          <div class="atom-badge" id="inspBadge">
+            <span>#6</span>
+            <strong>C</strong>
+          </div>
+          <div class="atom-title-group">
+            <h2 id="inspName">Көмүртек</h2>
+            <div class="sub-meta" id="inspCategory">Бейметалл · 2-мезгил, 14-топ</div>
+          </div>
+        </div>
+
+        <div class="viewer-3d-box">
+          <canvas id="atom-3d-canvas"></canvas>
+          <div class="viewer-overlay-top">
+            <span class="viewer-tag"><i class="fa-solid fa-cube"></i> 3D Атомдук Модель</span>
+            <span class="viewer-tag" id="inspShellCount">2 катмар · 6 e⁻</span>
+          </div>
+          <div class="viewer-controls">
+            <button class="btn-3d active" id="btnToggleSpin" onclick="toggleAtomSpin()">
+              <i class="fa-solid fa-play"></i> <span>Айлануу</span>
+            </button>
+            <button class="btn-3d active" id="btnToggleOrbits" onclick="toggleOrbits()">
+              <i class="fa-solid fa-circle-notch"></i> <span>Орбиталар</span>
+            </button>
+            <button class="btn-3d" onclick="resetCameraView()">
+              <i class="fa-solid fa-arrows-rotate"></i> <span>Борбор</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="particle-legend">
+          <span class="particle-item"><span class="p-dot" style="background:#f43f5e"></span> Протон (p⁺)</span>
+          <span class="particle-item"><span class="p-dot" style="background:#38bdf8"></span> Нейтрон (n⁰)</span>
+          <span class="particle-item"><span class="p-dot" style="background:#facc15"></span> Электрон (e⁻)</span>
+        </div>
+
+        <div class="stats-grid">
+          <div class="stat-box">
+            <small>Атомдук номери (Z)</small>
+            <strong id="inspZ">6</strong>
+          </div>
+          <div class="stat-box">
+            <small>Салыштырмалуу атомдук масса</small>
+            <strong id="inspMass">12.011 у</strong>
+          </div>
+          <div class="stat-box">
+            <small>Протон / Нейтрон / Электрон</small>
+            <strong id="inspParticles">6p⁺ · 6n⁰ · 6e⁻</strong>
+          </div>
+          <div class="stat-box">
+            <small>Электрондук конфигурация</small>
+            <strong id="inspConfig">1s² 2s² 2p²</strong>
+          </div>
+        </div>
+
+        <div class="shells-box">
+          <small>Электрондук катмарлар боюнча бөлүнүшү</small>
+          <div class="shell-chips" id="inspShellChips"></div>
+        </div>
+
+        <div class="desc-box" id="inspDesc">
+          Тиричиликтин негизин түзгөн маанилүү бейметалл. Алмаз, графит жана графен түрүндө кездешет.
+        </div>
+      </aside>
+    </div>
+  </div>
+
+  <script>
+    const CATEGORIES = {
+      nonmetal: { label: 'Бейметаллдар', color: '#a3e635', cls: 'cat-nonmetal' },
+      noble: { label: 'Инерттүү газдар', color: '#c084fc', cls: 'cat-noble' },
+      alkali: { label: 'Щелочтуу металлдар', color: '#f43f5e', cls: 'cat-alkali' },
+      alkaline: { label: 'Щелочтуу-жер металлдар', color: '#fb923c', cls: 'cat-alkaline' },
+      metalloid: { label: 'Металлоиддер', color: '#2dd4bf', cls: 'cat-metalloid' },
+      halogen: { label: 'Галогендер', color: '#facc15', cls: 'cat-halogen' },
+      post: { label: 'Пост-өтмө металлдар', color: '#34d399', cls: 'cat-post' },
+      transition: { label: 'Өтмө металлдар', color: '#38bdf8', cls: 'cat-transition' },
+      lanthanide: { label: 'Лантаноиддер', color: '#f472b6', cls: 'cat-lanthanide' },
+      actinide: { label: 'Актиноиддер', color: '#fb7185', cls: 'cat-actinide' }
+    };
+
+    // [z, symbol, nameKy, mass, period, group, cat, config, descKy]
+    const RAW_ELEMENTS = [
+      [1, "H", "Суутек", "1.008", 1, 1, "nonmetal", "1s¹", "Ааламдагы эң жеңил жана эң көп таралган элемент."],
+      [2, "He", "Гелий", "4.0026", 1, 18, "noble", "1s²", "Түссүз, жытсыз инерттүү газ; Күндө жана жылдыздарда көп кездешет."],
+      [3, "Li", "Литий", "6.94", 2, 1, "alkali", "[He] 2s¹", "Эң жеңил металл; заманбап аккумуляторлордо кеңири колдонулат."],
+      [4, "Be", "Бериллий", "9.0122", 2, 2, "alkaline", "[He] 2s²", "Катуу, жеңил металл; рентген терезелеринде жана аэрокосмосто колдонулат."],
+      [5, "B", "Бор", "10.81", 2, 13, "metalloid", "[He] 2s² 2p¹", "Жогорку температурага туруктуу металлоид."],
+      [6, "C", "Көмүртек", "12.011", 2, 14, "nonmetal", "[He] 2s² 2p²", "Органикалык бирикмелердин жана тиричиликтин негизи."],
+      [7, "N", "Азот", "14.007", 2, 15, "nonmetal", "[He] 2s² 2p³", "Жер атмосферасынын болжол менен 78%ин түзөт."],
+      [8, "O", "Кычкылтек", "15.999", 2, 16, "nonmetal", "[He] 2s² 2p⁴", "Дем алуу жана күйүү процесстери үчүн зарыл элемент."],
+      [9, "F", "Фтор", "18.998", 2, 17, "halogen", "[He] 2s² 2p⁵", "Эң жогорку электр терстигине ээ активдүү галоген."],
+      [10, "Ne", "Неон", "20.180", 2, 18, "noble", "[He] 2s² 2p⁶", "Электр разрядында ачык кызгылт-кызыл жарык чыгарат."],
+      [11, "Na", "Натрий", "22.990", 3, 1, "alkali", "[Ne] 3s¹", "Жумшак щелочтуу металл; аш тузунун (NaCl) курамында."],
+      [12, "Mg", "Магний", "24.305", 3, 2, "alkaline", "[Ne] 3s²", "Жеңил куймаларда жана хлорофилл молекуласында кездешет."],
+      [13, "Al", "Алюминий", "26.982", 3, 13, "post", "[Ne] 3s² 3p¹", "Жер кыртышында эң көп кездешүүчү металл."],
+      [14, "Si", "Кремний", "28.085", 3, 14, "metalloid", "[Ne] 3s² 3p²", "Электроника жана күн панелдеринин негизги жарым өткөргүчү."],
+      [15, "P", "Фосфор", "30.974", 3, 15, "nonmetal", "[Ne] 3s² 3p³", "ДНК, АТФ жана сөөк ткандарынын маанилүү элементи."],
+      [16, "S", "Күкүрт", "32.06", 3, 16, "nonmetal", "[Ne] 3s² 3p⁴", "Сары түстөгү бейметалл; күкүрт кислотасынын өндүрүшүндө колдонулат."],
+      [17, "Cl", "Хлор", "35.45", 3, 17, "halogen", "[Ne] 3s² 3p⁵", "Сууну зыянсыздандырууда жана химия өнөр жайында колдонулат."],
+      [18, "Ar", "Аргон", "39.948", 3, 18, "noble", "[Ne] 3s² 3p⁶", "Атмосферадагы эң көп инерттүү газ; ширетүүдө коргоочу чөйрө катары колдонулат."],
+      [19, "K", "Калий", "39.098", 4, 1, "alkali", "[Ar] 4s¹", "Өсүмдүктөрдүн өсүшү жана нерв импульстары үчүн маанилүү металл."],
+      [20, "Ca", "Кальций", "40.078", 4, 2, "alkaline", "[Ar] 4s²", "Сөөктөрдүн, тиштердин жана акиташтын негизги компоненти."],
+      [21, "Sc", "Скандий", "44.956", 4, 3, "transition", "[Ar] 3d¹ 4s²", "Жеңил, бышык алюминий куймаларына кошулат."],
+      [22, "Ti", "Титан", "47.867", 4, 4, "transition", "[Ar] 3d² 4s²", "Коррозияга туруктуу, өтө бышык жана жеңил металл."],
+      [23, "V", "Ванадий", "50.942", 4, 5, "transition", "[Ar] 3d³ 4s²", "Атайын болотторду бекемдөө үчүн колдонулат."],
+      [24, "Cr", "Хром", "51.996", 4, 6, "transition", "[Ar] 3d⁵ 4s¹", "Жылтырак, дат басууга туруктуу металл."],
+      [25, "Mn", "Марганец", "54.938", 4, 7, "transition", "[Ar] 3d⁵ 4s²", "Болот эритмелеринде жана батареяларда колдонулат."],
+      [26, "Fe", "Темир", "55.845", 4, 8, "transition", "[Ar] 3d⁶ 4s²", "Металлургиянын негизи жана кандагы гемоглобиндин курамында."],
+      [27, "Co", "Кобальт", "58.933", 4, 9, "transition", "[Ar] 3d⁷ 4s²", "Магниттик эритмелерде жана батареяларда колдонулат."],
+      [28, "Ni", "Никель", "58.693", 4, 10, "transition", "[Ar] 3d⁸ 4s²", "Дат баспаган болот жана тыйын эритмелеринде колдонулат."],
+      [29, "Cu", "Жез", "63.546", 4, 11, "transition", "[Ar] 3d¹⁰ 4s¹", "Электр өткөрүмдүүлүгү эң жогору металлдардын бири."],
+      [30, "Zn", "Цинк", "65.38", 4, 12, "transition", "[Ar] 3d¹⁰ 4s²", "Темирди коррозиядан коргоо (цинктөө) үчүн колдонулат."],
+      [31, "Ga", "Галлий", "69.723", 4, 13, "post", "[Ar] 3d¹⁰ 4s² 4p¹", "Колдун жылуулугунда эле эрий турган төмөн температуралуу металл."],
+      [32, "Ge", "Германий", "72.630", 4, 14, "metalloid", "[Ar] 3d¹⁰ 4s² 4p²", "Оптикалык булаларда жана жарым өткөргүчтөрдө колдонулат."],
+      [33, "As", "Мышьяк", "74.922", 4, 15, "metalloid", "[Ar] 3d¹⁰ 4s² 4p³", "Атайын жарым өткөргүч кошулмаларда кездешет."],
+      [34, "Se", "Селен", "78.971", 4, 16, "nonmetal", "[Ar] 3d¹⁰ 4s² 4p⁴", "Фотоэлементтерде жана айнек өндүрүшүндө колдонулат."],
+      [35, "Br", "Бром", "79.904", 4, 17, "halogen", "[Ar] 3d¹⁰ 4s² 4p⁵", "Кадимки температурада суюк абалда болуучу галоген."],
+      [36, "Kr", "Криптон", "83.798", 4, 18, "noble", "[Ar] 3d¹⁰ 4s² 4p⁶", "Атайын жарык лампаларында жана лазерлерде колдонулат."],
+      [37, "Rb", "Рубидий", "85.468", 5, 1, "alkali", "[Kr] 5s¹", "Жогорку активдүүлүктөгү щелочтуу металл."],
+      [38, "Sr", "Стронций", "87.62", 5, 2, "alkaline", "[Kr] 5s²", "Пиротехникада ачык кызыл түс берет."],
+      [39, "Y", "Иттрий", "88.906", 5, 3, "transition", "[Kr] 4d¹ 5s²", "Люминофорлордо жана лазердик материалдарда колдонулат."],
+      [40, "Zr", "Цирконий", "91.224", 5, 4, "transition", "[Kr] 4d² 5s²", "Ядролук реакторлордо жана керамикада колдонулат."],
+      [41, "Nb", "Ниобий", "92.906", 5, 5, "transition", "[Kr] 4d⁴ 5s¹", "Өтө өткөргүч магниттерде колдонулат."],
+      [42, "Mo", "Молибден", "95.95", 5, 6, "transition", "[Kr] 4d⁵ 5s¹", "Ысыкка чыдамдуу болот эритмелеринде колдонулат."],
+      [43, "Tc", "Технеций", "(98)", 5, 7, "transition", "[Kr] 4d⁵ 5s²", "Медициналык диагностикада колдонулган радиоактивдүү элемент."],
+      [44, "Ru", "Рутений", "101.07", 5, 8, "transition", "[Kr] 4d⁷ 5s¹", "Катализаторлордо жана электроникада колдонулат."],
+      [45, "Rh", "Родий", "102.91", 5, 9, "transition", "[Kr] 4d⁸ 5s¹", "Каталитикалык нейтрализаторлордо колдонулуучу сейрек металл."],
+      [46, "Pd", "Палладий", "106.42", 5, 10, "transition", "[Kr] 4d¹⁰", "Суутекти сиңирүү касиети жогору асыл металл."],
+      [47, "Ag", "Күмүш", "107.87", 5, 11, "transition", "[Kr] 4d¹⁰ 5s¹", "Электр жана жылуулук өткөрүмдүүлүгү эң жогору табигый металл."],
+      [48, "Cd", "Кадмий", "112.41", 5, 12, "transition", "[Kr] 4d¹⁰ 5s²", "Аккумуляторлордо жана пигменттерде колдонулат."],
+      [49, "In", "Индий", "114.82", 5, 13, "post", "[Kr] 4d¹⁰ 5s² 5p¹", "Сенсордук экрандардын тунук өткөргүч катмарында (ITO) колдонулат."],
+      [50, "Sn", "Калай", "118.71", 5, 14, "post", "[Kr] 4d¹⁰ 5s² 5p²", "Байыркы мезгилден бери коло куймасында жана ширетүүдө колдонулат."],
+      [51, "Sb", "Сурьма", "121.76", 5, 15, "metalloid", "[Kr] 4d¹⁰ 5s² 5p³", "Жарым өткөргүчтөрдө жана отко чыдамдуу кошулмаларда колдонулат."],
+      [52, "Te", "Теллур", "127.60", 5, 16, "metalloid", "[Kr] 4d¹⁰ 5s² 5p⁴", "Термоэлектрдик түзүлүштөрдө колдонулат."],
+      [53, "I", "Йод", "126.90", 5, 17, "halogen", "[Kr] 4d¹⁰ 5s² 5p⁵", "Калкан безинин иштеши жана медицина үчүн маанилүү элемент."],
+      [54, "Xe", "Ксенон", "131.29", 5, 18, "noble", "[Kr] 4d¹⁰ 5s² 5p⁶", "Иондук кыймылдаткычтарда жана күчтүү лампаларда колдонулат."],
+      [55, "Cs", "Цезий", "132.91", 6, 1, "alkali", "[Xe] 6s¹", "Атомдук сааттардын эталону болгон щелочтуу металл."],
+      [56, "Ba", "Барий", "137.33", 6, 2, "alkaline", "[Xe] 6s²", "Рентген изилдөөлөрүндө жана вакуумдук техникада колдонулат."],
+      [57, "La", "Лантан", "138.91", 6, 3, "lanthanide", "[Xe] 5d¹ 6s²", "Лантаноиддер катарынын баштапкы элементи."],
+      [58, "Ce", "Церий", "140.12", 9, 4, "lanthanide", "[Xe] 4f¹ 5d¹ 6s²", "Лантаноиддердин эң көп таралган өкүлү."],
+      [59, "Pr", "Празеодим", "140.91", 9, 5, "lanthanide", "[Xe] 4f³ 6s²", "Атайын айнек жана магниттик эритмелерде колдонулат."],
+      [60, "Nd", "Неодим", "144.24", 9, 6, "lanthanide", "[Xe] 4f⁴ 6s²", "Өтө күчтүү туруктуу магниттерди жасоодо колдонулат."],
+      [61, "Pm", "Прометий", "(145)", 9, 7, "lanthanide", "[Xe] 4f⁵ 6s²", "Радиоактивдүү лантаноид."],
+      [62, "Sm", "Самарий", "150.36", 9, 8, "lanthanide", "[Xe] 4f⁶ 6s²", "Жогорку температурага туруктуу магниттерде колдонулат."],
+      [63, "Eu", "Европий", "151.96", 9, 9, "lanthanide", "[Xe] 4f⁷ 6s²", "Люминесценттик боёктордо жана банкнотторду коргоодо колдонулат."],
+      [64, "Gd", "Гадолиний", "157.25", 9, 10, "lanthanide", "[Xe] 4f⁷ 5d¹ 6s²", "Магниттик касиеттери өзгөчө лантаноид."],
+      [65, "Tb", "Тербий", "158.93", 9, 11, "lanthanide", "[Xe] 4f⁹ 6s²", "Жашыл люминофорлордо колдонулат."],
+      [66, "Dy", "Диспрозий", "162.50", 9, 12, "lanthanide", "[Xe] 4f¹⁰ 6s²", "Жогорку магниттик өткөрүмдүүлүккө ээ элемент."],
+      [67, "Ho", "Гольмий", "164.93", 9, 13, "lanthanide", "[Xe] 4f¹¹ 6s²", "Эң күчтүү магниттик моментке ээ элементтердин бири."],
+      [68, "Er", "Эрбий", "167.26", 9, 14, "lanthanide", "[Xe] 4f¹² 6s²", "Оптикалык байланыш күчөткүчтөрүндө колдонулат."],
+      [69, "Tm", "Тулий", "168.93", 9, 15, "lanthanide", "[Xe] 4f¹³ 6s²", "Көчмө рентген булактарында колдонулат."],
+      [70, "Yb", "Иттербий", "173.05", 9, 16, "lanthanide", "[Xe] 4f¹⁴ 6s²", "Оптикалык атомдук сааттарда колдонулат."],
+      [71, "Lu", "Лютеций", "174.97", 9, 17, "lanthanide", "[Xe] 4f¹⁴ 5d¹ 6s²", "Лантаноиддер катарынын акыркы элементи."],
+      [72, "Hf", "Гафний", "178.49", 6, 4, "transition", "[Xe] 4f¹⁴ 5d² 6s²", "Нейтрондорду жакшы жутат; микропроцессорлордо колдонулат."],
+      [73, "Ta", "Тантал", "180.95", 6, 5, "transition", "[Xe] 4f¹⁴ 5d³ 6s²", "Коррозияга өтө туруктуу; конденсаторлордо колдонулат."],
+      [74, "W", "Вольфрам", "183.84", 6, 6, "transition", "[Xe] 4f¹⁴ 5d⁴ 6s²", "Эң жогорку эрүү температурасына ээ металл (3422 °C)."],
+      [75, "Re", "Рений", "186.21", 6, 7, "transition", "[Xe] 4f¹⁴ 5d⁵ 6s²", "Реактивдүү кыймылдаткычтардын суперэритмелеринде колдонулат."],
+      [76, "Os", "Осмий", "190.23", 6, 8, "transition", "[Xe] 4f¹⁴ 5d⁶ 6s²", "Эң жогорку тыгыздыкка ээ табигый элементтердин бири."],
+      [77, "Ir", "Иридий", "192.22", 6, 9, "transition", "[Xe] 4f¹⁴ 5d⁷ 6s²", "Өтө бышык жана коррозияга туруктуу платина тобундагы металл."],
+      [78, "Pt", "Платина", "195.08", 6, 10, "transition", "[Xe] 4f¹⁴ 5d⁹ 6s¹", "Катализаторлордо жана зергерчиликте колдонулуучу асыл металл."],
+      [79, "Au", "Алтын", "196.97", 6, 11, "transition", "[Xe] 4f¹⁴ 5d¹⁰ 6s¹", "Химиялык жактан туруктуу, өтө ийилгич асыл металл."],
+      [80, "Hg", "Сымап", "200.59", 6, 12, "transition", "[Xe] 4f¹⁴ 5d¹⁰ 6s²", "Кадимки шартта суюк абалда болуучу жалгыз металл."],
+      [81, "Tl", "Таллий", "204.38", 6, 13, "post", "[Xe] 4f¹⁴ 5d¹⁰ 6s² 6p¹", "Атайын оптикалык айнектерде жана детекторлордо колдонулат."],
+      [82, "Pb", "Коргошун", "207.2", 6, 14, "post", "[Xe] 4f¹⁴ 5d¹⁰ 6s² 6p²", "Радиациядан коргоо жана аккумуляторлор үчүн колдонулат."],
+      [83, "Bi", "Висмут", "208.98", 6, 15, "post", "[Xe] 4f¹⁴ 5d¹⁰ 6s² 6p³", "Диамагниттик касиети бар оор пост-өтмө металл."],
+      [84, "Po", "Полоний", "(209)", 6, 16, "metalloid", "[Xe] 4f¹⁴ 5d¹⁰ 6s² 6p⁴", "Мария Кюри жана Пьер Кюри ачкан радиоактивдүү элемент."],
+      [85, "At", "Астат", "(210)", 6, 17, "halogen", "[Xe] 4f¹⁴ 5d¹⁰ 6s² 6p⁵", "Жаратылышта өтө сейрек кездешүүчү радиоактивдүү галоген."],
+      [86, "Rn", "Радон", "(222)", 6, 18, "noble", "[Xe] 4f¹⁴ 5d¹⁰ 6s² 6p⁶", "Радиоактивдүү оор инерттүү газ."],
+      [87, "Fr", "Франций", "(223)", 7, 1, "alkali", "[Rn] 7s¹", "Өтө радиоактивдүү щелочтуу металл."],
+      [88, "Ra", "Радий", "(226)", 7, 2, "alkaline", "[Rn] 7s²", "Күчтүү радиоактивдүү щелочтуу-жер металл."],
+      [89, "Ac", "Актиний", "(227)", 7, 3, "actinide", "[Rn] 6d¹ 7s²", "Актиноиддер катарынын баштапкы элементи."],
+      [90, "Th", "Торий", "232.04", 10, 4, "actinide", "[Rn] 6d² 7s²", "Ядролук отун катары колдонула турган радиоактивдүү металл."],
+      [91, "Pa", "Протактиний", "231.04", 10, 5, "actinide", "[Rn] 5f² 6d¹ 7s²", "Сейрек жана радиоактивдүү актиноид."],
+      [92, "U", "Уран", "238.03", 10, 6, "actinide", "[Rn] 5f³ 6d¹ 7s²", "Ядролук энергетиканын негизги отун элементи."],
+      [93, "Np", "Нептуний", "(237)", 10, 7, "actinide", "[Rn] 5f⁴ 6d¹ 7s²", "Биринчи алынган трансурандык элемент."],
+      [94, "Pu", "Плутоний", "(244)", 10, 8, "actinide", "[Rn] 5f⁶ 7s²", "Ядролук реакторлордо жана космостук генераторлордо колдонулат."],
+      [95, "Am", "Америций", "(243)", 10, 9, "actinide", "[Rn] 5f⁷ 7s²", "Түтүн датчиктеринде колдонулган актиноид."],
+      [96, "Cm", "Кюрий", "(247)", 10, 10, "actinide", "[Rn] 5f⁷ 6d¹ 7s²", "Илимий изилдөөлөрдө колдонулган радиоактивдүү элемент."],
+      [97, "Bk", "Берклий", "(247)", 10, 11, "actinide", "[Rn] 5f⁹ 7s²", "Синтетикалык радиоактивдүү элемент."],
+      [98, "Cf", "Калифорний", "(251)", 10, 12, "actinide", "[Rn] 5f¹⁰ 7s²", "Нейтрондук булактарда колдонулган актиноид."],
+      [99, "Es", "Эйнштейний", "(252)", 10, 13, "actinide", "[Rn] 5f¹¹ 7s²", "Альберт Эйнштейндин урматына аталган элемент."],
+      [100, "Fm", "Фермий", "(257)", 10, 14, "actinide", "[Rn] 5f¹² 7s²", "Энрико Ферминин урматына аталган элемент."],
+      [101, "Md", "Менделевий", "(258)", 10, 15, "actinide", "[Rn] 5f¹³ 7s²", "Дмитрий Менделеевдин урматына аталган элемент."],
+      [102, "No", "Нобелий", "(259)", 10, 16, "actinide", "[Rn] 5f¹⁴ 7s²", "Альфред Нобелдин урматына аталган элемент."],
+      [103, "Lr", "Лоуренсий", "(266)", 10, 17, "actinide", "[Rn] 5f¹⁴ 7s² 7p¹", "Эрнест Лоуренстин урматына аталган актиноид."],
+      [104, "Rf", "Резерфордий", "(267)", 7, 4, "transition", "[Rn] 5f¹⁴ 6d² 7s²", "Эрнест Резерфорддун урматына аталган өтө оор элемент."],
+      [105, "Db", "Дубний", "(268)", 7, 5, "transition", "[Rn] 5f¹⁴ 6d³ 7s²", "Синтетикалык өтө оор өтмө металл."],
+      [106, "Sg", "Сиборгий", "(269)", 7, 6, "transition", "[Rn] 5f¹⁴ 6d⁴ 7s²", "Гленн Сиборгдун урматына аталган элемент."],
+      [107, "Bh", "Борий", "(270)", 7, 7, "transition", "[Rn] 5f¹⁴ 6d⁵ 7s²", "Нильс Бордун урматына аталган элемент."],
+      [108, "Hs", "Хассий", "(277)", 7, 8, "transition", "[Rn] 5f¹⁴ 6d⁶ 7s²", "Синтетикалык өтө оор элемент."],
+      [109, "Mt", "Мейтнерий", "(278)", 7, 9, "transition", "[Rn] 5f¹⁴ 6d⁷ 7s²", "Лизе Мейтнердин урматына аталган элемент."],
+      [110, "Ds", "Дармштадтий", "(281)", 7, 10, "transition", "[Rn] 5f¹⁴ 6d⁸ 7s²", "Синтетикалык өтө оор элемент."],
+      [111, "Rg", "Рентгений", "(282)", 7, 11, "transition", "[Rn] 5f¹⁴ 6d⁹ 7s²", "Вильгельм Рентгендин урматына аталган элемент."],
+      [112, "Cn", "Коперниций", "(285)", 7, 12, "transition", "[Rn] 5f¹⁴ 6d¹⁰ 7s²", "Николай Коперниктин урматына аталган өтө оор металл."],
+      [113, "Nh", "Нихоний", "(286)", 7, 13, "post", "[Rn] 5f¹⁴ 6d¹⁰ 7s² 7p¹", "Япониянын тарыхый аталышынан аталган элемент."],
+      [114, "Fl", "Флеровий", "(289)", 7, 14, "post", "[Rn] 5f¹⁴ 6d¹⁰ 7s² 7p²", "Георгий Флёровдун урматына аталган элемент."],
+      [115, "Mc", "Московий", "(290)", 7, 15, "post", "[Rn] 5f¹⁴ 6d¹⁰ 7s² 7p³", "Москва облусунун урматына аталган элемент."],
+      [116, "Lv", "Ливерморий", "(293)", 7, 16, "post", "[Rn] 5f¹⁴ 6d¹⁰ 7s² 7p⁴", "Ливермор лабораториясынын урматына аталган элемент."],
+      [117, "Ts", "Теннессин", "(294)", 7, 17, "halogen", "[Rn] 5f¹⁴ 6d¹⁰ 7s² 7p⁵", "Теннесси штатынын урматына аталган галоген."],
+      [118, "Og", "Оганесон", "(294)", 7, 18, "noble", "[Rn] 5f¹⁴ 6d¹⁰ 7s² 7p⁶", "Юрий Оганесяндын урматына аталган эң оор инерттүү газ."]
+    ];
+
+    const ELEMENTS = RAW_ELEMENTS.map(([z, sym, name, mass, period, group, cat, config, desc]) => ({
+      z, sym, name, mass, period, group, cat, config, desc
+    }));
+
+    function getElectronShells(z) {
+      const caps = [2, 8, 18, 32, 32, 18, 8];
+      let rem = z;
+      const shells = [];
+      for (const cap of caps) {
+        if (rem <= 0) break;
+        const count = Math.min(cap, rem);
+        shells.push(count);
+        rem -= count;
+      }
+      return shells;
+    }
+
+    function getNeutronCount(el) {
+      const parsed = parseFloat(String(el.mass).replace(/[()]/g, ''));
+      const massNum = Number.isFinite(parsed) ? Math.round(parsed) : el.z * 2;
+      return Math.max(0, massNum - el.z);
+    }
+
+    let activeCategory = 'all';
+    let selectedElement = ELEMENTS.find(e => e.z === 6) || ELEMENTS[0];
+
+    function initCategoryFilters() {
+      const wrap = document.getElementById('categoryFilters');
+      const allBtn = document.createElement('button');
+      allBtn.className = 'cat-pill active';
+      allBtn.dataset.cat = 'all';
+      allBtn.innerHTML = `<span class="cat-dot" style="background:#00e5ff"></span> Бардыгы (118)`;
+      allBtn.onclick = () => selectCategory('all');
+      wrap.appendChild(allBtn);
+
+      Object.entries(CATEGORIES).forEach(([key, info]) => {
+        const btn = document.createElement('button');
+        btn.className = 'cat-pill';
+        btn.dataset.cat = key;
+        btn.innerHTML = `<span class="cat-dot" style="background:${info.color}"></span> ${info.label}`;
+        btn.onclick = () => selectCategory(key);
+        wrap.appendChild(btn);
+      });
+    }
+
+    function selectCategory(cat) {
+      activeCategory = cat;
+      document.querySelectorAll('.cat-pill').forEach(p => {
+        p.classList.toggle('active', p.dataset.cat === cat);
+      });
+      applyFilters();
+    }
+
+    function resetFilters() {
+      document.getElementById('elementSearch').value = '';
+      selectCategory('all');
+    }
+
+    function applyFilters() {
+      const q = (document.getElementById('elementSearch').value || '').trim().toLowerCase();
+      document.querySelectorAll('.elem-card').forEach(card => {
+        const z = Number(card.dataset.z);
+        const el = ELEMENTS.find(item => item.z === z);
+        if (!el) return;
+        const matchesCat = activeCategory === 'all' || el.cat === activeCategory;
+        const matchesQuery = !q ||
+          String(el.z) === q ||
+          el.sym.toLowerCase().includes(q) ||
+          el.name.toLowerCase().includes(q) ||
+          (CATEGORIES[el.cat]?.label || '').toLowerCase().includes(q);
+        card.classList.toggle('dimmed', !(matchesCat && matchesQuery));
+      });
+    }
+
+    function renderPeriodicTable() {
+      const grid = document.getElementById('periodicGrid');
+      grid.innerHTML = '';
+
+      // 1-7 мезгилдер (18 мамыча)
+      for (let period = 1; period <= 7; period++) {
+        for (let group = 1; group <= 18; group++) {
+          const el = ELEMENTS.find(item => item.period === period && item.group === group);
+          if (el) {
+            grid.appendChild(createElementCard(el));
+          } else {
+            const spacer = document.createElement('div');
+            spacer.style.minHeight = '76px';
+            grid.appendChild(spacer);
+          }
+        }
+      }
+
+      // Лантаноиддер (period 9) жана Актиноиддер (period 10)
+      const lanthLabel = document.createElement('div');
+      lanthLabel.className = 'series-spacer';
+      lanthLabel.textContent = 'Лантаноиддер (58–71)';
+      grid.appendChild(lanthLabel);
+
+      for (let group = 1; group <= 18; group++) {
+        const el = ELEMENTS.find(item => item.period === 9 && item.group === group);
+        if (el) grid.appendChild(createElementCard(el));
+        else {
+          const s = document.createElement('div');
+          s.style.minHeight = '76px';
+          grid.appendChild(s);
+        }
+      }
+
+      const actLabel = document.createElement('div');
+      actLabel.className = 'series-spacer';
+      actLabel.textContent = 'Актиноиддер (90–103)';
+      grid.appendChild(actLabel);
+
+      for (let group = 1; group <= 18; group++) {
+        const el = ELEMENTS.find(item => item.period === 10 && item.group === group);
+        if (el) grid.appendChild(createElementCard(el));
+        else {
+          const s = document.createElement('div');
+          s.style.minHeight = '76px';
+          grid.appendChild(s);
+        }
+      }
+    }
+
+    function createElementCard(el) {
+      const catInfo = CATEGORIES[el.cat] || { cls: 'cat-transition', color: '#38bdf8' };
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `elem-card ${catInfo.cls}` + (selectedElement && selectedElement.z === el.z ? ' selected' : '');
+      btn.dataset.z = el.z;
+      btn.title = `#${el.z} ${el.name} (${el.sym}) — Басып 3D моделин көрүңүз`;
+      btn.innerHTML = `
+        <div class="elem-top">
+          <span class="elem-num">${el.z}</span>
+          <span>${el.mass}</span>
+        </div>
+        <div class="elem-symbol">${el.sym}</div>
+        <div class="elem-name">${el.name}</div>
+      `;
+      btn.onclick = () => selectElement(el.z, true);
+      return btn;
+    }
+
+    function selectElement(z, scrollToInspectorMobile = false) {
+      const el = ELEMENTS.find(item => item.z === z);
+      if (!el) return;
+      selectedElement = el;
+
+      document.querySelectorAll('.elem-card').forEach(c => {
+        c.classList.toggle('selected', Number(c.dataset.z) === z);
+      });
+
+      const catLabel = CATEGORIES[el.cat]?.label || el.cat;
+      const displayPeriod = el.period === 9 ? 6 : (el.period === 10 ? 7 : el.period);
+      const shells = getElectronShells(el.z);
+      const neutrons = getNeutronCount(el);
+
+      document.getElementById('selectedQuickPill').textContent = `Тандалган элемент: #${el.z} ${el.name} (${el.sym})`;
+      document.getElementById('inspBadge').innerHTML = `<span>#${el.z}</span><strong>${el.sym}</strong>`;
+      document.getElementById('inspName').textContent = el.name;
+      document.getElementById('inspCategory').textContent = `${catLabel} · ${displayPeriod}-мезгил, ${el.group}-топ`;
+      document.getElementById('inspShellCount').textContent = `${shells.length} катмар · ${el.z} e⁻`;
+      document.getElementById('inspZ').textContent = String(el.z);
+      document.getElementById('inspMass').textContent = `${el.mass} у`;
+      document.getElementById('inspParticles').textContent = `${el.z}p⁺ · ${neutrons}n⁰ · ${el.z}e⁻`;
+      document.getElementById('inspConfig').textContent = el.config;
+      document.getElementById('inspDesc').textContent = el.desc;
+
+      const shellNames = ['K', 'L', 'M', 'N', 'O', 'P', 'Q'];
+      const chipsWrap = document.getElementById('inspShellChips');
+      chipsWrap.innerHTML = shells.map((cnt, idx) =>
+        `<span class="shell-chip">${shellNames[idx] || (idx + 1)}: ${cnt} e⁻</span>`
+      ).join('');
+
+      build3DAtom(el, shells, neutrons);
+
+      if (scrollToInspectorMobile && window.innerWidth <= 1150) {
+        document.getElementById('atomInspector').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      }
+    }
+
+    /* ================= THREE.JS 3D АТОМДУК МОДЕЛЬ ================= */
+    let scene, camera, renderer, controls, atomGroup, nucleusGroup, orbitsGroup, electronsGroup;
+    let isSpinning = true;
+    let showOrbits = true;
+    let electronEntries = [];
+
+    function init3DViewer() {
+      const canvas = document.getElementById('atom-3d-canvas');
+      const box = canvas.parentElement;
+      const w = box.clientWidth || 380;
+      const h = box.clientHeight || 310;
+
+      scene = new THREE.Scene();
+      camera = new THREE.PerspectiveCamera(45, w / h, 0.1, 200);
+      camera.position.set(0, 6.5, 19);
+
+      renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+      renderer.setSize(w, h);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+
+      controls = new THREE.OrbitControls(camera, renderer.domElement);
+      controls.enableDamping = true;
+      controls.dampingFactor = 0.06;
+      controls.enablePan = false;
+      controls.minDistance = 6;
+      controls.maxDistance = 42;
+
+      const ambientLight = new THREE.AmbientLight(0xffffff, 0.75);
+      scene.add(ambientLight);
+
+      const dirLight1 = new THREE.DirectionalLight(0x00e5ff, 1.1);
+      dirLight1.position.set(10, 14, 12);
+      scene.add(dirLight1);
+
+      const dirLight2 = new THREE.DirectionalLight(0xec4899, 0.65);
+      dirLight2.position.set(-10, -8, -10);
+      scene.add(dirLight2);
+
+      atomGroup = new THREE.Group();
+      nucleusGroup = new THREE.Group();
+      orbitsGroup = new THREE.Group();
+      electronsGroup = new THREE.Group();
+      atomGroup.add(nucleusGroup, orbitsGroup, electronsGroup);
+      scene.add(atomGroup);
+
+      build3DAtom(selectedElement, getElectronShells(selectedElement.z), getNeutronCount(selectedElement));
+      animate3D();
+
+      window.addEventListener('resize', resize3DViewer);
+    }
+
+    function resize3DViewer() {
+      if (!renderer || !camera) return;
+      const box = renderer.domElement.parentElement;
+      if (!box) return;
+      const w = box.clientWidth || 380;
+      const h = box.clientHeight || 310;
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+      renderer.setSize(w, h);
+    }
+
+    function clearGroup(group) {
+      while (group.children.length > 0) {
+        const child = group.children[0];
+        if (child.geometry) child.geometry.dispose();
+        if (child.material) {
+          if (Array.isArray(child.material)) child.material.forEach(m => m.dispose());
+          else child.material.dispose();
+        }
+        group.remove(child);
+      }
+    }
+
+    function build3DAtom(el, shells, neutrons) {
+      if (!scene) return;
+      clearGroup(nucleusGroup);
+      clearGroup(orbitsGroup);
+      clearGroup(electronsGroup);
+      electronEntries = [];
+
+      // Ядро: визуалдык тактык жана ылдамдык үчүн оптималдаштырылган протон/нейтрон кластери
+      const protonVisualCount = Math.min(el.z, 48);
+      const neutronVisualCount = Math.min(neutrons, 48);
+      const totalNucleons = Math.max(1, protonVisualCount + neutronVisualCount);
+      const clusterRadius = Math.min(2.4, 0.45 + Math.cbrt(totalNucleons) * 0.42);
+      const nucleonRadius = Math.max(0.22, Math.min(0.42, 1.05 / Math.cbrt(totalNucleons)));
+
+      const protonGeo = new THREE.SphereGeometry(nucleonRadius, 16, 16);
+      const protonMat = new THREE.MeshStandardMaterial({
+        color: 0xf43f5e,
+        emissive: 0x881337,
+        emissiveIntensity: 0.35,
+        roughness: 0.25,
+        metalness: 0.2
+      });
+
+      const neutronGeo = new THREE.SphereGeometry(nucleonRadius, 16, 16);
+      const neutronMat = new THREE.MeshStandardMaterial({
+        color: 0x38bdf8,
+        emissive: 0x0c4a6e,
+        emissiveIntensity: 0.3,
+        roughness: 0.3,
+        metalness: 0.2
+      });
+
+      const nucleons = [];
+      for (let i = 0; i < protonVisualCount; i++) nucleons.push({ geo: protonGeo, mat: protonMat });
+      for (let i = 0; i < neutronVisualCount; i++) nucleons.push({ geo: neutronGeo, mat: neutronMat });
+
+      // Fibonacci sphere бөлүштүрүү
+      const goldenAngle = Math.PI * (3 - Math.sqrt(5));
+      nucleons.forEach((n, idx) => {
+        const y = 1 - (idx / Math.max(1, nucleons.length - 1)) * 2;
+        const rAtY = Math.sqrt(Math.max(0, 1 - y * y));
+        const theta = goldenAngle * idx;
+        const jitter = 0.72 + ((idx * 17) % 10) * 0.032;
+        const mesh = new THREE.Mesh(n.geo, n.mat);
+        mesh.position.set(
+          Math.cos(theta) * rAtY * clusterRadius * jitter,
+          y * clusterRadius * jitter,
+          Math.sin(theta) * rAtY * clusterRadius * jitter
+        );
+        nucleusGroup.add(mesh);
+      });
+
+      // Электрондук орбиталар жана электрондор
+      const electronGeo = new THREE.SphereGeometry(0.24, 14, 14);
+      const electronMat = new THREE.MeshStandardMaterial({
+        color: 0xfacc15,
+        emissive: 0xeab308,
+        emissiveIntensity: 0.65,
+        roughness: 0.2
+      });
+
+      const baseRadius = Math.max(3.1, clusterRadius + 1.4);
+      const shellStep = 1.45;
+      const maxOuterRadius = baseRadius + Math.max(0, shells.length - 1) * shellStep;
+      camera.position.z = Math.max(14, maxOuterRadius * 2.25);
+
+      shells.forEach((eCount, sIdx) => {
+        const radius = baseRadius + sIdx * shellStep;
+        const ringGeo = new THREE.RingGeometry(radius - 0.025, radius + 0.025, 96);
+        const ringMat = new THREE.MeshBasicMaterial({
+          color: 0x38bdf8,
+          side: THREE.DoubleSide,
+          transparent: true,
+          opacity: 0.32
+        });
+        const ringMesh = new THREE.Mesh(ringGeo, ringMat);
+        ringMesh.rotation.x = Math.PI / 2;
+
+        const orbitHolder = new THREE.Group();
+        orbitHolder.rotation.x = (sIdx % 2 === 0 ? 1 : -1) * (0.35 + sIdx * 0.16);
+        orbitHolder.rotation.z = sIdx * 0.42;
+        orbitHolder.add(ringMesh);
+        orbitsGroup.add(orbitHolder);
+
+        const visualElectrons = Math.min(eCount, 24);
+        const speed = (1.65 / (1 + sIdx * 0.28)) * (sIdx % 2 === 0 ? 1 : -1);
+
+        for (let eIdx = 0; eIdx < visualElectrons; eIdx++) {
+          const eMesh = new THREE.Mesh(electronGeo, electronMat);
+          const angle = (eIdx / visualElectrons) * Math.PI * 2;
+          eMesh.position.set(Math.cos(angle) * radius, 0, Math.sin(angle) * radius);
+          orbitHolder.add(eMesh);
+
+          electronEntries.push({
+            mesh: eMesh,
+            radius,
+            angle,
+            speed
+          });
+        }
+      });
+
+      orbitsGroup.visible = showOrbits;
+    }
+
+    function toggleAtomSpin() {
+      isSpinning = !isSpinning;
+      const btn = document.getElementById('btnToggleSpin');
+      btn.classList.toggle('active', isSpinning);
+      btn.innerHTML = isSpinning
+        ? '<i class="fa-solid fa-play"></i> <span>Айлануу</span>'
+        : '<i class="fa-solid fa-pause"></i> <span>Пауза</span>';
+    }
+
+    function toggleOrbits() {
+      showOrbits = !showOrbits;
+      if (orbitsGroup) orbitsGroup.visible = showOrbits;
+      document.getElementById('btnToggleOrbits').classList.toggle('active', showOrbits);
+    }
+
+    function resetCameraView() {
+      if (!camera || !controls) return;
+      camera.position.set(0, 6.5, 19);
+      controls.target.set(0, 0, 0);
+      controls.update();
+    }
+
+    let lastTime = performance.now();
+    function animate3D() {
+      requestAnimationFrame(animate3D);
+      const now = performance.now();
+      const dt = Math.min(0.05, (now - lastTime) / 1000);
+      lastTime = now;
+
+      if (isSpinning && atomGroup) {
+        nucleusGroup.rotation.y += dt * 0.35;
+        nucleusGroup.rotation.x += dt * 0.12;
+        electronEntries.forEach(item => {
+          item.angle += item.speed * dt;
+          item.mesh.position.x = Math.cos(item.angle) * item.radius;
+          item.mesh.position.z = Math.sin(item.angle) * item.radius;
+        });
+      }
+
+      if (controls) controls.update();
+      if (renderer && scene && camera) renderer.render(scene, camera);
+    }
+
+    window.addEventListener('DOMContentLoaded', () => {
+      initCategoryFilters();
+      renderPeriodicTable();
+      selectElement(selectedElement.z, false);
+      init3DViewer();
+    });
+  </script>
+</body>
+</html>
