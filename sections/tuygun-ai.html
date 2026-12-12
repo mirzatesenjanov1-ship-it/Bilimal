@@ -538,7 +538,7 @@ pre.code-block {
                         <div style="font-weight:700;color:var(--cyan);margin-bottom:8px;">
                             <i class="fas fa-key"></i> ЖИ моделдерине туташуу (API Keys)
                         </div>
-                        <div>Коопсуздук үчүн ачкыч коддун ичинде сакталбайт — жаңы Gemini же OpenAI ачкычыңызды киргизип сактаңыз (ал браузерде гана сакталат).</div>
+                        <div>Коопсуздук үчүн ачкыч коддун ичинде сакталбайт — Gemini же OpenAI ачкычыңызды киргизип сактаңыз (ал браузерде гана сакталат).</div>
 
                         <div class="row-2">
                             <div>
@@ -557,9 +557,9 @@ pre.code-block {
 
                         <div class="row-2">
                             <div>
-                                <label for="gemini-key-input">Жаңы Gemini API Key</label>
+                                <label for="gemini-key-input">Gemini API Key</label>
                                 <div class="key-input-wrap">
-                                    <input type="password" id="gemini-key-input" placeholder="AIzaSy...">
+                                    <input type="password" id="gemini-key-input" placeholder="AQ.Ab8... же AIzaSy...">
                                     <button type="button" class="key-toggle-btn" data-target="gemini-key-input" title="Көрсөтүү/Жашыруу">
                                         <i class="fas fa-eye"></i>
                                     </button>
@@ -587,7 +587,7 @@ pre.code-block {
                                 <i class="fas fa-trash"></i> Тазалоо
                             </button>
                         </div>
-                        <div class="api-status" id="api-status-msg">Абал: Жаңы API ачкыч киргизиңиз же ички ЖИ режими активдүү.</div>
+                        <div class="api-status" id="api-status-msg">Абал: Gemini модели gemini-3.8-flash жаңыртылды.</div>
                     </div>
 
                     <div class="action-bar">
@@ -821,6 +821,22 @@ pre.code-block {
             return "";
         }
 
+        async function requestGeminiModel(modelName, key, promptText) {
+            const url = `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${encodeURIComponent(key)}`;
+            const resp = await fetch(url, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    contents: [{ parts: [{ text: promptText }] }]
+                })
+            });
+            const data = await resp.json();
+            if (!resp.ok) {
+                throw new Error(data.error?.message || `Gemini (${modelName}) сурамында ката`);
+            }
+            return data.candidates?.[0]?.content?.parts?.[0]?.text || "";
+        }
+
         async function callAI(promptText) {
             const provider = providerSelect.value;
             const key = getActiveKeyForProvider();
@@ -829,17 +845,19 @@ pre.code-block {
             }
 
             if (provider === "gemini") {
-                const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${encodeURIComponent(key)}`;
-                const resp = await fetch(url, {
-                    method: "POST",
-                    headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({
-                        contents: [{ parts: [{ text: promptText }] }]
-                    })
-                });
-                const data = await resp.json();
-                if (!resp.ok) throw new Error(data.error?.message || "Gemini сурамында ката");
-                return data.candidates?.[0]?.content?.parts?.[0]?.text || "";
+                const modelsToTry = ["gemini-3.8-flash", "gemini-2.5-flash"];
+                let lastErr = null;
+                for (const m of modelsToTry) {
+                    try {
+                        return await requestGeminiModel(m, key, promptText);
+                    } catch (err) {
+                        lastErr = err;
+                        if (!/no longer available|not found|not supported/i.test(err.message)) {
+                            throw err;
+                        }
+                    }
+                }
+                throw lastErr || new Error("Gemini модели табылган жок");
             }
 
             if (provider === "openai") {
