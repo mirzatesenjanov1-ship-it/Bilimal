@@ -337,20 +337,6 @@ body {
     display: block;
 }
 
-pre.script-box {
-    background: #020611;
-    border: 1px solid rgba(56, 189, 248, 0.22);
-    border-radius: 12px;
-    padding: 12px;
-    font-family: "JetBrains Mono", Consolas, Monaco, monospace;
-    font-size: 0.8rem;
-    line-height: 1.5;
-    color: #bae6fd;
-    max-height: 240px;
-    overflow-y: auto;
-    white-space: pre-wrap;
-}
-
 /* ==========================================================================
    6. BUTTONS
    ========================================================================== */
@@ -605,7 +591,7 @@ textarea:focus {
                     <button type="button" class="nav-item-btn active" data-target-card="card-idea-script"><i class="fas fa-lightbulb"></i> Идея & Сценарий</button>
                     <button type="button" class="nav-item-btn" data-target-card="card-characters"><i class="fas fa-users"></i> Каармандар</button>
                     <button type="button" class="nav-item-btn" data-target-card="card-scenes"><i class="fas fa-clapperboard"></i> Сценалар & Storyboard</button>
-                    <button type="button" class="nav-item-btn" data-target-card="card-ai-keys"><i class="fas fa-key"></i> Бекер AI Сервистер</button>
+                    <button type="button" class="nav-item-btn" data-target-card="card-ai-keys"><i class="fas fa-key"></i> AI Сервистер & Ачкычтар</button>
                     <button type="button" class="nav-item-btn" data-target-card="card-player-export"><i class="fas fa-video"></i> Плеер & MP4 Экспорт</button>
 
                     <div class="progress-wrap">
@@ -652,6 +638,7 @@ textarea:focus {
                                 <div>
                                     <label for="voice-provider-select">Үн Чыгаруу (TTS)</label>
                                     <select id="voice-provider-select">
+                                        <option value="elevenlabs">ElevenLabs API</option>
                                         <option value="webspeech">Browser / Edge TTS</option>
                                         <option value="kokoro">Kokoro TTS</option>
                                         <option value="edge">Edge TTS Endpoint</option>
@@ -746,9 +733,9 @@ textarea:focus {
                         <!-- AI Keys Card -->
                         <article class="card" id="card-ai-keys">
                             <div class="section-heading">
-                                <span><i class="fas fa-key"></i> 4. Бекер AI Сервистердин Ачкычтары</span>
+                                <span><i class="fas fa-key"></i> 4. AI Сервистердин Ачкычтары & ElevenLabs</span>
                             </div>
-                            <p class="muted-text">Gemini, OpenRouter Free же HuggingFace ачкычтары браузерде (`localStorage`) сакталат. Pollinations AI ачкычсыз иштей алат.</p>
+                            <p class="muted-text">Gemini, OpenRouter Free, HuggingFace жана ElevenLabs ачкычтары браузерде (`localStorage`) сакталат. ElevenLabs үчүн API Key жана Voice ID көрсөтүңүз.</p>
 
                             <div class="row-2">
                                 <div>
@@ -764,6 +751,20 @@ textarea:focus {
                                         <input type="password" id="openrouter-key-input" placeholder="sk-or-v1-...">
                                         <button type="button" class="key-toggle-btn" data-target="openrouter-key-input" aria-label="OpenRouter ачкычын көрсөтүү"><i class="fas fa-eye"></i></button>
                                     </div>
+                                </div>
+                            </div>
+
+                            <div class="row-2">
+                                <div>
+                                    <label for="elevenlabs-key-input">ElevenLabs API Key</label>
+                                    <div class="key-input-wrap">
+                                        <input type="password" id="elevenlabs-key-input" placeholder="xi_api_key...">
+                                        <button type="button" class="key-toggle-btn" data-target="elevenlabs-key-input" aria-label="ElevenLabs ачкычын көрсөтүү"><i class="fas fa-eye"></i></button>
+                                    </div>
+                                </div>
+                                <div>
+                                    <label for="elevenlabs-voice-id-input">ElevenLabs Voice ID</label>
+                                    <input type="text" id="elevenlabs-voice-id-input" placeholder="Мисалы: 21m00Tcm4TlvDq8ikWAM">
                                 </div>
                             </div>
 
@@ -829,13 +830,13 @@ textarea:focus {
     <div class="modal-backdrop" id="help-modal" role="dialog" aria-modal="true" aria-labelledby="help-modal-title">
         <div class="modal-dialog">
             <div class="section-heading">
-                <span id="help-modal-title"><i class="fas fa-circle-info"></i> Бекер AI Куралдар Архитектурасы</span>
+                <span id="help-modal-title"><i class="fas fa-circle-info"></i> AI Куралдар Архитектурасы</span>
                 <button type="button" class="btn" id="close-help-modal-btn"><i class="fas fa-xmark"></i> Жабуу</button>
             </div>
             <p class="muted-text" style="margin-bottom:10px;">
                 • <strong>Сценарий:</strong> Gemini API, OpenRouter Free (`openrouter/free`) же ички генератор.<br>
                 • <strong>Сүрөт:</strong> Pollinations AI (`image.pollinations.ai`), HuggingFace Free же Canvas иллюстрация.<br>
-                • <strong>Үн:</strong> Kokoro / Edge TTS endpoint же браузердин `speechSynthesis` үнү.<br>
+                • <strong>Үн:</strong> ElevenLabs (`https://api.elevenlabs.io/v1/text-to-speech/{voiceId}`), Kokoro / Edge TTS же браузердик `speechSynthesis`.<br>
                 • <strong>Видео экспорт:</strong> Canvas + Audio агымын `MediaRecorder` аркылуу рендерингдеп, файлды түз жүктөп берет.
             </p>
         </div>
@@ -872,6 +873,8 @@ const VIP_ADMIN_EMAIL = "mirzatestebesov51@gmail.com";
 const GEMINI_MODELS = ["gemini-2.5-flash", "gemini-2.5-pro"];
 const OPENROUTER_FREE_MODEL = "openrouter/free";
 const HF_IMAGE_MODEL = "black-forest-labs/FLUX.1-schnell";
+const ELEVENLABS_TTS_BASE = "https://api.elevenlabs.io/v1/text-to-speech";
+const ELEVENLABS_DEFAULT_MODEL = "eleven_multilingual_v2";
 const REQUEST_TIMEOUT_MS = 18000;
 
 /* ==========================================================================
@@ -909,6 +912,8 @@ const dom = {
     storyboardList: document.getElementById("storyboard-list"),
     geminiKeyInput: document.getElementById("gemini-key-input"),
     openrouterKeyInput: document.getElementById("openrouter-key-input"),
+    elevenlabsKeyInput: document.getElementById("elevenlabs-key-input"),
+    elevenlabsVoiceIdInput: document.getElementById("elevenlabs-voice-id-input"),
     hfKeyInput: document.getElementById("hf-key-input"),
     customTtsUrlInput: document.getElementById("custom-tts-url-input"),
     saveKeysBtn: document.getElementById("save-studio-keys-btn"),
@@ -958,48 +963,27 @@ let project = {
 
 let activeSceneIndex = 0;
 let isPlayingCartoon = false;
-let playbackSessionId = 0;
 let sceneElapsed = 0;
 let lastTs = 0;
 let rafId = null;
+let activeAudioEl = null;
 const loadedSceneImages = {};
 
 /* ==========================================================================
    4. UTILITY FUNCTIONS
    ========================================================================== */
-/**
- * Сапты тазалап, коопсуз узундукта кайтарат.
- * @param {string} str - Баштапкы сап.
- * @param {number} [max=300] - Максимум узундук.
- * @returns {string} Тазаланган сап.
- */
 function sanitizeText(str, max = 300) {
     return String(str || "").replace(/[\u0000-\u001F\u007F]/g, " ").trim().slice(0, max);
 }
 
-/**
- * Электрондук почтаны нормалдаштырат.
- * @param {string} email - Почта дареги.
- * @returns {string} Кичине тамга менен тазаланган почта.
- */
 function normEmail(email) {
     return String(email || "").trim().toLowerCase();
 }
 
-/**
- * Почтаны Firebase ачкычына айландырат.
- * @param {string} email - Почта дареги.
- * @returns {string} Коддолгон ачкыч.
- */
 function emailKey(email) {
     return normEmail(email).replace(/\./g, "_dot_").replace(/@/g, "_at_");
 }
 
-/**
- * VIP мөөнөтүнүн бүтүү убактысын миллисекунд менен кайтарат.
- * @param {object|null} rec - VIP жазуусу.
- * @returns {number} Убакыт (ms).
- */
 function expiryMs(rec) {
     if (!rec || typeof rec !== "object") return 0;
     const num = Number(rec.expiresAtMs || rec.expiresAt || 0);
@@ -1008,12 +992,6 @@ function expiryMs(rec) {
     return Number.isFinite(p) ? p : 0;
 }
 
-/**
- * VIP жазуусу активдүүбү же жокпу текшерет.
- * @param {object|null} item - VIP жазуусу.
- * @param {number} now - Учурдагы убакыт (ms).
- * @returns {boolean} Активдүү болсо true.
- */
 function isActiveRecord(item, now) {
     if (!item || typeof item !== "object") return false;
     const ok = item.active === true || item.active === "true" || item.isVip === true || item.status === "approved" || item.status === "active";
@@ -1022,13 +1000,6 @@ function isActiveRecord(item, now) {
     return !exp || exp > now;
 }
 
-/**
- * Таймаут менен коопсуз fetch аткарат.
- * @param {string} url - URL дареги.
- * @param {RequestInit} options - Fetch параметрлери.
- * @param {number} [timeoutMs=REQUEST_TIMEOUT_MS] - Таймаут убактысы.
- * @returns {Promise<Response>} Fetch жообу.
- */
 async function fetchWithTimeout(url, options = {}, timeoutMs = REQUEST_TIMEOUT_MS) {
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), timeoutMs);
@@ -1044,13 +1015,6 @@ async function fetchWithTimeout(url, options = {}, timeoutMs = REQUEST_TIMEOUT_M
     }
 }
 
-/**
- * Текстти файл катары колдонуучуга жүктөп берет.
- * @param {string} filename - Файлдын аты.
- * @param {string} content - Файлдын мазмуну.
- * @param {string} mime - MIME түрү.
- * @returns {void}
- */
 function triggerDownload(filename, content, mime) {
     const blob = new Blob([content], { type: mime });
     const url = URL.createObjectURL(blob);
@@ -1061,12 +1025,19 @@ function triggerDownload(filename, content, mime) {
     setTimeout(() => URL.revokeObjectURL(url), 2500);
 }
 
-/**
- * Идея боюнча мультфильм сценарийин жана сценалар массивин түзөт.
- * @param {string} topic - Мультфильмдин темасы.
- * @param {number} count - Сценалардын саны.
- * @returns {{script: string, scenes: Array<object>}} Сценарий жана сценалар.
- */
+function stopActiveAudio() {
+    if (activeAudioEl) {
+        try {
+            activeAudioEl.pause();
+            activeAudioEl.currentTime = 0;
+        } catch (_) { /* Игнор */ }
+        activeAudioEl = null;
+    }
+    if ("speechSynthesis" in window) {
+        try { window.speechSynthesis.cancel(); } catch (_) { /* Игнор */ }
+    }
+}
+
 function buildFallbackCartoonPlan(topic, count) {
     const safeCount = Math.max(2, Math.min(8, Number(count) || 4));
     const charNames = project.characters.map(c => c.name).join(" жана ") || "Каармандар";
@@ -1089,12 +1060,6 @@ function buildFallbackCartoonPlan(topic, count) {
 /* ==========================================================================
    5. API FUNCTIONS
    ========================================================================== */
-/**
- * Gemini API аркылуу текст генерациялайт.
- * @param {string} prompt - Промпт тексти.
- * @param {string} apiKey - Gemini API ачкычы.
- * @returns {Promise<string>} Тексттик жооп.
- */
 async function generateWithGemini(prompt, apiKey) {
     let lastErr = null;
     for (const model of GEMINI_MODELS) {
@@ -1119,12 +1084,6 @@ async function generateWithGemini(prompt, apiKey) {
     throw lastErr || new Error("Gemini жооп берген жок.");
 }
 
-/**
- * OpenRouter Free API аркылуу текст генерациялайт.
- * @param {string} prompt - Промпт тексти.
- * @param {string} apiKey - OpenRouter API ачкычы.
- * @returns {Promise<string>} Тексттик жооп.
- */
 async function generateWithOpenRouter(prompt, apiKey) {
     const res = await fetchWithTimeout("https://openrouter.ai/api/v1/chat/completions", {
         method: "POST",
@@ -1144,11 +1103,6 @@ async function generateWithOpenRouter(prompt, apiKey) {
     return data.choices?.[0]?.message?.content?.trim() || "";
 }
 
-/**
- * Тандалган бекер/акысыз провайдер аркылуу сценарий/идея текст чыгарат.
- * @param {string} prompt - Промпт тексти.
- * @returns {Promise<string|null>} Жооп же null.
- */
 async function callScriptAI(prompt) {
     const provider = dom.scriptProviderSelect ? dom.scriptProviderSelect.value : "built-in";
     const gemKey = sanitizeText(dom.geminiKeyInput ? dom.geminiKeyInput.value : "", 200);
@@ -1163,11 +1117,6 @@ async function callScriptAI(prompt) {
     return null;
 }
 
-/**
- * Pollinations AI же HuggingFace Free аркылуу сценага сүрөт URL/Blob алат.
- * @param {string} visualPrompt - Сүрөт промпту.
- * @returns {Promise<string>} Сүрөт URL же data URL.
- */
 async function generateSceneImageSource(visualPrompt) {
     const provider = dom.imageProviderSelect ? dom.imageProviderSelect.value : "pollinations";
     const cleanPrompt = sanitizeText(visualPrompt, 240);
@@ -1200,12 +1149,47 @@ async function generateSceneImageSource(visualPrompt) {
     return "";
 }
 
-/**
- * Kokoro TTS / Edge TTS endpoint же браузердик SpeechSynthesis аркылуу үн чыгарат.
- * @param {string} text - Окулуучу текст.
- * @param {Function|null} onComplete - Аяктагандагы callback.
- * @returns {Promise<void>}
- */
+async function speakWithElevenLabs(text, apiKey, voiceId, onComplete = null) {
+    const endpoint = `${ELEVENLABS_TTS_BASE}/${encodeURIComponent(voiceId)}`;
+    const res = await fetchWithTimeout(endpoint, {
+        method: "POST",
+        headers: {
+            "xi-api-key": apiKey,
+            "Content-Type": "application/json",
+            "Accept": "audio/mpeg"
+        },
+        body: JSON.stringify({
+            text,
+            model_id: ELEVENLABS_DEFAULT_MODEL
+        })
+    });
+
+    if (!res.ok) {
+        const errBody = await res.json().catch(() => ({}));
+        throw new Error(errBody.detail?.message || errBody.detail || `ElevenLabs катасы (${res.status})`);
+    }
+
+    const audioBlob = await res.blob();
+    const audioUrl = URL.createObjectURL(audioBlob);
+    stopActiveAudio();
+
+    const audio = new Audio(audioUrl);
+    activeAudioEl = audio;
+
+    let finished = false;
+    const done = () => {
+        if (finished) return;
+        finished = true;
+        if (activeAudioEl === audio) activeAudioEl = null;
+        URL.revokeObjectURL(audioUrl);
+        if (typeof onComplete === "function") onComplete();
+    };
+
+    audio.onended = done;
+    audio.onerror = done;
+    await audio.play();
+}
+
 async function speakNarration(text, onComplete = null) {
     const clean = sanitizeText(text, 600);
     if (!clean) {
@@ -1213,9 +1197,22 @@ async function speakNarration(text, onComplete = null) {
         return;
     }
 
-    const mode = dom.voiceProviderSelect ? dom.voiceProviderSelect.value : "webspeech";
-    const customUrl = sanitizeText(dom.customTtsUrlInput ? dom.customTtsUrlInput.value : "", 240);
+    const mode = dom.voiceProviderSelect ? dom.voiceProviderSelect.value : "elevenlabs";
 
+    if (mode === "elevenlabs") {
+        const elKey = sanitizeText(dom.elevenlabsKeyInput ? dom.elevenlabsKeyInput.value : "", 220);
+        const voiceId = sanitizeText(dom.elevenlabsVoiceIdInput ? dom.elevenlabsVoiceIdInput.value : "", 120);
+        if (elKey && voiceId) {
+            try {
+                await speakWithElevenLabs(clean, elKey, voiceId, onComplete);
+                return;
+            } catch (err) {
+                setStatus(`ElevenLabs үнү жеткиликсиз (${err.message}). Браузердик үн колдонулду.`, "error");
+            }
+        }
+    }
+
+    const customUrl = sanitizeText(dom.customTtsUrlInput ? dom.customTtsUrlInput.value : "", 240);
     if ((mode === "kokoro" || mode === "edge") && customUrl) {
         try {
             const res = await fetchWithTimeout(customUrl, {
@@ -1226,12 +1223,16 @@ async function speakNarration(text, onComplete = null) {
             if (res.ok) {
                 const blob = await res.blob();
                 const audioUrl = URL.createObjectURL(blob);
+                stopActiveAudio();
                 const audio = new Audio(audioUrl);
+                activeAudioEl = audio;
                 audio.onended = () => {
+                    if (activeAudioEl === audio) activeAudioEl = null;
                     URL.revokeObjectURL(audioUrl);
                     if (typeof onComplete === "function") onComplete();
                 };
                 audio.onerror = () => {
+                    if (activeAudioEl === audio) activeAudioEl = null;
                     URL.revokeObjectURL(audioUrl);
                     speakWithWebSpeech(clean, onComplete);
                 };
@@ -1239,19 +1240,13 @@ async function speakNarration(text, onComplete = null) {
                 return;
             }
         } catch (_) {
-            // Сервердик TTS жеткиликсиз болсо Web Speech колдонулат
+            // Браузердик үнгө өтүү
         }
     }
 
     speakWithWebSpeech(clean, onComplete);
 }
 
-/**
- * Браузердик SpeechSynthesis аркылуу үн чыгарат.
- * @param {string} cleanText - Таза текст.
- * @param {Function|null} onComplete - Бүткөндө чакырылуучу функция.
- * @returns {void}
- */
 function speakWithWebSpeech(cleanText, onComplete = null) {
     if (!("speechSynthesis" in window)) {
         setTimeout(() => {
@@ -1297,12 +1292,6 @@ function speakWithWebSpeech(cleanText, onComplete = null) {
 /* ==========================================================================
    6. UI FUNCTIONS
    ========================================================================== */
-/**
- * Статус билдирүүсүн типке жараша көрсөтөт.
- * @param {string} msg - Билдирүү тексти.
- * @param {'info'|'success'|'error'} [type='info'] - Статус түрү.
- * @returns {void}
- */
 function setStatus(msg, type = "info") {
     if (!dom.statusMsg) return;
     dom.statusMsg.textContent = msg;
@@ -1311,10 +1300,6 @@ function setStatus(msg, type = "info") {
     if (type === "success") dom.statusMsg.classList.add("success");
 }
 
-/**
- * Студиянын даярдык прогресс пайызын эсептеп жаңыртат.
- * @returns {void}
- */
 function updateProgressIndicator() {
     let score = 0;
     if (sanitizeText(project.topic).length > 0) score += 20;
@@ -1327,10 +1312,6 @@ function updateProgressIndicator() {
     if (dom.progressPercentText) dom.progressPercentText.textContent = `${pct}%`;
 }
 
-/**
- * Каармандар тизмесин экранга чыгарат.
- * @returns {void}
- */
 function renderCharacters() {
     if (!dom.charactersList) return;
     if (dom.charCountBadge) dom.charCountBadge.textContent = `${project.characters.length} каарман`;
@@ -1365,10 +1346,6 @@ function renderCharacters() {
     });
 }
 
-/**
- * Сценаларды, Storyboard'ду жана Timeline'ды кайра чиет.
- * @returns {void}
- */
 function renderScenesAndTimeline() {
     if (dom.sceneCountBadge) dom.sceneCountBadge.textContent = `${project.scenes.length} сцена`;
     if (dom.scenesList) dom.scenesList.innerHTML = "";
@@ -1376,7 +1353,6 @@ function renderScenesAndTimeline() {
     if (dom.timelineBar) dom.timelineBar.innerHTML = "";
 
     project.scenes.forEach((sc, idx) => {
-        // Scene list item
         if (dom.scenesList) {
             const item = document.createElement("div");
             item.className = `sub-item ${idx === activeSceneIndex ? "active-scene" : ""}`;
@@ -1456,7 +1432,6 @@ function renderScenesAndTimeline() {
             dom.scenesList.appendChild(item);
         }
 
-        // Storyboard card
         if (dom.storyboardList) {
             const sb = document.createElement("div");
             sb.className = "sub-item";
@@ -1470,7 +1445,6 @@ function renderScenesAndTimeline() {
             dom.storyboardList.appendChild(sb);
         }
 
-        // Timeline slot
         if (dom.timelineBar) {
             const slot = document.createElement("div");
             slot.className = `timeline-slot ${idx === activeSceneIndex ? "active" : ""}`;
@@ -1485,12 +1459,6 @@ function renderScenesAndTimeline() {
     });
 }
 
-/**
- * Сценалардын тартибин алмаштырат.
- * @param {number} fromIdx - Баштапкы индекс.
- * @param {number} toIdx - Жаңы индекс.
- * @returns {void}
- */
 function moveScene(fromIdx, toIdx) {
     if (toIdx < 0 || toIdx >= project.scenes.length) return;
     const [moved] = project.scenes.splice(fromIdx, 1);
@@ -1499,10 +1467,6 @@ function moveScene(fromIdx, toIdx) {
     renderScenesAndTimeline();
 }
 
-/**
- * VIP статусун баалап, студияны ачат же жабат.
- * @returns {void}
- */
 function evaluateAccess() {
     if (!dom.vipBadge || !dom.vipGate || !dom.studioEl || !dom.gateMsg) return;
     if (!currentUser) {
@@ -1534,11 +1498,6 @@ function evaluateAccess() {
     }
 }
 
-/**
- * Учурдагы сценаны жана анимацияны Canvas'ка чиет.
- * @param {number} dt - Өткөн убакыт (секунда).
- * @returns {void}
- */
 function drawCartoonFrame(dt) {
     if (!ctx || !dom.canvas) return;
     const w = dom.canvas.width;
@@ -1579,7 +1538,6 @@ function drawCartoonFrame(dt) {
             ctx.fillRect(0, 0, w, h);
         }
     } else {
-        // Динамикалык мультфильм каарман/объект анимациясы
         const phase = performance.now() * 0.003;
         const bobY = Math.sin(phase) * 18;
         ctx.fillStyle = "rgba(0, 210, 254, 0.16)";
@@ -1593,7 +1551,6 @@ function drawCartoonFrame(dt) {
         ctx.fill();
     }
 
-    // Жогорку тилке
     ctx.fillStyle = "rgba(3, 9, 22, 0.82)";
     ctx.fillRect(0, 0, w, 66);
     ctx.fillStyle = "#00d2fe";
@@ -1604,7 +1561,6 @@ function drawCartoonFrame(dt) {
     ctx.font = "bold 20px sans-serif";
     ctx.fillText(sanitizeText(sc.title, 56), w * 0.45, 41);
 
-    // Төмөнкү субтитр тилкеси
     ctx.fillStyle = "rgba(3, 9, 22, 0.88)";
     ctx.fillRect(0, h - 96, w, 96);
     ctx.fillStyle = "#ffffff";
@@ -1615,10 +1571,6 @@ function drawCartoonFrame(dt) {
 /* ==========================================================================
    7. EVENT HANDLERS
    ========================================================================== */
-/**
- * Идея генерациялоо баскычынын иштеши.
- * @returns {Promise<void>}
- */
 async function handleGenerateIdeaClick() {
     const base = sanitizeText(dom.topicInput ? dom.topicInput.value : "", 180) || "Кызыктуу укмуштуу окуя";
     setStatus("Идея даярдалууда...", "info");
@@ -1637,10 +1589,6 @@ async function handleGenerateIdeaClick() {
     }
 }
 
-/**
- * Сценарий жана сценалар тизмесин түзөт.
- * @returns {Promise<void>}
- */
 async function handleGenerateScriptClick() {
     project.topic = sanitizeText(dom.topicInput ? dom.topicInput.value : "", 200) || project.topic;
     const count = Math.max(2, Math.min(8, Number(dom.sceneCountInput ? dom.sceneCountInput.value : 4) || 4));
@@ -1708,11 +1656,6 @@ Do not use markdown asterisks (*).`;
     }
 }
 
-/**
- * Бир сценага сүрөт жүктөп, Canvas'ка кэштейт.
- * @param {number} idx - Сцена индекси.
- * @returns {Promise<void>}
- */
 async function handleGenerateSingleSceneImage(idx) {
     const sc = project.scenes[idx];
     if (!sc) return;
@@ -1742,20 +1685,12 @@ async function handleGenerateSingleSceneImage(idx) {
     }
 }
 
-/**
- * Бардык сценалар үчүн сүрөт түзөт.
- * @returns {Promise<void>}
- */
 async function handleGenerateAllImagesClick() {
     for (let i = 0; i < project.scenes.length; i += 1) {
         await handleGenerateSingleSceneImage(i);
     }
 }
 
-/**
- * Каарман кошот.
- * @returns {void}
- */
 function handleAddCharacterClick() {
     const name = sanitizeText(dom.charNameInput ? dom.charNameInput.value : "", 60);
     const role = sanitizeText(dom.charRoleInput ? dom.charRoleInput.value : "", 140);
@@ -1775,10 +1710,6 @@ function handleAddCharacterClick() {
     setStatus(`«${name}» каарманы кошулду.`, "success");
 }
 
-/**
- * Жаңы сцена кошот.
- * @returns {void}
- */
 function handleAddSceneClick() {
     const title = sanitizeText(dom.newSceneTitle ? dom.newSceneTitle.value : "", 80);
     const duration = Math.max(2, Math.min(20, Number(dom.newSceneDuration ? dom.newSceneDuration.value : 4) || 4));
@@ -1803,10 +1734,6 @@ function handleAddSceneClick() {
     setStatus("Жаңы сцена кошулду.", "success");
 }
 
-/**
- * Видео багытын (16:9 / 9:16) орнотот.
- * @returns {void}
- */
 function handleAspectRatioChange() {
     const ratio = dom.aspectRatioSelect ? dom.aspectRatioSelect.value : "16:9";
     if (!dom.canvas || !dom.canvasFrame || !dom.ratioBadge) return;
@@ -1823,10 +1750,6 @@ function handleAspectRatioChange() {
     }
 }
 
-/**
- * Видео агымын рендерингдеп, жүктөп алууга берет.
- * @returns {void}
- */
 function handleExportMp4Click() {
     if (!dom.canvas || typeof dom.canvas.captureStream !== "function" || typeof MediaRecorder === "undefined") {
         setStatus("Бул браузер видео экспортун колдобойт.", "error");
@@ -1913,11 +1836,6 @@ function handleExportMp4Click() {
     }
 }
 
-/**
- * Анимация циклин башкарат.
- * @param {number} now - Учурдагы убакыт.
- * @returns {void}
- */
 function animationLoop(now) {
     if (!lastTs) lastTs = now;
     const dt = Math.min(0.05, Math.max(0, (now - lastTs) / 1000));
@@ -1931,14 +1849,12 @@ function animationLoop(now) {
 /* ==========================================================================
    8. INITIALIZERS
    ========================================================================== */
-/**
- * Сакталган ачкычтарды жүктөйт.
- * @returns {void}
- */
 function loadSavedKeys() {
     try {
         if (dom.geminiKeyInput) dom.geminiKeyInput.value = localStorage.getItem("tuygun_gemini_key") || "";
         if (dom.openrouterKeyInput) dom.openrouterKeyInput.value = localStorage.getItem("tuygun_openrouter_key") || "";
+        if (dom.elevenlabsKeyInput) dom.elevenlabsKeyInput.value = localStorage.getItem("tuygun_elevenlabs_key") || "";
+        if (dom.elevenlabsVoiceIdInput) dom.elevenlabsVoiceIdInput.value = localStorage.getItem("tuygun_elevenlabs_voice_id") || "";
         if (dom.hfKeyInput) dom.hfKeyInput.value = localStorage.getItem("tuygun_hf_key") || "";
         if (dom.customTtsUrlInput) dom.customTtsUrlInput.value = localStorage.getItem("tuygun_tts_url") || "";
     } catch (_) {
@@ -1946,10 +1862,6 @@ function loadSavedKeys() {
     }
 }
 
-/**
- * Студиянын окуяларын байлайт.
- * @returns {void}
- */
 function bindEvents() {
     dom.navBtns.forEach(btn => {
         btn.addEventListener("click", () => {
@@ -1973,9 +1885,11 @@ function bindEvents() {
             try {
                 localStorage.setItem("tuygun_gemini_key", sanitizeText(dom.geminiKeyInput ? dom.geminiKeyInput.value : "", 200));
                 localStorage.setItem("tuygun_openrouter_key", sanitizeText(dom.openrouterKeyInput ? dom.openrouterKeyInput.value : "", 200));
+                localStorage.setItem("tuygun_elevenlabs_key", sanitizeText(dom.elevenlabsKeyInput ? dom.elevenlabsKeyInput.value : "", 220));
+                localStorage.setItem("tuygun_elevenlabs_voice_id", sanitizeText(dom.elevenlabsVoiceIdInput ? dom.elevenlabsVoiceIdInput.value : "", 120));
                 localStorage.setItem("tuygun_hf_key", sanitizeText(dom.hfKeyInput ? dom.hfKeyInput.value : "", 200));
                 localStorage.setItem("tuygun_tts_url", sanitizeText(dom.customTtsUrlInput ? dom.customTtsUrlInput.value : "", 240));
-                setStatus("Ачкычтар сакталды.", "success");
+                setStatus("Бардык ачкычтар жана ElevenLabs жөндөөлөрү сакталды.", "success");
             } catch (_) {
                 setStatus("Сактоо мүмкүн болгон жок.", "error");
             }
@@ -1986,11 +1900,15 @@ function bindEvents() {
         dom.clearKeysBtn.addEventListener("click", () => {
             if (dom.geminiKeyInput) dom.geminiKeyInput.value = "";
             if (dom.openrouterKeyInput) dom.openrouterKeyInput.value = "";
+            if (dom.elevenlabsKeyInput) dom.elevenlabsKeyInput.value = "";
+            if (dom.elevenlabsVoiceIdInput) dom.elevenlabsVoiceIdInput.value = "";
             if (dom.hfKeyInput) dom.hfKeyInput.value = "";
             if (dom.customTtsUrlInput) dom.customTtsUrlInput.value = "";
             try {
                 localStorage.removeItem("tuygun_gemini_key");
                 localStorage.removeItem("tuygun_openrouter_key");
+                localStorage.removeItem("tuygun_elevenlabs_key");
+                localStorage.removeItem("tuygun_elevenlabs_voice_id");
                 localStorage.removeItem("tuygun_hf_key");
                 localStorage.removeItem("tuygun_tts_url");
             } catch (_) { /* Игнор */ }
@@ -2006,7 +1924,7 @@ function bindEvents() {
                 if (res) {
                     setStatus(`Байланыш ийгиликтүү: ${sanitizeText(res, 40)}`, "success");
                 } else {
-                    setStatus("Ички генератор тандалган же API ачкыч бош.", "info");
+                    setStatus("Ички генератор тандалган же сценарий API ачкыч бош.", "info");
                 }
             } catch (err) {
                 setStatus(`Байланыш катасы: ${err.message || "Ката"}`, "error");
@@ -2054,9 +1972,7 @@ function bindEvents() {
     if (dom.pauseCartoonBtn) {
         dom.pauseCartoonBtn.addEventListener("click", () => {
             isPlayingCartoon = false;
-            if ("speechSynthesis" in window) {
-                try { window.speechSynthesis.cancel(); } catch (_) { /* Игнор */ }
-            }
+            stopActiveAudio();
             setStatus("Тындырылды.", "info");
         });
     }
@@ -2079,16 +1995,10 @@ function bindEvents() {
 
     window.addEventListener("beforeunload", () => {
         if (rafId !== null) cancelAnimationFrame(rafId);
-        if ("speechSynthesis" in window) {
-            try { window.speechSynthesis.cancel(); } catch (_) { /* Игнор */ }
-        }
+        stopActiveAudio();
     });
 }
 
-/**
- * Студияны баштапкы маалыматтар менен ишке киргизет.
- * @returns {void}
- */
 function initStudio() {
     loadSavedKeys();
     bindEvents();
@@ -2103,10 +2013,6 @@ function initStudio() {
     rafId = requestAnimationFrame(animationLoop);
 }
 
-/**
- * Firebase Auth жана VIP тыңдоочуларын орнотот.
- * @returns {void}
- */
 function initAuth() {
     if (!auth || !db) return;
     onAuthStateChanged(auth, user => {
