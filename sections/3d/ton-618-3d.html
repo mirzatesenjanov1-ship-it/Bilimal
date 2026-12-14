@@ -1,0 +1,955 @@
+<!DOCTYPE html>
+<html lang="ky">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="description" content="TON 618 — 66 миллиард Күн массасына ээ ультрамассивдүү кара тешиктин реалдуу 3D гравитациялык линзалоо жана аккрециялык диск симуляциясы (Bilimal.org).">
+<title>TON 618 — 3D Кара Тешик Симуляциясы | Bilimal.org</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+<style>
+:root {
+    --bg: #02040a;
+    --panel: rgba(8, 14, 28, 0.72);
+    --border: rgba(148, 197, 255, 0.22);
+    --ice: #bae6fd;
+    --cyan: #38bdf8;
+    --white: #f8fafc;
+    --muted: #94a3b8;
+}
+
+* {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+}
+
+html, body {
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: var(--bg);
+    color: var(--white);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    user-select: none;
+}
+
+#scene-container {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    z-index: 1;
+}
+
+canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+}
+
+/* Кино титри (2-сүрөттөгү стилде) */
+.cinema-title-overlay {
+    position: fixed;
+    top: 8.5%;
+    left: 7%;
+    z-index: 4;
+    pointer-events: none;
+    transition: opacity 0.45s ease, transform 0.45s ease;
+}
+
+.cinema-title-overlay.hidden {
+    opacity: 0;
+    transform: translateY(-10px);
+}
+
+.cinema-main-title {
+    font-size: clamp(2.2rem, 5.2vw, 4.4rem);
+    font-weight: 900;
+    letter-spacing: 0.04em;
+    line-height: 1;
+    color: #ffffff;
+    text-shadow: 0 0 28px rgba(186, 230, 253, 0.45), 0 4px 20px rgba(0, 0, 0, 0.9);
+    display: flex;
+    align-items: center;
+    gap: 14px;
+}
+
+.bh-glyph {
+    width: clamp(34px, 4.2vw, 54px);
+    height: clamp(34px, 4.2vw, 54px);
+    flex-shrink: 0;
+    filter: drop-shadow(0 0 12px rgba(186, 230, 253, 0.7));
+}
+
+.cinema-sub-title {
+    margin-top: 8px;
+    font-size: clamp(0.75rem, 1.35vw, 1.05rem);
+    font-weight: 700;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: #e2e8f0;
+    text-shadow: 0 2px 12px rgba(0, 0, 0, 0.95);
+}
+
+/* 9:16 вертикалдык видео жаздыруу үчүн коопсуз алкак */
+.portrait-guide {
+    position: fixed;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    height: 92vh;
+    aspect-ratio: 9 / 16;
+    border: 1.5px dashed rgba(186, 230, 253, 0.45);
+    border-radius: 18px;
+    box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.52);
+    pointer-events: none;
+    z-index: 3;
+    display: none;
+}
+
+.portrait-guide.active {
+    display: block;
+}
+
+/* HUD панели */
+.hud-layer {
+    position: fixed;
+    inset: 0;
+    z-index: 10;
+    pointer-events: none;
+    transition: opacity 0.35s ease;
+}
+
+.hud-layer.hud-hidden {
+    opacity: 0;
+}
+
+.hud-layer.hud-hidden .interactive {
+    pointer-events: none;
+}
+
+.interactive {
+    pointer-events: auto;
+}
+
+.top-bar {
+    position: absolute;
+    top: 16px;
+    left: 16px;
+    right: 16px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+
+.btn {
+    background: var(--panel);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    border: 1px solid var(--border);
+    color: var(--white);
+    padding: 9px 14px;
+    border-radius: 12px;
+    font-size: 13px;
+    font-weight: 600;
+    text-decoration: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    cursor: pointer;
+    transition: all 0.22s ease;
+}
+
+.btn:hover {
+    border-color: var(--ice);
+    background: rgba(15, 28, 54, 0.88);
+    box-shadow: 0 0 18px rgba(56, 189, 248, 0.25);
+}
+
+.btn.active {
+    background: rgba(56, 189, 248, 0.22);
+    border-color: var(--cyan);
+    color: var(--ice);
+}
+
+.controls-dock {
+    position: absolute;
+    bottom: 18px;
+    left: 18px;
+    right: 18px;
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+    gap: 14px;
+    flex-wrap: wrap;
+}
+
+.glass-panel {
+    background: var(--panel);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 14px 16px;
+    box-shadow: 0 16px 40px rgba(0, 0, 0, 0.65);
+}
+
+.sliders-panel {
+    width: min(360px, 100%);
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.slider-row {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.slider-label {
+    display: flex;
+    justify-content: space-between;
+    font-size: 12px;
+    color: #cbd5e1;
+}
+
+input[type="range"] {
+    width: 100%;
+    accent-color: #7dd3fc;
+    cursor: pointer;
+}
+
+.stats-panel {
+    max-width: 340px;
+    font-size: 12.5px;
+    line-height: 1.5;
+    color: #cbd5e1;
+}
+
+.stats-panel h4 {
+    color: var(--ice);
+    font-size: 13.5px;
+    margin-bottom: 6px;
+    letter-spacing: 0.03em;
+}
+
+.stat-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px 12px;
+    margin-top: 8px;
+}
+
+.stat-box {
+    background: rgba(2, 6, 18, 0.55);
+    border: 1px solid rgba(148, 197, 255, 0.14);
+    border-radius: 8px;
+    padding: 6px 8px;
+}
+
+.stat-box span {
+    display: block;
+    font-size: 10.5px;
+    color: var(--muted);
+}
+
+.stat-box strong {
+    font-size: 12px;
+    color: #ffffff;
+}
+
+/* HUD катылганда кайра ачуу үчүн кичинекей баскыч */
+.restore-hud-btn {
+    position: fixed;
+    bottom: 14px;
+    right: 14px;
+    z-index: 20;
+    opacity: 0.25;
+    transition: opacity 0.25s ease;
+    display: none;
+}
+
+.restore-hud-btn:hover {
+    opacity: 1;
+}
+
+.restore-hud-btn.visible {
+    display: inline-flex;
+}
+
+@media (max-width: 768px) {
+    .cinema-title-overlay {
+        top: 72px;
+        left: 16px;
+    }
+    .stats-panel {
+        display: none;
+    }
+    .sliders-panel {
+        width: 100%;
+    }
+}
+</style>
+</head>
+<body>
+
+<div id="scene-container"></div>
+
+<!-- Кинематографиялык Титул (2-сүрөттөгүдөй) -->
+<div class="cinema-title-overlay" id="cinema-title">
+    <div class="cinema-main-title">
+        <span>TON 618</span>
+        <svg class="bh-glyph" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+            <circle cx="32" cy="32" r="14" stroke="#ffffff" stroke-width="3.5"/>
+            <ellipse cx="32" cy="32" rx="28" ry="9" transform="rotate(-18 32 32)" stroke="#ffffff" stroke-width="3.2"/>
+        </svg>
+    </div>
+    <div class="cinema-sub-title">MASS: 66 BILLION SOLAR MASSES</div>
+</div>
+
+<!-- 9:16 Shorts/Reels кадр чеги -->
+<div class="portrait-guide" id="portrait-guide"></div>
+
+<!-- Башкаруу HUD -->
+<div class="hud-layer" id="hud-layer">
+    <div class="top-bar">
+        <a href="/sections/3d-simulations-models.html" class="btn interactive">
+            <i class="fa-solid fa-arrow-left"></i>
+            <span>3D Моделдер</span>
+        </a>
+
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <button type="button" class="btn interactive active" id="btn-auto-orbit">
+                <i class="fa-solid fa-video"></i>
+                <span>Кино айлануу</span>
+            </button>
+            <button type="button" class="btn interactive" id="btn-portrait-frame">
+                <i class="fa-solid fa-mobile-screen"></i>
+                <span>9:16 Кадр</span>
+            </button>
+            <button type="button" class="btn interactive active" id="btn-toggle-title">
+                <i class="fa-solid fa-font"></i>
+                <span>Титул</span>
+            </button>
+            <button type="button" class="btn interactive" id="btn-solar-scale">
+                <i class="fa-solid fa-ruler-combined"></i>
+                <span>Күн системасы</span>
+            </button>
+            <button type="button" class="btn interactive" id="btn-hide-hud" title="Таза видео тартуу үчүн экранды тазалоо (H)">
+                <i class="fa-solid fa-eye-slash"></i>
+                <span>Таза экран (H)</span>
+            </button>
+        </div>
+    </div>
+
+    <div class="controls-dock">
+        <div class="glass-panel sliders-panel interactive">
+            <div class="slider-row">
+                <div class="slider-label">
+                    <span>Аккрециялык дисктин ылдамдыгы</span>
+                    <strong id="val-spin">1.2x</strong>
+                </div>
+                <input type="range" id="slider-spin" min="0.1" max="3.5" step="0.1" value="1.2">
+            </div>
+
+            <div class="slider-row">
+                <div class="slider-label">
+                    <span>Гравитациялык линзалоо (жарык ийилиши)</span>
+                    <strong id="val-lens">1.15</strong>
+                </div>
+                <input type="range" id="slider-lens" min="0.4" max="2.0" step="0.05" value="1.15">
+            </div>
+
+            <div class="slider-row">
+                <div class="slider-label">
+                    <span>Дисктин жантаюу бурчу</span>
+                    <strong id="val-tilt">19°</strong>
+                </div>
+                <input type="range" id="slider-tilt" min="-45" max="45" step="1" value="19">
+            </div>
+        </div>
+
+        <div class="glass-panel stats-panel interactive">
+            <h4><i class="fa-solid fa-circle-dot"></i> TON 618 — Ультрамассивдүү Квазар</h4>
+            <div>Ааламдагы эң алп кара тешиктердин бири. Анын жарыгы 140 триллион Күндүн жаркырашына барабар.</div>
+            <div class="stat-grid">
+                <div class="stat-box">
+                    <span>Массасы</span>
+                    <strong>66 × 10⁹ M☉</strong>
+                </div>
+                <div class="stat-box">
+                    <span>Шварцшильд радиусу</span>
+                    <strong>~1,300 а.б. (40× Нептун)</strong>
+                </div>
+                <div class="stat-box">
+                    <span>Жарыктуулугу</span>
+                    <strong>1.4 × 10¹⁴ L☉</strong>
+                </div>
+                <div class="stat-box">
+                    <span>Аралыгы</span>
+                    <strong>~10.4 млрд жарык жылы</strong>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<button type="button" class="btn restore-hud-btn" id="btn-show-hud">
+    <i class="fa-solid fa-eye"></i>
+    <span>Менюну ачуу (H)</span>
+</button>
+
+<script type="importmap">
+{
+    "imports": {
+        "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+    }
+}
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+
+/* ==========================================================================
+   1. SCENE, CAMERA, RENDERER & POST-PROCESSING
+   ========================================================================== */
+const container = document.getElementById('scene-container');
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x010308);
+scene.fog = new THREE.FogExp2(0x020612, 0.0045);
+
+const camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.1, 1000);
+camera.position.set(-7.5, 2.3, 13.5);
+
+const renderer = new THREE.WebGLRenderer({
+    antialias: true,
+    powerPreference: 'high-performance',
+    preserveDrawingBuffer: true
+});
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.18;
+container.appendChild(renderer.domElement);
+
+const composer = new EffectComposer(renderer);
+const renderPass = new RenderPass(scene, camera);
+composer.addPass(renderPass);
+
+const bloomPass = new UnrealBloomPass(
+    new THREE.Vector2(window.innerWidth, window.innerHeight),
+    0.85,  // strength
+    0.65,  // radius
+    0.22   // threshold
+);
+composer.addPass(bloomPass);
+
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+controls.dampingFactor = 0.045;
+controls.minDistance = 5.2;
+controls.maxDistance = 42;
+controls.target.set(1.2, -0.2, 0);
+
+/* ==========================================================================
+   2. BLACK HOLE CORE & PHOTON RING (2-СҮРӨТТӨГҮДӨЙ ТАЗА КАРА БОРБОР)
+   ========================================================================== */
+const blackHoleGroup = new THREE.Group();
+blackHoleGroup.position.set(1.4, -0.15, 0);
+blackHoleGroup.rotation.z = THREE.MathUtils.degToRad(19);
+scene.add(blackHoleGroup);
+
+const EVENT_HORIZON_R = 2.45;
+
+// Абсолюттук кара окуялар горизонту
+const horizonGeo = new THREE.SphereGeometry(EVENT_HORIZON_R, 96, 96);
+const horizonMat = new THREE.MeshBasicMaterial({ color: 0x000000 });
+const horizonMesh = new THREE.Mesh(horizonGeo, horizonMat);
+horizonMesh.renderOrder = 2;
+blackHoleGroup.add(horizonMesh);
+
+// Фотондук шакек (Френель + гравитациялык жаркыроо)
+const photonRingMat = new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    side: THREE.FrontSide,
+    uniforms: {
+        uTime: { value: 0 },
+        uLens: { value: 1.15 }
+    },
+    vertexShader: `
+        varying vec3 vNormalW;
+        varying vec3 vViewDir;
+        void main() {
+            vec4 worldPos = modelMatrix * vec4(position, 1.0);
+            vNormalW = normalize(mat3(modelMatrix) * normal);
+            vViewDir = normalize(cameraPosition - worldPos.xyz);
+            gl_Position = projectionMatrix * viewMatrix * worldPos;
+        }
+    `,
+    fragmentShader: `
+        uniform float uTime;
+        uniform float uLens;
+        varying vec3 vNormalW;
+        varying vec3 vViewDir;
+        void main() {
+            float ndotv = clamp(dot(normalize(vNormalW), normalize(vViewDir)), 0.0, 1.0);
+            float rim = pow(1.0 - ndotv, 5.2);
+            float shimmer = 0.88 + 0.12 * sin(uTime * 2.4 + vNormalW.y * 8.0);
+            vec3 innerBlue = vec3(0.45, 0.78, 1.0);
+            vec3 hotWhite = vec3(0.96, 0.99, 1.0);
+            vec3 col = mix(innerBlue, hotWhite, pow(1.0 - ndotv, 9.0));
+            float alpha = rim * shimmer * (0.75 + 0.35 * uLens);
+            gl_FragColor = vec4(col * 1.45, clamp(alpha, 0.0, 1.0));
+        }
+    `
+});
+const photonSphere = new THREE.Mesh(new THREE.SphereGeometry(EVENT_HORIZON_R * 1.045, 96, 96), photonRingMat);
+photonSphere.renderOrder = 3;
+blackHoleGroup.add(photonSphere);
+
+/* ==========================================================================
+   3. PROCEDURAL ACCRETION DISK & GRAVITATIONAL LENSING HALO SHADERS
+   ========================================================================== */
+const diskUniforms = {
+    uTime: { value: 0 },
+    uSpin: { value: 1.2 },
+    uLens: { value: 1.15 }
+};
+
+// Негизги горизонталдык аккрециялык диск (жипчелүү плазма агымдары)
+const accretionDiskMat = new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+    blending: THREE.AdditiveBlending,
+    uniforms: diskUniforms,
+    vertexShader: `
+        varying vec2 vUv;
+        varying vec3 vLocalPos;
+        void main() {
+            vUv = uv;
+            vLocalPos = position;
+            gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }
+    `,
+    fragmentShader: `
+        uniform float uTime;
+        uniform float uSpin;
+        uniform float uLens;
+        varying vec2 vUv;
+        varying vec3 vLocalPos;
+
+        float hash(vec2 p) {
+            return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
+        }
+
+        float noise(vec2 p) {
+            vec2 i = floor(p);
+            vec2 f = fract(p);
+            vec2 u = f * f * (3.0 - 2.0 * f);
+            return mix(
+                mix(hash(i + vec2(0.0, 0.0)), hash(i + vec2(1.0, 0.0)), u.x),
+                mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x),
+                u.y
+            );
+        }
+
+        float fbm(vec2 p) {
+            float v = 0.0;
+            float a = 0.5;
+            for (int i = 0; i < 5; i++) {
+                v += a * noise(p);
+                p = p * 2.03 + vec2(1.7, 9.2);
+                a *= 0.5;
+            }
+            return v;
+        }
+
+        void main() {
+            float r = length(vLocalPos.xy);
+            float innerR = 2.58;
+            float outerR = 11.8;
+            if (r < innerR || r > outerR) discard;
+
+            float normR = (r - innerR) / (outerR - innerR);
+            float angle = atan(vLocalPos.y, vLocalPos.x);
+
+            // Кеплердик дифференциалдык айлануу (ички бөлүгү ылдамыраак)
+            float angularVel = (2.4 / pow(r, 0.82)) * uTime * uSpin;
+            float spiralAngle = angle + angularVel + log(r) * 3.8;
+
+            // Ичке жипчелүү плазма сызыктары
+            float streaks1 = fbm(vec2(r * 4.5, spiralAngle * 2.2));
+            float streaks2 = fbm(vec2(r * 11.0 - uTime * 0.4, spiralAngle * 4.5));
+            float rings = 0.55 + 0.45 * sin(r * 16.0 + streaks1 * 5.0 - uTime * 1.5);
+
+            float filament = mix(streaks1, streaks2, 0.52) * rings;
+
+            // Доплер эффектиси (сол тарабы жакындап жарык, оң тарабы алыстап күңүрт)
+            float doppler = 1.0 - 0.34 * cos(angle + 0.35);
+
+            // Четтерин жумшак өчүрүү
+            float innerFade = smoothstep(0.0, 0.07, normR);
+            float outerFade = pow(1.0 - normR, 1.65);
+
+            // Түс палитрасы: ичинде ак-көгүш, сыртында муздак күмүш-көк жана караңгы чаң
+            vec3 coreWhite = vec3(0.98, 0.99, 1.0);
+            vec3 iceBlue   = vec3(0.42, 0.72, 0.98);
+            vec3 outerDust = vec3(0.14, 0.18, 0.28);
+
+            vec3 col = mix(coreWhite, iceBlue, smoothstep(0.02, 0.45, normR));
+            col = mix(col, outerDust, smoothstep(0.45, 0.95, normR));
+
+            float intensity = filament * innerFade * outerFade * doppler * 2.25;
+            gl_FragColor = vec4(col * intensity, clamp(intensity * 0.92, 0.0, 1.0));
+        }
+    `
+});
+
+const diskGeo = new THREE.RingGeometry(2.55, 11.9, 180, 64);
+const diskMesh = new THREE.Mesh(diskGeo, accretionDiskMat);
+diskMesh.rotation.x = Math.PI / 2 - 0.14;
+diskMesh.renderOrder = 4;
+blackHoleGroup.add(diskMesh);
+
+// Гравитациялык линзалоодон үстүнө жана астына ийилген жарык аркасы (Billboard Halo)
+const lensedArcMat = new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    uniforms: diskUniforms,
+    vertexShader: `
+        varying vec2 vUv;
+        void main() {
+            vUv = uv;
+            gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }
+    `,
+    fragmentShader: `
+        uniform float uTime;
+        uniform float uSpin;
+        uniform float uLens;
+        varying vec2 vUv;
+
+        float hash(vec2 p) {
+            return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
+        }
+        float noise(vec2 p) {
+            vec2 i = floor(p);
+            vec2 f = fract(p);
+            vec2 u = f * f * (3.0 - 2.0 * f);
+            return mix(
+                mix(hash(i), hash(i + vec2(1.0, 0.0)), u.x),
+                mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x),
+                u.y
+            );
+        }
+        float fbm(vec2 p) {
+            float v = 0.0;
+            float a = 0.5;
+            for (int i = 0; i < 4; i++) {
+                v += a * noise(p);
+                p *= 2.05;
+                a *= 0.5;
+            }
+            return v;
+        }
+
+        void main() {
+            vec2 p = (vUv - 0.5) * 2.0;
+            float r = length(p);
+            float angle = atan(p.y, p.x);
+
+            // Кара тешиктин көлөкөсүнүн ичин бош калтыруу
+            float holeRadius = 0.365;
+            if (r < holeRadius - 0.01) discard;
+
+            // Үстүнкү жана астынкы линзаланган жарык шакеги
+            float distFromEdge = r - holeRadius;
+            float upperBoost = smoothstep(-0.2, 0.85, p.y) * 1.15 + 0.38;
+            float arcWidth = (0.28 + 0.14 * sin(angle * 2.0)) * uLens;
+            float arcProfile = exp(-pow(distFromEdge / max(0.08, arcWidth), 1.45)) * smoothstep(0.0, 0.035, distFromEdge);
+
+            // Айлануучу жипчелер
+            float flow = fbm(vec2(r * 18.0, angle * 3.0 - uTime * uSpin * 0.85));
+            float fineLines = 0.6 + 0.4 * sin(r * 62.0 + flow * 6.0 - uTime * 1.8);
+
+            // 2-сүрөттөгүдөй сол-үстүнкү тарабында кубаттуу ак-көгүш нурлануу
+            float directionalGlow = 0.72 + 0.48 * cos(angle - 2.35);
+
+            vec3 innerCol = vec3(0.95, 0.98, 1.0);
+            vec3 outerCol = vec3(0.32, 0.62, 0.96);
+            vec3 col = mix(innerCol, outerCol, smoothstep(0.0, 0.35, distFromEdge));
+
+            float alpha = arcProfile * fineLines * flow * upperBoost * directionalGlow * 1.65;
+            gl_FragColor = vec4(col * alpha, clamp(alpha, 0.0, 1.0));
+        }
+    `
+});
+
+const lensedHaloPlane = new THREE.Mesh(new THREE.PlaneGeometry(13.8, 13.8), lensedArcMat);
+lensedHaloPlane.renderOrder = 1;
+blackHoleGroup.add(lensedHaloPlane);
+
+/* ==========================================================================
+   4. RELATIVISTIC JET & ORBITING PLASMA PARTICLES
+   ========================================================================== */
+const particleCount = 1800;
+const pGeo = new THREE.BufferGeometry();
+const pPositions = new Float32Array(particleCount * 3);
+const pColors = new Float32Array(particleCount * 3);
+const pData = [];
+
+for (let i = 0; i < particleCount; i++) {
+    const radius = 2.75 + Math.pow(Math.random(), 1.35) * 9.5;
+    const angle = Math.random() * Math.PI * 2;
+    const ySpread = (Math.random() - 0.5) * (0.08 + radius * 0.025);
+    const speed = (1.65 / Math.pow(radius, 0.75)) * (0.85 + Math.random() * 0.3);
+
+    pData.push({ radius, angle, ySpread, speed });
+
+    pPositions[i * 3] = Math.cos(angle) * radius;
+    pPositions[i * 3 + 1] = ySpread;
+    pPositions[i * 3 + 2] = Math.sin(angle) * radius;
+
+    const heat = 1.0 - (radius - 2.75) / 9.5;
+    const c = new THREE.Color().setHSL(0.56 + (1 - heat) * 0.06, 0.75, 0.55 + heat * 0.42);
+    pColors[i * 3] = c.r;
+    pColors[i * 3 + 1] = c.g;
+    pColors[i * 3 + 2] = c.b;
+}
+
+pGeo.setAttribute('position', new THREE.BufferAttribute(pPositions, 3));
+pGeo.setAttribute('color', new THREE.BufferAttribute(pColors, 3));
+
+const pMat = new THREE.PointsMaterial({
+    size: 0.065,
+    vertexColors: true,
+    transparent: true,
+    opacity: 0.85,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false
+});
+const diskParticles = new THREE.Points(pGeo, pMat);
+diskParticles.rotation.x = -0.14;
+blackHoleGroup.add(diskParticles);
+
+// Релятивисттик полярдык джеттер (жумшак нур конустары)
+const jetMat = new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    side: THREE.DoubleSide,
+    uniforms: { uTime: diskUniforms.uTime },
+    vertexShader: `
+        varying vec2 vUv;
+        void main() {
+            vUv = uv;
+            gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }
+    `,
+    fragmentShader: `
+        uniform float uTime;
+        varying vec2 vUv;
+        void main() {
+            float fadeY = pow(1.0 - vUv.y, 2.2) * smoothstep(0.0, 0.12, vUv.y);
+            float pulse = 0.75 + 0.25 * sin(vUv.y * 18.0 - uTime * 5.0);
+            vec3 col = vec3(0.48, 0.82, 1.0);
+            gl_FragColor = vec4(col * fadeY * pulse * 0.42, fadeY * 0.38);
+        }
+    `
+});
+
+const jetTop = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 0.14, 16, 32, 1, true), jetMat);
+jetTop.position.y = 8.5;
+blackHoleGroup.add(jetTop);
+
+const jetBottom = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.95, 16, 32, 1, true), jetMat);
+jetBottom.position.y = -8.5;
+blackHoleGroup.add(jetBottom);
+
+/* ==========================================================================
+   5. DEEP SPACE STARFIELD & SOLAR SYSTEM SCALE COMPARISON RING
+   ========================================================================== */
+const starCount = 3200;
+const starGeo = new THREE.BufferGeometry();
+const starPos = new Float32Array(starCount * 3);
+for (let i = 0; i < starCount; i++) {
+    const r = 65 + Math.random() * 240;
+    const theta = Math.random() * Math.PI * 2;
+    const phi = Math.acos(2 * Math.random() - 1);
+    starPos[i * 3] = r * Math.sin(phi) * Math.cos(theta);
+    starPos[i * 3 + 1] = r * Math.sin(phi) * Math.sin(theta);
+    starPos[i * 3 + 2] = r * Math.cos(phi);
+}
+starGeo.setAttribute('position', new THREE.BufferAttribute(starPos, 3));
+const starsMesh = new THREE.Points(
+    starGeo,
+    new THREE.PointsMaterial({ color: 0xdbeafe, size: 0.35, transparent: true, opacity: 0.82 })
+);
+scene.add(starsMesh);
+
+// Салыштыруу үчүн Күн системасынын бүткүл орбитасы (Нептун орбитасы TON 618'ден ~40 эсе кичине)
+const solarScaleGroup = new THREE.Group();
+solarScaleGroup.visible = false;
+solarScaleGroup.position.set(-5.8, -1.6, 2.2);
+scene.add(solarScaleGroup);
+
+const neptuneOrbit = new THREE.Mesh(
+    new THREE.RingGeometry(0.16, 0.185, 64),
+    new THREE.MeshBasicMaterial({ color: 0x38bdf8, side: THREE.DoubleSide })
+);
+neptuneOrbit.rotation.x = Math.PI / 2 - 0.3;
+solarScaleGroup.add(neptuneOrbit);
+
+const sunDot = new THREE.Mesh(
+    new THREE.SphereGeometry(0.055, 16, 16),
+    new THREE.MeshBasicMaterial({ color: 0xfbbf24 })
+);
+solarScaleGroup.add(sunDot);
+
+/* ==========================================================================
+   6. INTERACTIVE CONTROLS & VIDEO-FRIENDLY HUD
+   ========================================================================== */
+let autoOrbit = true;
+let hudHidden = false;
+let titleVisible = true;
+let portraitGuide = false;
+
+const btnAutoOrbit = document.getElementById('btn-auto-orbit');
+const btnPortraitFrame = document.getElementById('btn-portrait-frame');
+const btnToggleTitle = document.getElementById('btn-toggle-title');
+const btnSolarScale = document.getElementById('btn-solar-scale');
+const btnHideHud = document.getElementById('btn-hide-hud');
+const btnShowHud = document.getElementById('btn-show-hud');
+
+const hudLayer = document.getElementById('hud-layer');
+const cinemaTitle = document.getElementById('cinema-title');
+const portraitGuideEl = document.getElementById('portrait-guide');
+
+const sliderSpin = document.getElementById('slider-spin');
+const sliderLens = document.getElementById('slider-lens');
+const sliderTilt = document.getElementById('slider-tilt');
+const valSpin = document.getElementById('val-spin');
+const valLens = document.getElementById('val-lens');
+const valTilt = document.getElementById('val-tilt');
+
+btnAutoOrbit.addEventListener('click', () => {
+    autoOrbit = !autoOrbit;
+    btnAutoOrbit.classList.toggle('active', autoOrbit);
+});
+
+btnPortraitFrame.addEventListener('click', () => {
+    portraitGuide = !portraitGuide;
+    btnPortraitFrame.classList.toggle('active', portraitGuide);
+    portraitGuideEl.classList.toggle('active', portraitGuide);
+});
+
+btnToggleTitle.addEventListener('click', () => {
+    titleVisible = !titleVisible;
+    btnToggleTitle.classList.toggle('active', titleVisible);
+    cinemaTitle.classList.toggle('hidden', !titleVisible);
+});
+
+btnSolarScale.addEventListener('click', () => {
+    solarScaleGroup.visible = !solarScaleGroup.visible;
+    btnSolarScale.classList.toggle('active', solarScaleGroup.visible);
+});
+
+function setHudVisibility(hide) {
+    hudHidden = hide;
+    hudLayer.classList.toggle('hud-hidden', hudHidden);
+    btnShowHud.classList.toggle('visible', hudHidden);
+}
+
+btnHideHud.addEventListener('click', () => setHudVisibility(true));
+btnShowHud.addEventListener('click', () => setHudVisibility(false));
+
+window.addEventListener('keydown', (e) => {
+    if (e.key === 'h' || e.key === 'H' || e.key === 'р' || e.key === 'Р') {
+        setHudVisibility(!hudHidden);
+    }
+});
+
+sliderSpin.addEventListener('input', () => {
+    const v = parseFloat(sliderSpin.value);
+    diskUniforms.uSpin.value = v;
+    valSpin.textContent = `${v.toFixed(1)}x`;
+});
+
+sliderLens.addEventListener('input', () => {
+    const v = parseFloat(sliderLens.value);
+    diskUniforms.uLens.value = v;
+    photonRingMat.uniforms.uLens.value = v;
+    valLens.textContent = v.toFixed(2);
+});
+
+sliderTilt.addEventListener('input', () => {
+    const deg = parseFloat(sliderTilt.value);
+    blackHoleGroup.rotation.z = THREE.MathUtils.degToRad(deg);
+    valTilt.textContent = `${deg}°`;
+});
+
+window.addEventListener('resize', () => {
+    camera.aspect = window.innerWidth / window.innerHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    composer.setSize(window.innerWidth, window.innerHeight);
+});
+
+/* ==========================================================================
+   7. ANIMATION LOOP
+   ========================================================================== */
+const clock = new THREE.Clock();
+
+function animate() {
+    requestAnimationFrame(animate);
+    const dt = Math.min(clock.getDelta(), 0.05);
+    const elapsed = clock.getElapsedTime();
+
+    diskUniforms.uTime.value = elapsed;
+    photonRingMat.uniforms.uTime.value = elapsed;
+
+    // Линзаланган жарык аркасын ар дайым камерага буруп туруу
+    lensedHaloPlane.quaternion.copy(camera.quaternion);
+
+    // Аккрециялык дисктеги плазма бөлүкчөлөрүн айландыруу
+    const posArr = diskParticles.geometry.attributes.position.array;
+    const spinFactor = diskUniforms.uSpin.value;
+    for (let i = 0; i < particleCount; i++) {
+        const d = pData[i];
+        d.angle += d.speed * dt * spinFactor;
+        posArr[i * 3] = Math.cos(d.angle) * d.radius;
+        posArr[i * 3 + 2] = Math.sin(d.angle) * d.radius;
+    }
+    diskParticles.geometry.attributes.position.needsUpdate = true;
+
+    // Кинематографиялык жылмакай камера кыймылы
+    if (autoOrbit) {
+        const orbitAngle = elapsed * 0.14;
+        const radius = 14.8 + Math.sin(elapsed * 0.25) * 1.4;
+        camera.position.x = Math.sin(orbitAngle) * radius * 0.65 - 2.2;
+        camera.position.z = Math.cos(orbitAngle) * radius;
+        camera.position.y = 1.9 + Math.sin(elapsed * 0.32) * 0.95;
+    }
+
+    starsMesh.rotation.y = elapsed * 0.006;
+
+    controls.update();
+    composer.render();
+}
+
+animate();
+</script>
+</body>
+</html>
