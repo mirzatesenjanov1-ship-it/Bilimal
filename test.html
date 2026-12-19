@@ -107,6 +107,38 @@
         .input-field { width: 100%; padding: 12px; margin-top: 8px; background: #020208; border: 1px solid rgba(0,240,255,0.3); border-radius: 6px; color: #fff; font-size: 1rem; outline: none; transition: 0.3s; }
         .input-field { -webkit-user-select: text; user-select: text; }
         .input-field:focus { border-color: #00f0ff; box-shadow: 0 0 10px rgba(0,240,255,0.2); }
+
+        .nav-controls {
+            display: flex;
+            gap: 12px;
+            margin-top: 20px;
+            flex-wrap: wrap;
+        }
+        .btn-prev {
+            background: rgba(15, 23, 42, 0.95);
+            color: #00f0ff;
+            border: 1px solid rgba(0, 240, 255, 0.45);
+            padding: 14px 18px;
+            border-radius: 8px;
+            font-weight: 700;
+            font-size: 1rem;
+            cursor: pointer;
+            transition: 0.25s;
+            touch-action: manipulation;
+            flex: 0 0 auto;
+        }
+        .btn-prev:hover:not(:disabled) {
+            background: rgba(0, 240, 255, 0.14);
+            color: #fff;
+        }
+        .btn-prev:disabled {
+            opacity: 0.4;
+            cursor: not-allowed;
+        }
+        .nav-controls .btn-start {
+            flex: 1 1 220px;
+            margin-top: 0;
+        }
         
         .q-option { 
             background: rgba(2,2,8,0.8); 
@@ -130,14 +162,13 @@
         }
         .q-option:hover { border-color: #00f0ff; background: rgba(0,240,255,0.1); }
         .q-option input[type="radio"], .q-option input[type="checkbox"] { width: 18px; height: 18px; flex-shrink: 0; accent-color: #00f0ff; margin-top: 3px; }
-        .q-option span, .q-option label, .q-option div {
+        .q-option *, .q-option span, .q-option label, .q-option div {
             flex: 1 1 auto;
             min-width: 0;
             max-width: 100% !important;
             white-space: normal !important;
             word-break: normal !important;
             overflow-wrap: anywhere !important;
-            display: block;
         }
 
         .pisa-container { 
@@ -167,18 +198,21 @@
 
         .timer-badge { background: rgba(255,0,85,0.2); color: #ff0055; border: 1px solid #ff0055; padding: 6px 14px; border-radius: 20px; font-weight: 800; float: right; font-size: 0.95rem; }
 
-        #qText {
+        #qText, #qText * {
             white-space: normal !important;
             word-break: normal !important;
             overflow-wrap: anywhere !important;
             line-height: 1.65;
-            font-size: 1.12rem;
             max-width: 100% !important;
-            width: 100% !important;
             box-sizing: border-box !important;
+        }
+        #qText {
+            font-size: 1.12rem;
+            width: 100% !important;
             margin: 15px 0;
             display: block !important;
             overflow: visible !important;
+            text-overflow: clip !important;
         }
 
         mjx-container {
@@ -345,6 +379,7 @@
             #qText { font-size: 1rem; }
             .q-option { padding: 10px 12px; font-size: 0.95rem; }
             .btn-start { padding: 12px; font-size: 1rem; }
+            .btn-prev { width: 100%; }
             .result-stats-grid { grid-template-columns: 1fr; }
         }
     </style>
@@ -393,12 +428,15 @@
             <p style="color:#00f0ff; font-weight:700" id="progress">Вопрос 1/10</p>
             
             <div id="pisaBox" class="pisa-container" style="display:none"></div>
-            <h3 id="qText"></h3>
+            <div id="qText" role="heading" aria-level="3"></div>
             <div id="imgContainer"></div>
 
             <div id="optionsContainer" style="margin-top: 15px;"></div>
             
-            <button type="button" class="btn-start" id="nextBtn" style="margin-top:20px">Следующий вопрос →</button>
+            <div class="nav-controls" id="questionNavControls">
+                <button type="button" class="btn-prev" id="prevBtn" disabled><i class="fa-solid fa-arrow-left"></i> <span>Предыдущий вопрос</span></button>
+                <button type="button" class="btn-start" id="nextBtn">Следующий вопрос →</button>
+            </div>
         </div>
 
         <div id="resultScreen" style="display:none"></div>
@@ -498,6 +536,7 @@
                 classLabel: "Классыңыз:",
                 classPlaceholder: "Мисалы: 8-А",
                 startBtn: "ТЕСТТИ БАШТОО 🚀",
+                prevBtn: "Мурунку суроо",
                 nextBtn: "Кийинки суроо →",
                 alreadyPassed: "Сиз бул тестти буга чейин тапшыргансыз!",
                 resultTitle: "Тесттин жыйынтыгы",
@@ -517,6 +556,7 @@
                 classLabel: "Ваш класс:",
                 classPlaceholder: "Например: 8-А",
                 startBtn: "НАЧАТЬ ТЕСТ 🚀",
+                prevBtn: "Предыдущий вопрос",
                 nextBtn: "Следующий вопрос →",
                 alreadyPassed: "Вы уже проходили этот тест!",
                 resultTitle: "Результат теста",
@@ -536,6 +576,7 @@
                 classLabel: "Class / Grade:",
                 classPlaceholder: "Example: 8-A",
                 startBtn: "START TEST 🚀",
+                prevBtn: "Previous Question",
                 nextBtn: "Next Question →",
                 alreadyPassed: "You have already completed this test!",
                 resultTitle: "Test Result",
@@ -589,8 +630,33 @@
                 startBtn.textContent = t.startBtn;
             }
 
+            const prevBtnSpan = document.querySelector('#prevBtn span');
+            if (prevBtnSpan) prevBtnSpan.innerText = t.prevBtn;
+
             const nextBtn = document.getElementById('nextBtn');
             if (nextBtn) nextBtn.innerText = t.nextBtn;
+        }
+
+        function updatePrevButtonState() {
+            const prevBtn = document.getElementById('prevBtn');
+            const progressEl = document.getElementById('progress');
+            if (!prevBtn || !progressEl || window.isTestFinished === true) return;
+            const match = progressEl.textContent.match(/(\d+)\s*\/\s*(\d+)/);
+            if (match) {
+                const current = parseInt(match[1], 10);
+                prevBtn.disabled = current <= 1;
+            }
+        }
+
+        function enforceTextWrapping(container) {
+            if (!container) return;
+            const targets = container.querySelectorAll('#qText, #qText *, #pisaBox, #pisaBox *, .q-option, .q-option *');
+            targets.forEach(el => {
+                if (el.tagName === 'MJX-CONTAINER' || el.closest('mjx-container')) return;
+                if (el.style.whiteSpace === 'nowrap') el.style.whiteSpace = 'normal';
+                if (el.style.overflow === 'hidden') el.style.overflow = 'visible';
+                if (el.style.textOverflow === 'ellipsis') el.style.textOverflow = 'clip';
+            });
         }
 
         document.addEventListener('DOMContentLoaded', () => {
@@ -601,8 +667,36 @@
             const studentNameInput = document.getElementById('studentName');
             const studentClassInput = document.getElementById('studentClass');
             const lblTitleText = document.getElementById('lblTitleText');
+            const prevBtn = document.getElementById('prevBtn');
+            const runningScreen = document.getElementById('runningScreen');
 
             setLanguage('ru');
+
+            if (prevBtn) {
+                prevBtn.addEventListener('click', () => {
+                    if (window.isTestFinished === true) return;
+                    if (typeof window.prevQuestion === 'function') {
+                        window.prevQuestion();
+                        return;
+                    }
+                    if (typeof window.goToQuestion === 'function' && typeof window.currentQuestionIndex === 'number') {
+                        window.goToQuestion(Math.max(0, window.currentQuestionIndex - 1));
+                        return;
+                    }
+                    // Fallback: мурунку суроого өтүү үчүн тарыхты/клавиатураны колдоо
+                    try {
+                        window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', code: 'ArrowLeft', bubbles: true }));
+                    } catch (e) {}
+                });
+            }
+
+            if (runningScreen && typeof MutationObserver !== 'undefined') {
+                const observer = new MutationObserver(() => {
+                    enforceTextWrapping(runningScreen);
+                    updatePrevButtonState();
+                });
+                observer.observe(runningScreen, { childList: true, subtree: true, characterData: true });
+            }
 
             if (!testId) {
                 const t = testTranslations.ru;
@@ -766,7 +860,7 @@
                         </div>
                     </div>
                     <div class="result-actions">
-                        <a href="tests-center.html" class="btn-start" style="flex:1 1 220px;margin-top:0;text-decoration:none;display:inline-flex;justify-content:center;align-items:center;gap:8px;">
+                        <a href="tests-center.html" class="result-btn-secondary" style="background:linear-gradient(45deg,#00f0ff,#7000ff);color:#fff;border:none;">
                             <i class="fa-solid fa-list-check"></i> ${t.allTestsBtn}
                         </a>
                         <a href="/index.html" class="result-btn-secondary">
