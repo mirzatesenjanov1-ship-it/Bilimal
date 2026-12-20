@@ -441,8 +441,10 @@
         overflow-x: visible !important;
         overflow-y: visible !important;
         text-overflow: clip !important;
-        overflow-wrap: anywhere !important;
+        overflow-wrap: break-word !important;
         word-break: normal !important;
+        -webkit-hyphens: auto !important;
+        hyphens: auto !important;
         line-height: 1.75 !important;
         height: auto !important;
         max-height: none !important;
@@ -454,8 +456,10 @@
         max-width: 100% !important;
         box-sizing: border-box !important;
         white-space: normal !important;
-        overflow-wrap: anywhere !important;
+        overflow-wrap: break-word !important;
         word-break: normal !important;
+        -webkit-hyphens: auto !important;
+        hyphens: auto !important;
         text-overflow: clip !important;
     }
 
@@ -506,8 +510,11 @@
         white-space: nowrap !important;
         word-break: keep-all !important;
         overflow-wrap: normal !important;
-        vertical-align: baseline;
+        -webkit-hyphens: none !important;
+        hyphens: none !important;
+        vertical-align: baseline !important;
         line-height: 1.2 !important;
+        unicode-bidi: isolate;
     }
 
     /* MathJax формулалары экранга ылайыкташат; кадимки текстке scrollbar кошпойт. */
@@ -550,8 +557,10 @@
         max-width: 100% !important;
         white-space: normal !important;
         overflow: visible !important;
-        overflow-wrap: anywhere !important;
+        overflow-wrap: break-word !important;
         word-break: normal !important;
+        -webkit-hyphens: auto !important;
+        hyphens: auto !important;
         line-height: 1.65 !important;
     }
 
@@ -827,13 +836,30 @@
         if (!container) return;
         const roots = container.querySelectorAll('#qText, #pisaBox, #optionsContainer .q-option');
         roots.forEach(root => {
+            // Тексттин тилин аныктоо: кыргызча тамгалар бар болсо, кыргыз тилинин
+            // ташымал эрежесин колдонууга браузерге белги беребиз.
+            const contentText = root.textContent || '';
+            const hasKyrgyzLetters = /[ңөүҗҢӨҮҢ]/.test(contentText);
+            const hasCyrillic = /[а-яё]/i.test(contentText);
+            root.setAttribute('lang', hasKyrgyzLetters ? 'ky' : (hasCyrillic ? 'ru' : 'en'));
             const elements = [root, ...root.querySelectorAll('*')];
             elements.forEach(el => {
                 if (el.tagName === 'MJX-CONTAINER' || el.closest('mjx-container')) return;
+                // °C / °С бирдигин эч качан эки сапка бөлбөйбүз.
+                if (el.classList && el.classList.contains('degree-unit')) {
+                    el.style.setProperty('display', 'inline-block', 'important');
+                    el.style.setProperty('white-space', 'nowrap', 'important');
+                    el.style.setProperty('word-break', 'keep-all', 'important');
+                    el.style.setProperty('overflow-wrap', 'normal', 'important');
+                    el.style.setProperty('hyphens', 'none', 'important');
+                    return;
+                }
                 el.style.setProperty('max-width', '100%', 'important');
                 el.style.setProperty('white-space', 'normal', 'important');
-                el.style.setProperty('overflow-wrap', 'anywhere', 'important');
+                el.style.setProperty('overflow-wrap', 'break-word', 'important');
                 el.style.setProperty('word-break', 'normal', 'important');
+                el.style.setProperty('-webkit-hyphens', 'auto', 'important');
+                el.style.setProperty('hyphens', 'auto', 'important');
                 el.style.setProperty('text-overflow', 'clip', 'important');
                 el.style.setProperty('overflow-x', 'visible', 'important');
                 el.style.setProperty('overflow-y', 'visible', 'important');
@@ -1030,6 +1056,12 @@
                 const unit = document.createElement('span');
                 unit.className = 'degree-unit';
                 unit.textContent = match[1] + '°' + match[2];
+                unit.setAttribute('translate', 'no');
+                unit.style.setProperty('display', 'inline-block', 'important');
+                unit.style.setProperty('white-space', 'nowrap', 'important');
+                unit.style.setProperty('word-break', 'keep-all', 'important');
+                unit.style.setProperty('overflow-wrap', 'normal', 'important');
+                unit.style.setProperty('hyphens', 'none', 'important');
                 fragment.appendChild(unit);
                 lastIndex = match.index + match[0].length;
             }
