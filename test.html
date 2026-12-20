@@ -69,7 +69,7 @@
         box-sizing: border-box;
         overflow-x: clip;
         word-break: normal;
-        overflow-wrap: break-word;
+        overflow-wrap: normal;
         text-align: left;
     }
     
@@ -160,7 +160,7 @@
         box-sizing: border-box !important;
         white-space: normal !important;
         word-break: normal !important;
-        overflow-wrap: break-word !important;
+        overflow-wrap: normal !important;
     }
     .q-option:hover { border-color: #00f0ff; background: rgba(0,240,255,0.1); }
     .q-option input[type="radio"], .q-option input[type="checkbox"] {
@@ -182,7 +182,7 @@
         text-align: left !important;
         white-space: normal !important;
         word-break: normal !important;
-        overflow-wrap: break-word !important;
+        overflow-wrap: normal !important;
         line-height: 1.55;
     }
 
@@ -196,7 +196,7 @@
         text-align: left !important;
         white-space: normal !important;
         word-break: normal !important;
-        overflow-wrap: break-word !important;
+        overflow-wrap: normal !important;
         max-width: 100% !important;
         box-sizing: border-box !important;
     }
@@ -217,7 +217,7 @@
     #qText {
         white-space: normal !important;
         word-break: normal !important;
-        overflow-wrap: break-word !important;
+        overflow-wrap: normal !important;
         line-height: 1.65;
         font-size: 1.12rem;
         width: 100% !important;
@@ -441,10 +441,10 @@
         overflow-x: visible !important;
         overflow-y: visible !important;
         text-overflow: clip !important;
-        overflow-wrap: break-word !important;
+        overflow-wrap: normal !important;
         word-break: normal !important;
-        -webkit-hyphens: manual !important;
-        hyphens: manual !important;
+        -webkit-hyphens: none !important;
+        hyphens: none !important;
         word-break: normal !important;
         line-height: 1.75 !important;
         height: auto !important;
@@ -457,10 +457,10 @@
         max-width: 100% !important;
         box-sizing: border-box !important;
         white-space: normal !important;
-        overflow-wrap: break-word !important;
+        overflow-wrap: normal !important;
         word-break: normal !important;
-        -webkit-hyphens: manual !important;
-        hyphens: manual !important;
+        -webkit-hyphens: none !important;
+        hyphens: none !important;
         word-break: normal !important;
         text-overflow: clip !important;
     }
@@ -559,10 +559,10 @@
         max-width: 100% !important;
         white-space: normal !important;
         overflow: visible !important;
-        overflow-wrap: break-word !important;
+        overflow-wrap: normal !important;
         word-break: normal !important;
-        -webkit-hyphens: manual !important;
-        hyphens: manual !important;
+        -webkit-hyphens: none !important;
+        hyphens: none !important;
         word-break: normal !important;
         line-height: 1.65 !important;
     }
@@ -570,6 +570,26 @@
     @media (max-width: 600px) {
         #runningScreen #qText { font-size: 1rem !important; line-height: 1.75 !important; }
         #runningScreen #pisaBox { padding: 12px !important; }
+    }
+
+
+    /* Бүтүн сөз менен сапка өткөрүү: сөздүн ичинен эч качан бөлбөө. */
+    #runningScreen #qText,
+    #runningScreen #qText *,
+    #runningScreen #pisaBox,
+    #runningScreen #pisaBox *,
+    #optionsContainer .q-option,
+    #optionsContainer .q-option * {
+        word-break: normal !important;
+        overflow-wrap: normal !important;
+        -webkit-hyphens: none !important;
+        hyphens: none !important;
+    }
+
+    /* Даража бирдиктери жана математикалык формулалар бөлүнбөйт. */
+    #runningScreen .degree-unit {
+        display: inline-block !important;
+        white-space: nowrap !important;
     }
 
 </style>
@@ -840,136 +860,8 @@
        калган боштугуна сөз батпай калганда гана ошол сөзгө кошулат. Сапка
        баткан сөздөргө такыр тийбейт. Белги сөз чындап бөлүнгөндө гана көрүнөт.
     */
-    function kyrgyzSyllableBoundaries(word) {
-        const chars = Array.from(word);
-        const lower = chars.map(ch => ch.toLocaleLowerCase());
-        const vowels = new Set(Array.from('аэеиоуыөүяюё'));
-        const nuclei = [];
-
-        for (let i = 0; i < lower.length; i++) {
-            if (!vowels.has(lower[i])) continue;
-            const previous = nuclei[nuclei.length - 1];
-            // Созулма үндүү (аа, ээ, оо, өө, уу, үү) бир муун өзөгү.
-            if (previous && i === previous.end + 1 && lower[i] === lower[previous.start]) {
-                previous.end = i;
-            } else {
-                nuclei.push({ start: i, end: i });
-            }
-        }
-
-        const boundaries = [];
-        for (let n = 0; n < nuclei.length - 1; n++) {
-            const left = nuclei[n];
-            const right = nuclei[n + 1];
-            const consonants = right.start - left.end - 1;
-            let boundary;
-
-            if (consonants === 0) {
-                // Эки үндүү катар келсе, муун чек арасы алардын ортосунда.
-                boundary = right.start;
-            } else if (consonants === 1) {
-                // Жалгыз үнсүз кийинки муунга өтөт: а-та.
-                boundary = left.end + 1;
-            } else {
-                // Үнсүздөрдүн акыркысы кийинки муундун башына өтөт: мек-теп.
-                boundary = right.start - 1;
-            }
-
-            const previousBoundary = boundaries.length ? boundaries[boundaries.length - 1] : 0;
-            // Бир тамгадан турган муунду саптын башында/аягында калтырбайбыз.
-            if (boundary - previousBoundary >= 2 && chars.length - boundary >= 2) {
-                boundaries.push(boundary);
-            }
-        }
-        return boundaries;
-    }
-
-    function measureWordWidth(word, textNode) {
-        const parent = textNode.parentElement;
-        if (!parent) return 0;
-        const style = window.getComputedStyle(parent);
-        const canvas = measureWordWidth.canvas || (measureWordWidth.canvas = document.createElement('canvas'));
-        const context = canvas.getContext('2d');
-        if (!context) return 0;
-        context.font = style.font || `${style.fontSize} ${style.fontFamily}`;
-        return context.measureText(word).width;
-    }
-
-    function kyrgyzHyphenateWord(word, textNode, wordOffset, root, availableWidth) {
-        // Кыска сөздөргө жана учурдагы сапка толук баткан сөздөргө тийбейбиз.
-        if (!word || word.length < 7 || !availableWidth) return word;
-        const wordWidth = measureWordWidth(word, textNode);
-        if (!wordWidth) return word;
-
-        let remainingLineWidth = availableWidth;
-        try {
-            const range = document.createRange();
-            range.setStart(textNode, wordOffset);
-            range.setEnd(textNode, Math.min(wordOffset + 1, textNode.length));
-            const firstLetterRect = range.getBoundingClientRect();
-            const rootRect = root.getBoundingClientRect();
-            const rootStyle = window.getComputedStyle(root);
-            const rightEdge = rootRect.right - (parseFloat(rootStyle.paddingRight) || 0);
-            if (firstLetterRect.width > 0) {
-                remainingLineWidth = Math.max(0, rightEdge - firstLetterRect.left);
-            }
-        } catch (e) {
-            // Range өлчөнбөсө, контейнердин толук туурасы колдонулат.
-        }
-        if (wordWidth <= remainingLineWidth + 1) return word;
-
-        const boundaries = kyrgyzSyllableBoundaries(word);
-        if (!boundaries.length) return word;
-
-        const chars = Array.from(word);
-        let result = '';
-        let last = 0;
-        for (const boundary of boundaries) {
-            result += chars.slice(last, boundary).join('') + '\u00AD';
-            last = boundary;
-        }
-        return result + chars.slice(last).join('');
-    }
-
-    function applyKyrgyzHyphenation(root) {
-        if (!root || typeof document === 'undefined') return;
-        const rootStyle = window.getComputedStyle(root);
-        const availableWidth = Math.max(0,
-            root.clientWidth -
-            (parseFloat(rootStyle.paddingLeft) || 0) -
-            (parseFloat(rootStyle.paddingRight) || 0)
-        );
-        if (!availableWidth) return;
-
-        const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
-            acceptNode(textNode) {
-                const value = textNode.nodeValue || '';
-                if (!/[А-Яа-яЁёҢңӨөҮүІі]/.test(value) || value.includes('\u00AD')) return NodeFilter.FILTER_REJECT;
-                const parent = textNode.parentElement;
-                if (parent && parent.closest('script, style, textarea, input, code, pre, mjx-container, .degree-unit, .no-hyphen')) {
-                    return NodeFilter.FILTER_REJECT;
-                }
-                return NodeFilter.FILTER_ACCEPT;
-            }
-        });
-
-        const nodes = [];
-        let textNode;
-        while ((textNode = walker.nextNode())) nodes.push(textNode);
-
-        const cyrillicWord = /[А-Яа-яЁёҢңӨөҮүІі]+(?:[’'`-][А-Яа-яЁёҢңӨөҮүІі]+)*/g;
-        nodes.forEach(node => {
-            const original = node.nodeValue;
-            let changed = false;
-            const formatted = original.replace(cyrillicWord, (word, offset) => {
-                const result = kyrgyzHyphenateWord(word, node, offset, root, availableWidth);
-                if (result !== word) changed = true;
-                return result;
-            });
-            if (changed) node.nodeValue = formatted;
-        });
-    }
-
+    // Сөздөрдү муунга бөлбөйбүз. Батпай калган бүтүн сөз браузердин
+    // кадимки сапка бөлүү эрежеси боюнча толугу менен кийинки сапка өтөт.
     function enforceTextWrapping(container) {
         if (!container) return;
         const roots = container.querySelectorAll('#qText, #pisaBox, #optionsContainer .q-option');
@@ -994,10 +886,10 @@
                 }
                 el.style.setProperty('max-width', '100%', 'important');
                 el.style.setProperty('white-space', 'normal', 'important');
-                el.style.setProperty('overflow-wrap', 'break-word', 'important');
+                el.style.setProperty('overflow-wrap', 'normal', 'important');
                 el.style.setProperty('word-break', 'normal', 'important');
-                el.style.setProperty('-webkit-hyphens', 'manual', 'important');
-                el.style.setProperty('hyphens', 'manual', 'important');
+                el.style.setProperty('-webkit-hyphens', 'none', 'important');
+                el.style.setProperty('hyphens', 'none', 'important');
                 el.style.setProperty('text-overflow', 'clip', 'important');
                 el.style.setProperty('overflow-x', 'visible', 'important');
                 el.style.setProperty('overflow-y', 'visible', 'important');
@@ -1008,9 +900,7 @@
         if (window.BiliRender && typeof window.BiliRender.fixDegreeFormatting === 'function') {
             roots.forEach(root => window.BiliRender.fixDegreeFormatting(root));
         }
-        // °C/°С корголгондон кийин, экрандын туурасына батпаган узун сөздөргө
-        // гана муун чекиттеринде көрүнбөгөн ташымал мүмкүнчүлүгү кошулат.
-        roots.forEach(root => applyKyrgyzHyphenation(root));
+        // Батпай калган сөздөр муунга бөлүнбөй, толугу менен кийинки сапка өтөт.
     }
 
     document.addEventListener('DOMContentLoaded', () => {
