@@ -443,8 +443,8 @@
         text-overflow: clip !important;
         overflow-wrap: break-word !important;
         word-break: normal !important;
-        -webkit-hyphens: auto !important;
-        hyphens: auto !important;
+        -webkit-hyphens: manual !important;
+        hyphens: manual !important;
         line-height: 1.75 !important;
         height: auto !important;
         max-height: none !important;
@@ -458,8 +458,8 @@
         white-space: normal !important;
         overflow-wrap: break-word !important;
         word-break: normal !important;
-        -webkit-hyphens: auto !important;
-        hyphens: auto !important;
+        -webkit-hyphens: manual !important;
+        hyphens: manual !important;
         text-overflow: clip !important;
     }
 
@@ -559,8 +559,8 @@
         overflow: visible !important;
         overflow-wrap: break-word !important;
         word-break: normal !important;
-        -webkit-hyphens: auto !important;
-        hyphens: auto !important;
+        -webkit-hyphens: manual !important;
+        hyphens: manual !important;
         line-height: 1.65 !important;
     }
 
@@ -832,6 +832,98 @@
         }
     }
 
+    /*
+       Кыргызча сөздөрдү браузердин орфографиялык сөздүгүнө көз каранды кылбай,
+       муун чекиттерине жумшак ташымал белгисин (U+00AD) коюу.
+       Узун үндүүлөр (аа, ээ, оо, өө, уу, үү, ыы, ии) бир муун өзөгү катары каралат.
+       Бир тамгадан турган бөлүк калтырбоо үчүн чек аралар текшерилет.
+    */
+    function kyrgyzHyphenateWord(word) {
+        if (!word || word.length < 6 || /[\u00AD]/.test(word)) return word;
+
+        const chars = Array.from(word);
+        const vowels = new Set(Array.from('аэеиоуыөүяюёАЭЕИОУЫӨҮЯЮЁ'));
+        const nuclei = [];
+
+        for (let i = 0; i < chars.length; i++) {
+            if (!vowels.has(chars[i])) continue;
+            const prev = nuclei[nuclei.length - 1];
+            // Бирдей удаалаш үндүүлөр кыргыз тилиндеги созулма үндүү болушу мүмкүн.
+            if (prev && i === prev.end + 1 && chars[i].toLocaleLowerCase('ky') === chars[prev.start].toLocaleLowerCase('ky')) {
+                prev.end = i;
+            } else {
+                nuclei.push({ start: i, end: i });
+            }
+        }
+
+        if (nuclei.length < 2) return word;
+
+        const boundaries = [];
+        for (let n = 0; n < nuclei.length - 1; n++) {
+            const left = nuclei[n];
+            const right = nuclei[n + 1];
+            const between = right.start - left.end - 1;
+            let boundary;
+
+            if (between === 0) {
+                // Катышкан эки башка үндүү өз-өзүнчө муун түзөт.
+                boundary = right.start;
+            } else if (between === 1) {
+                // Эки үндүүнүн ортосундагы жалгыз үнсүз кийинки муунга өтөт.
+                boundary = left.end + 1;
+            } else {
+                // Эки же андан көп үнсүздө акыркы үнсүз кийинки муунга өтөт.
+                boundary = right.start - 1;
+            }
+
+            const previousBoundary = boundaries.length ? boundaries[boundaries.length - 1] : 0;
+            // Бир тамгадан турган ташымал бөлүгүн калтырбайбыз.
+            if (boundary - previousBoundary >= 2 && chars.length - boundary >= 2) {
+                boundaries.push(boundary);
+            }
+        }
+
+        if (!boundaries.length) return word;
+        let result = '';
+        let last = 0;
+        for (const boundary of boundaries) {
+            result += chars.slice(last, boundary).join('') + '\u00AD';
+            last = boundary;
+        }
+        return result + chars.slice(last).join('');
+    }
+
+    function applyKyrgyzHyphenation(root) {
+        if (!root || typeof document === 'undefined') return;
+        const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
+            acceptNode(textNode) {
+                const value = textNode.nodeValue || '';
+                if (!/[А-Яа-яЁёҢңӨөҮүІі]/.test(value) || value.includes('\u00AD')) return NodeFilter.FILTER_REJECT;
+                const parent = textNode.parentElement;
+                if (parent && parent.closest('script, style, textarea, input, code, pre, mjx-container, .degree-unit, .no-hyphen')) {
+                    return NodeFilter.FILTER_REJECT;
+                }
+                return NodeFilter.FILTER_ACCEPT;
+            }
+        });
+
+        const nodes = [];
+        let textNode;
+        while ((textNode = walker.nextNode())) nodes.push(textNode);
+
+        const cyrillicWord = /[А-Яа-яЁёҢңӨөҮүІі]+(?:[’'`-][А-Яа-яЁёҢңӨөҮүІі]+)*/g;
+        nodes.forEach(node => {
+            const original = node.nodeValue;
+            let changed = false;
+            const formatted = original.replace(cyrillicWord, word => {
+                const result = kyrgyzHyphenateWord(word);
+                if (result !== word) changed = true;
+                return result;
+            });
+            if (changed) node.nodeValue = formatted;
+        });
+    }
+
     function enforceTextWrapping(container) {
         if (!container) return;
         const roots = container.querySelectorAll('#qText, #pisaBox, #optionsContainer .q-option');
@@ -858,8 +950,8 @@
                 el.style.setProperty('white-space', 'normal', 'important');
                 el.style.setProperty('overflow-wrap', 'break-word', 'important');
                 el.style.setProperty('word-break', 'normal', 'important');
-                el.style.setProperty('-webkit-hyphens', 'auto', 'important');
-                el.style.setProperty('hyphens', 'auto', 'important');
+                el.style.setProperty('-webkit-hyphens', 'manual', 'important');
+                el.style.setProperty('hyphens', 'manual', 'important');
                 el.style.setProperty('text-overflow', 'clip', 'important');
                 el.style.setProperty('overflow-x', 'visible', 'important');
                 el.style.setProperty('overflow-y', 'visible', 'important');
@@ -870,6 +962,9 @@
         if (window.BiliRender && typeof window.BiliRender.fixDegreeFormatting === 'function') {
             roots.forEach(root => window.BiliRender.fixDegreeFormatting(root));
         }
+        // °C/°С адегенде өзүнчө бирдик болуп корголот, андан кийин кадимки
+        // кирилл сөздөрүнө гана муун боюнча ташымал чекиттери кошулат.
+        roots.forEach(root => applyKyrgyzHyphenation(root));
     }
 
     document.addEventListener('DOMContentLoaded', () => {
