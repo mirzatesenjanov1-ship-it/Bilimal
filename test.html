@@ -445,6 +445,7 @@
         word-break: normal !important;
         -webkit-hyphens: manual !important;
         hyphens: manual !important;
+        word-break: normal !important;
         line-height: 1.75 !important;
         height: auto !important;
         max-height: none !important;
@@ -460,6 +461,7 @@
         word-break: normal !important;
         -webkit-hyphens: manual !important;
         hyphens: manual !important;
+        word-break: normal !important;
         text-overflow: clip !important;
     }
 
@@ -561,6 +563,7 @@
         word-break: normal !important;
         -webkit-hyphens: manual !important;
         hyphens: manual !important;
+        word-break: normal !important;
         line-height: 1.65 !important;
     }
 
@@ -833,57 +836,92 @@
     }
 
     /*
-       Кыргызча сөздөрдү браузердин орфографиялык сөздүгүнө көз каранды кылбай,
-       муун чекиттерине жумшак ташымал белгисин (U+00AD) коюу.
-       Узун үндүүлөр (аа, ээ, оо, өө, уу, үү, ыы, ии) бир муун өзөгү катары каралат.
-       Бир тамгадан турган бөлүк калтырбоо үчүн чек аралар текшерилет.
+       Кыргызча ташымал: жумшак ташымал белгиси (U+00AD) учурдагы саптын
+       калган боштугуна сөз батпай калганда гана ошол сөзгө кошулат. Сапка
+       баткан сөздөргө такыр тийбейт. Белги сөз чындап бөлүнгөндө гана көрүнөт.
     */
-    function kyrgyzHyphenateWord(word) {
-        if (!word || word.length < 6 || /[\u00AD]/.test(word)) return word;
-
+    function kyrgyzSyllableBoundaries(word) {
         const chars = Array.from(word);
-        const vowels = new Set(Array.from('аэеиоуыөүяюёАЭЕИОУЫӨҮЯЮЁ'));
+        const lower = chars.map(ch => ch.toLocaleLowerCase());
+        const vowels = new Set(Array.from('аэеиоуыөүяюё'));
         const nuclei = [];
 
-        for (let i = 0; i < chars.length; i++) {
-            if (!vowels.has(chars[i])) continue;
-            const prev = nuclei[nuclei.length - 1];
-            // Бирдей удаалаш үндүүлөр кыргыз тилиндеги созулма үндүү болушу мүмкүн.
-            if (prev && i === prev.end + 1 && chars[i].toLocaleLowerCase('ky') === chars[prev.start].toLocaleLowerCase('ky')) {
-                prev.end = i;
+        for (let i = 0; i < lower.length; i++) {
+            if (!vowels.has(lower[i])) continue;
+            const previous = nuclei[nuclei.length - 1];
+            // Созулма үндүү (аа, ээ, оо, өө, уу, үү) бир муун өзөгү.
+            if (previous && i === previous.end + 1 && lower[i] === lower[previous.start]) {
+                previous.end = i;
             } else {
                 nuclei.push({ start: i, end: i });
             }
         }
 
-        if (nuclei.length < 2) return word;
-
         const boundaries = [];
         for (let n = 0; n < nuclei.length - 1; n++) {
             const left = nuclei[n];
             const right = nuclei[n + 1];
-            const between = right.start - left.end - 1;
+            const consonants = right.start - left.end - 1;
             let boundary;
 
-            if (between === 0) {
-                // Катышкан эки башка үндүү өз-өзүнчө муун түзөт.
+            if (consonants === 0) {
+                // Эки үндүү катар келсе, муун чек арасы алардын ортосунда.
                 boundary = right.start;
-            } else if (between === 1) {
-                // Эки үндүүнүн ортосундагы жалгыз үнсүз кийинки муунга өтөт.
+            } else if (consonants === 1) {
+                // Жалгыз үнсүз кийинки муунга өтөт: а-та.
                 boundary = left.end + 1;
             } else {
-                // Эки же андан көп үнсүздө акыркы үнсүз кийинки муунга өтөт.
+                // Үнсүздөрдүн акыркысы кийинки муундун башына өтөт: мек-теп.
                 boundary = right.start - 1;
             }
 
             const previousBoundary = boundaries.length ? boundaries[boundaries.length - 1] : 0;
-            // Бир тамгадан турган ташымал бөлүгүн калтырбайбыз.
+            // Бир тамгадан турган муунду саптын башында/аягында калтырбайбыз.
             if (boundary - previousBoundary >= 2 && chars.length - boundary >= 2) {
                 boundaries.push(boundary);
             }
         }
+        return boundaries;
+    }
 
+    function measureWordWidth(word, textNode) {
+        const parent = textNode.parentElement;
+        if (!parent) return 0;
+        const style = window.getComputedStyle(parent);
+        const canvas = measureWordWidth.canvas || (measureWordWidth.canvas = document.createElement('canvas'));
+        const context = canvas.getContext('2d');
+        if (!context) return 0;
+        context.font = style.font || `${style.fontSize} ${style.fontFamily}`;
+        return context.measureText(word).width;
+    }
+
+    function kyrgyzHyphenateWord(word, textNode, wordOffset, root, availableWidth) {
+        // Кыска сөздөргө жана учурдагы сапка толук баткан сөздөргө тийбейбиз.
+        if (!word || word.length < 7 || !availableWidth) return word;
+        const wordWidth = measureWordWidth(word, textNode);
+        if (!wordWidth) return word;
+
+        let remainingLineWidth = availableWidth;
+        try {
+            const range = document.createRange();
+            range.setStart(textNode, wordOffset);
+            range.setEnd(textNode, Math.min(wordOffset + 1, textNode.length));
+            const firstLetterRect = range.getBoundingClientRect();
+            const rootRect = root.getBoundingClientRect();
+            const rootStyle = window.getComputedStyle(root);
+            const rightEdge = rootRect.right - (parseFloat(rootStyle.paddingRight) || 0);
+            if (firstLetterRect.width > 0) {
+                remainingLineWidth = Math.max(0, rightEdge - firstLetterRect.left);
+            }
+        } catch (e) {
+            // Range өлчөнбөсө, контейнердин толук туурасы колдонулат.
+        }
+        if (wordWidth <= remainingLineWidth + 1) return word;
+
+        const boundaries = kyrgyzSyllableBoundaries(word);
         if (!boundaries.length) return word;
+
+        const chars = Array.from(word);
         let result = '';
         let last = 0;
         for (const boundary of boundaries) {
@@ -895,6 +933,14 @@
 
     function applyKyrgyzHyphenation(root) {
         if (!root || typeof document === 'undefined') return;
+        const rootStyle = window.getComputedStyle(root);
+        const availableWidth = Math.max(0,
+            root.clientWidth -
+            (parseFloat(rootStyle.paddingLeft) || 0) -
+            (parseFloat(rootStyle.paddingRight) || 0)
+        );
+        if (!availableWidth) return;
+
         const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
             acceptNode(textNode) {
                 const value = textNode.nodeValue || '';
@@ -915,8 +961,8 @@
         nodes.forEach(node => {
             const original = node.nodeValue;
             let changed = false;
-            const formatted = original.replace(cyrillicWord, word => {
-                const result = kyrgyzHyphenateWord(word);
+            const formatted = original.replace(cyrillicWord, (word, offset) => {
+                const result = kyrgyzHyphenateWord(word, node, offset, root, availableWidth);
                 if (result !== word) changed = true;
                 return result;
             });
@@ -962,8 +1008,8 @@
         if (window.BiliRender && typeof window.BiliRender.fixDegreeFormatting === 'function') {
             roots.forEach(root => window.BiliRender.fixDegreeFormatting(root));
         }
-        // °C/°С адегенде өзүнчө бирдик болуп корголот, андан кийин кадимки
-        // кирилл сөздөрүнө гана муун боюнча ташымал чекиттери кошулат.
+        // °C/°С корголгондон кийин, экрандын туурасына батпаган узун сөздөргө
+        // гана муун чекиттеринде көрүнбөгөн ташымал мүмкүнчүлүгү кошулат.
         roots.forEach(root => applyKyrgyzHyphenation(root));
     }
 
