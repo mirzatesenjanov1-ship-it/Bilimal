@@ -311,7 +311,7 @@
         const DEFAULT_CONFIG = {
             primary: "gemini",
             geminiKey: "",
-            geminiModel: "gemini-2.0-flash",
+            geminiModels: ["gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-2.0-flash"],
             openaiKey: "",
             openaiModel: "gpt-4o-mini"
         };
@@ -319,9 +319,9 @@
         function getConfig() {
             return {
                 primary: localStorage.getItem("bilimal_ai_primary") || DEFAULT_CONFIG.primary,
-                geminiKey: (localStorage.getItem("bilimal_gemini_key") || DEFAULT_CONFIG.geminiKey).trim(),
-                geminiModel: DEFAULT_CONFIG.geminiModel,
-                openaiKey: (localStorage.getItem("bilimal_openai_key") || DEFAULT_CONFIG.openaiKey).trim(),
+                geminiKey: (localStorage.getItem("bilimal_gemini_key") || DEFAULT_CONFIG.geminiKey).replace(/\s+/g, ""),
+                geminiModels: DEFAULT_CONFIG.geminiModels,
+                openaiKey: (localStorage.getItem("bilimal_openai_key") || DEFAULT_CONFIG.openaiKey).replace(/\s+/g, ""),
                 openaiModel: DEFAULT_CONFIG.openaiModel
             };
         }
@@ -336,8 +336,8 @@
         function closeAdminModal() { document.getElementById("adminModal").classList.remove("visible"); }
         function saveAdminKeys() {
             localStorage.setItem("bilimal_ai_primary", document.getElementById("primaryProvider").value);
-            localStorage.setItem("bilimal_gemini_key", document.getElementById("geminiKeyInput").value.trim());
-            localStorage.setItem("bilimal_openai_key", document.getElementById("openaiKeyInput").value.trim());
+            localStorage.setItem("bilimal_gemini_key", document.getElementById("geminiKeyInput").value.replace(/\s+/g, ""));
+            localStorage.setItem("bilimal_openai_key", document.getElementById("openaiKeyInput").value.replace(/\s+/g, ""));
             closeAdminModal();
             alert("Жөндөөлөр ийгиликтүү сакталды.");
         }
@@ -374,19 +374,27 @@
 Түзүмү: 1) <h1> аталыш + тема, 2) 2 мамычалуу таблица (Предмети, Классы, Темасы, Тиби, Модели, Узактыгы, Түшүнүктөр, Формулалар, Каражаттар), 3) Максаттар таблицасы (Билим берүүчүлүк, Өнүктүрүүчүлүк, Тарбиялык, Практикалык), 4) 6 мамычалуу ${model} жүрүшү таблицасы (Этап, Убакыт, Мугалим, Окуучу, Метод/каражат, Баалоо), 5) Этаптар боюнча кеңири мазмун + 4 топтун таблицасы, 6) Жогорку деңгээлдеги маселе + 5 кыска тест, 7) Рефлексия, 8) Үй тапшырмасы таблицасы (1-3-деңгээл, Изилдөө), 9) Баалоо критерийлери (10 балл), 10) Күтүлүүчү натыйжа.`;
         }
 
-        async function callGemini(prompt, apiKey, model) {
+        async function callGemini(prompt, apiKey, models) {
             if (!apiKey) throw new Error("NO_GEMINI_KEY");
-            const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;
-            const res = await fetch(url, {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], generationConfig: { temperature: 0.6, maxOutputTokens: 4096 } })
-            });
-            if (!res.ok) throw new Error(`GEMINI_HTTP_${res.status}`);
-            const data = await res.json();
-            const text = data?.candidates?.[0]?.content?.parts?.[0]?.text;
-            if (!text) throw new Error("GEMINI_EMPTY");
-            return text;
+            let lastErr = null;
+            for (const model of models) {
+                const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;
+                const res = await fetch(url, {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], generationConfig: { temperature: 0.6, maxOutputTokens: 4096 } })
+                });
+                if (res.status === 404) {
+                    lastErr = new Error(`GEMINI_HTTP_404_${model}`);
+                    continue;
+                }
+                if (!res.ok) throw new Error(`GEMINI_HTTP_${res.status}`);
+                const data = await res.json();
+                const text = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+                if (!text) throw new Error("GEMINI_EMPTY");
+                return text;
+            }
+            throw lastErr || new Error("GEMINI_MODELS_EXHAUSTED");
         }
 
         async function callOpenAI(prompt, apiKey, model) {
@@ -417,8 +425,8 @@
         async function generateWithSilentFailover(prompt) {
             const cfg = getConfig();
             const order = cfg.primary === "openai"
-                ? [() => callOpenAI(prompt, cfg.openaiKey, cfg.openaiModel), () => callGemini(prompt, cfg.geminiKey, cfg.geminiModel)]
-                : [() => callGemini(prompt, cfg.geminiKey, cfg.geminiModel), () => callOpenAI(prompt, cfg.openaiKey, cfg.openaiModel)];
+                ? [() => callOpenAI(prompt, cfg.openaiKey, cfg.openaiModel), () => callGemini(prompt, cfg.geminiKey, cfg.geminiModels)]
+                : [() => callGemini(prompt, cfg.geminiKey, cfg.geminiModels), () => callOpenAI(prompt, cfg.openaiKey, cfg.openaiModel)];
             let lastErr = null;
             for (const runProvider of order) {
                 try {
