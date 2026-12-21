@@ -65,6 +65,7 @@
             cursor: pointer;
         }
         .btn-admin {
+            display: none;
             background: var(--amber);
             color: #0b1220;
             border: none;
@@ -73,11 +74,11 @@
             font-weight: 800;
             font-size: 0.92rem;
             cursor: pointer;
-            display: inline-flex;
             align-items: center;
             gap: 8px;
             transition: 0.2s;
         }
+        .btn-admin.visible { display: inline-flex; }
         .btn-admin:hover { background: var(--amber-light); transform: translateY(-1px); }
         .generator-card {
             background: rgba(15, 23, 42, 0.9);
@@ -223,7 +224,7 @@
                     <option value="ru">Русский</option>
                     <option value="en">English</option>
                 </select>
-                <button class="btn-admin" onclick="openAdminModal()"><i class="fa-solid fa-user-gear"></i> <span id="lbl-admin">Админ Панель</span></button>
+                <button class="btn-admin" id="adminPanelBtn" onclick="openAdminModal()"><i class="fa-solid fa-user-gear"></i> <span id="lbl-admin">Админ Панель</span></button>
             </div>
         </div>
 
@@ -287,7 +288,7 @@
                 <h3><i class="fa-solid fa-key"></i> API Жөндөөлөрү (Админ)</h3>
                 <button class="close-btn" onclick="closeAdminModal()">×</button>
             </div>
-            <p class="modal-note">Эки ачкычты тең киргизиңиз. Биринчисинин лимити бүтсө же ката берсе, система мугалимге эч нерсе билдирбей экинчисине өтөт.</p>
+            <p class="modal-note">Бул жөндөөлөр базада сакталат жана бардык мугалимдерге автоматтык түрдө колдонулат. Биринчи ЖИнин лимити бүтсө, система мугалимге билдирбей экинчисине өтөт.</p>
             <div class="form-group" style="margin-bottom: 12px;">
                 <label for="primaryProvider">Негизги ЖИ:</label>
                 <select id="primaryProvider">
@@ -303,11 +304,33 @@
                 <label for="openaiKeyInput">OpenAI (ChatGPT) API Key:</label>
                 <input type="password" id="openaiKeyInput" placeholder="sk-...">
             </div>
-            <button class="btn-save-keys" onclick="saveAdminKeys()">Сактоо</button>
+            <button class="btn-save-keys" id="saveKeysBtn" onclick="saveAdminKeys()">Сактоо</button>
         </div>
     </div>
 
-    <script>
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/9.23.0/firebase-app.js";
+        import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/9.23.0/firebase-auth.js";
+        import { getDatabase, ref, onValue, set } from "https://www.gstatic.com/firebasejs/9.23.0/firebase-database.js";
+
+        const ADMIN_EMAIL = "mirzatestebesov51@gmail.com";
+        const DB_CONFIG_PATH = "aiConfig/lessonPlans";
+
+        const firebaseConfig = {
+            apiKey: "AIzaSyAsRjj_5VoQwZA7hSBWhkQ58UvUnct-b28",
+            authDomain: "bilimal-org.firebaseapp.com",
+            databaseURL: "https://bilimal-org-default-rtdb.europe-west1.firebasedatabase.app",
+            projectId: "bilimal-org",
+            storageBucket: "bilimal-org.firebasestorage.app",
+            messagingSenderId: "241750360816",
+            appId: "1:241750360816:web:a991434eb5afbc470d7835",
+            measurementId: "G-9GSQV60QV0"
+        };
+
+        const app = initializeApp(firebaseConfig);
+        const auth = getAuth(app);
+        const db = getDatabase(app);
+
         const DEFAULT_CONFIG = {
             primary: "gemini",
             geminiKey: "",
@@ -316,31 +339,73 @@
             openaiModel: "gpt-4o-mini"
         };
 
-        function getConfig() {
-            return {
-                primary: localStorage.getItem("bilimal_ai_primary") || DEFAULT_CONFIG.primary,
-                geminiKey: (localStorage.getItem("bilimal_gemini_key") || DEFAULT_CONFIG.geminiKey).replace(/\s+/g, ""),
-                geminiModels: DEFAULT_CONFIG.geminiModels,
-                openaiKey: (localStorage.getItem("bilimal_openai_key") || DEFAULT_CONFIG.openaiKey).replace(/\s+/g, ""),
-                openaiModel: DEFAULT_CONFIG.openaiModel
-            };
+        let sharedConfig = { ...DEFAULT_CONFIG };
+        let isAdminUser = false;
+
+        function normalizeEmail(email) {
+            return String(email || "").trim().toLowerCase();
         }
 
-        function openAdminModal() {
-            const cfg = getConfig();
-            document.getElementById("primaryProvider").value = cfg.primary;
-            document.getElementById("geminiKeyInput").value = cfg.geminiKey;
-            document.getElementById("openaiKeyInput").value = cfg.openaiKey;
+        function setAdminVisibility(allowed) {
+            isAdminUser = Boolean(allowed);
+            const btn = document.getElementById("adminPanelBtn");
+            if (btn) btn.classList.toggle("visible", isAdminUser);
+            if (!isAdminUser) {
+                document.getElementById("adminModal")?.classList.remove("visible");
+            }
+        }
+
+        onAuthStateChanged(auth, (user) => {
+            const allowed = Boolean(user && normalizeEmail(user.email) === normalizeEmail(ADMIN_EMAIL));
+            setAdminVisibility(allowed);
+        });
+
+        onValue(ref(db, DB_CONFIG_PATH), (snap) => {
+            const data = snap.val();
+            if (data && typeof data === "object") {
+                sharedConfig = {
+                    primary: data.primary === "openai" ? "openai" : "gemini",
+                    geminiKey: String(data.geminiKey || "").replace(/\s+/g, ""),
+                    geminiModels: DEFAULT_CONFIG.geminiModels,
+                    openaiKey: String(data.openaiKey || "").replace(/\s+/g, ""),
+                    openaiModel: DEFAULT_CONFIG.openaiModel
+                };
+            }
+        }, () => {});
+
+        window.openAdminModal = function() {
+            if (!isAdminUser) return;
+            document.getElementById("primaryProvider").value = sharedConfig.primary;
+            document.getElementById("geminiKeyInput").value = sharedConfig.geminiKey;
+            document.getElementById("openaiKeyInput").value = sharedConfig.openaiKey;
             document.getElementById("adminModal").classList.add("visible");
-        }
-        function closeAdminModal() { document.getElementById("adminModal").classList.remove("visible"); }
-        function saveAdminKeys() {
-            localStorage.setItem("bilimal_ai_primary", document.getElementById("primaryProvider").value);
-            localStorage.setItem("bilimal_gemini_key", document.getElementById("geminiKeyInput").value.replace(/\s+/g, ""));
-            localStorage.setItem("bilimal_openai_key", document.getElementById("openaiKeyInput").value.replace(/\s+/g, ""));
-            closeAdminModal();
-            alert("Жөндөөлөр ийгиликтүү сакталды.");
-        }
+        };
+
+        window.closeAdminModal = function() {
+            document.getElementById("adminModal").classList.remove("visible");
+        };
+
+        window.saveAdminKeys = async function() {
+            if (!isAdminUser) return;
+            const saveBtn = document.getElementById("saveKeysBtn");
+            const payload = {
+                primary: document.getElementById("primaryProvider").value === "openai" ? "openai" : "gemini",
+                geminiKey: document.getElementById("geminiKeyInput").value.replace(/\s+/g, ""),
+                openaiKey: document.getElementById("openaiKeyInput").value.replace(/\s+/g, ""),
+                updatedAt: Date.now()
+            };
+            saveBtn.disabled = true;
+            try {
+                await set(ref(db, DB_CONFIG_PATH), payload);
+                sharedConfig = { ...DEFAULT_CONFIG, ...payload };
+                window.closeAdminModal();
+                alert("API жөндөөлөрү базага сакталды.");
+            } catch (err) {
+                alert("Сактоо катасы: " + err.message);
+            } finally {
+                saveBtn.disabled = false;
+            }
+        };
 
         let currentLang = "ky";
         const i18n = {
@@ -349,7 +414,7 @@
             en: { status: "Open database", admin: "Admin Panel", genTitle: "AI Lesson Plan Generator (3C+1E)", subject: "Subject", grade: "Grade", model: "Teaching Model", duration: "Duration (min)", topic: "Lesson Topic", extra: "Additional requirements (optional)", btnGen: "Generate Lesson Plan", btnWord: "Download Word (.doc)", loading: "Generating your lesson plan, please wait...", needTopic: "Please enter the lesson topic!", failAll: "Failed to generate the lesson plan. Please check your connection or API settings." }
         };
 
-        function changeLanguage(lang) {
+        window.changeLanguage = function(lang) {
             currentLang = i18n[lang] ? lang : "ky";
             const t = i18n[currentLang];
             document.getElementById("lbl-status").textContent = t.status;
@@ -364,7 +429,7 @@
             document.getElementById("lbl-btn-gen").textContent = t.btnGen;
             document.getElementById("lbl-btn-word").textContent = t.btnWord;
             document.getElementById("lbl-loading").textContent = t.loading;
-        }
+        };
 
         function buildPrompt({ subject, grade, model, duration, topic, extra, lang }) {
             const langName = lang === "ru" ? "орус тилинде" : (lang === "en" ? "англис тилинде" : "кыргыз тилинде");
@@ -384,10 +449,7 @@
                     headers: { "Content-Type": "application/json" },
                     body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], generationConfig: { temperature: 0.6, maxOutputTokens: 4096 } })
                 });
-                if (res.status === 404) {
-                    lastErr = new Error(`GEMINI_HTTP_404_${model}`);
-                    continue;
-                }
+                if (res.status === 404) { lastErr = new Error(`GEMINI_HTTP_404_${model}`); continue; }
                 if (!res.ok) throw new Error(`GEMINI_HTTP_${res.status}`);
                 const data = await res.json();
                 const text = data?.candidates?.[0]?.content?.parts?.[0]?.text;
@@ -423,10 +485,9 @@
         }
 
         async function generateWithSilentFailover(prompt) {
-            const cfg = getConfig();
-            const order = cfg.primary === "openai"
-                ? [() => callOpenAI(prompt, cfg.openaiKey, cfg.openaiModel), () => callGemini(prompt, cfg.geminiKey, cfg.geminiModels)]
-                : [() => callGemini(prompt, cfg.geminiKey, cfg.geminiModels), () => callOpenAI(prompt, cfg.openaiKey, cfg.openaiModel)];
+            const order = sharedConfig.primary === "openai"
+                ? [() => callOpenAI(prompt, sharedConfig.openaiKey, sharedConfig.openaiModel), () => callGemini(prompt, sharedConfig.geminiKey, sharedConfig.geminiModels)]
+                : [() => callGemini(prompt, sharedConfig.geminiKey, sharedConfig.geminiModels), () => callOpenAI(prompt, sharedConfig.openaiKey, sharedConfig.openaiModel)];
             let lastErr = null;
             for (const runProvider of order) {
                 try {
@@ -439,7 +500,7 @@
 
         let lastGeneratedTopic = "sabak-plany";
 
-        async function generateLessonPlan() {
+        window.generateLessonPlan = async function() {
             const t = i18n[currentLang];
             const subject = document.getElementById("subjectInput").value.trim() || "Физика";
             const grade = document.getElementById("gradeInput").value;
@@ -474,9 +535,9 @@
                 loadingBox.style.display = "none";
                 genBtn.disabled = false;
             }
-        }
+        };
 
-        function downloadAsWord() {
+        window.downloadAsWord = function() {
             const content = document.getElementById("lessonPreview").innerHTML;
             if (!content.trim()) return;
             const wordHtml = `<html xmlns:o='urn:schemas-microsoft-com:office:office' xmlns:w='urn:schemas-microsoft-com:office:word' xmlns='[http://www.w3.org/TR/REC-html40](http://www.w3.org/TR/REC-html40)'><head><meta charset="utf-8"><title>${lastGeneratedTopic}</title><style>body{font-family:"Times New Roman",serif;font-size:12pt;color:#000}h1{font-size:15pt;text-align:center}h2{font-size:13pt;margin-top:14pt}table{width:100%;border-collapse:collapse;margin:10pt 0}th,td{border:1px solid #000;padding:6pt;text-align:left;vertical-align:top}th{background:#e5e7eb;font-weight:bold}</style></head><body>${content}</body></html>`;
@@ -489,7 +550,7 @@
             a.click();
             document.body.removeChild(a);
             URL.revokeObjectURL(url);
-        }
+        };
     </script>
 </body>
 </html>
