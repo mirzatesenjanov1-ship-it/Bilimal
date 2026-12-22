@@ -401,7 +401,7 @@
       if (scaleMode === 'scientific') {
         return au * 14.0 * distanceScale;
       }
-      // Monotonic visual AU mapping that strictly preserves Mercury < Venus < Earth < Mars < Jupiter < Saturn < Uranus < Neptune
+      // Strictly monotonic visual AU mapping that keeps Mercury < Venus < Earth < Mars < Jupiter < Saturn < Uranus < Neptune
       const sunClearance = 13.0;
       return (sunClearance + 26.0 * Math.pow(au, 0.72)) * distanceScale;
     }
@@ -584,12 +584,34 @@
       return sprite;
     }
 
+    function solveKepler(M, e) {
+      let E = M;
+      for (let i = 0; i < 8; i++) {
+        E -= (E - e * Math.sin(E) - M) / (1 - e * Math.cos(E));
+      }
+      return E;
+    }
+
     function orbitalPositionFromE(cfg, E, a, b, incDeg) {
       const x = a * (Math.cos(E) - cfg.e), z = b * Math.sin(E);
       const w = THREE.MathUtils.degToRad(cfg.peri), node = THREE.MathUtils.degToRad(cfg.node), inc = THREE.MathUtils.degToRad(incDeg);
       const cw = Math.cos(w), sw = Math.sin(w), co = Math.cos(node), so = Math.sin(node), ci = Math.cos(inc), si = Math.sin(inc);
       const x1 = x * cw - z * sw, z1 = x * sw + z * cw;
       return new THREE.Vector3(x1 * co - z1 * so * ci, x1 * so * si + z1 * co * si, z1 * ci);
+    }
+
+    function orbitalStateAtDate(cfg, date) {
+      const el = elementsAtDate(cfg, date);
+      const days = (date.getTime() - J2000) / DAY_MS;
+      const M = THREE.MathUtils.euclideanModulo((days / cfg.period) * Math.PI * 2, Math.PI * 2);
+      const E = solveKepler(M, el.e);
+      const bAu = el.aAu * Math.sqrt(1 - el.e * el.e);
+      const physicalAu = orbitalPositionFromE(cfg, E, el.aAu, bAu, el.inc);
+      const radiusAu = physicalAu.length();
+      const aScene = auToScene(el.aAu);
+      const bScene = aScene * Math.sqrt(1 - el.e * el.e);
+      const scenePos = orbitalPositionFromE(cfg, E, aScene, bScene, el.inc);
+      return { el, E, physicalAu, radiusAu, scenePos };
     }
 
     function createOrbit(cfg) {
@@ -608,28 +630,22 @@
     }
 
     function orbitalPosition(cfg, date) {
-      const el = elementsAtDate(cfg, date);
-      const days = (date.getTime() - J2000) / DAY_MS;
-      const M = THREE.MathUtils.euclideanModulo((days / cfg.period) * Math.PI * 2, Math.PI * 2);
-      let E = M; for (let i = 0; i < 8; i++) E -= (E - el.e * Math.sin(E) - M) / (1 - el.e * Math.cos(E));
-      const a = auToScene(el.aAu), b = a * Math.sqrt(1 - el.e * el.e);
-      return orbitalPositionFromE(cfg, E, a, b, el.inc);
+      return orbitalStateAtDate(cfg, date).scenePos;
     }
 
     function validatePlanetOrbitOrder() {
-      const sunPos = sunMesh ? sunMesh.position : tempVec.set(0, 0, 0);
-      let prevDist = -1;
+      let prevDistAu = -1;
       let prevName = 'Sun';
       for (const p of planetsData) {
-        const d = p.position.distanceTo(sunPos);
-        if (d <= prevDist) {
+        const rAu = p.physicalAu.length();
+        if (rAu <= prevDistAu) {
           const now = performance.now();
           if (now - lastOrderErrorStamp > 5000) {
             lastOrderErrorStamp = now;
-            console.error(`Orbit distance order check failed: ${p.cfg.id} (${d.toFixed(2)}) <= ${prevName} (${prevDist.toFixed(2)})`);
+            console.error(`Physical AU order check failed: ${p.cfg.id} (${rAu.toFixed(4)} AU) <= ${prevName} (${prevDistAu.toFixed(4)} AU)`);
           }
         }
-        prevDist = d;
+        prevDistAu = rAu;
         prevName = p.cfg.id;
       }
     }
@@ -744,7 +760,7 @@
       else if (cfg.id === 'Uranus' || cfg.id === 'Neptune') group.add(makeAtmosphere(cfg.visual, 0x65dfff, .09));
       const orbit = createOrbit(cfg);
       const label = makePlanetLabel(displayName(cfg.id)); labelGroup.add(label);
-      const data = { cfg, group, mesh, orbit, label, position: new THREE.Vector3(), lastPosition: new THREE.Vector3(), orbitalVelocity: cfg.velocity };
+      const data = { cfg, group, mesh, orbit, label, position: new THREE.Vector3(), lastPosition: new THREE.Vector3(), physicalAu: new THREE.Vector3(), orbitalVelocity: cfg.velocity };
       planetsData.push(data); planetById[cfg.id] = data;
     }
 
@@ -785,16 +801,20 @@
     function updateSimulationPositions() {
       if (!sceneSolar) return;
       planetsData.forEach(p => {
-        const pos = orbitalPosition(p.cfg, simDate); p.lastPosition.copy(p.position); p.position.copy(pos); p.group.position.copy(pos);
+        const state = orbitalStateAtDate(p.cfg, simDate);
+        p.physicalAu.copy(state.physicalAu);
+        p.lastPosition.copy(p.position);
+        p.position.copy(state.scenePos);
+        p.group.position.copy(state.scenePos);
         if (isPlaying) {
           const dir = p.cfg.id === 'Venus' ? -1 : 1;
           p.mesh.rotation.y += dir * .002;
           if (p.group.userData.clouds) p.group.userData.clouds.rotation.y += .0025;
         }
-        const distCam = cameraSolar ? cameraSolar.position.distanceTo(pos) : 140;
+        const distCam = cameraSolar ? cameraSolar.position.distanceTo(state.scenePos) : 140;
         const labelScale = THREE.MathUtils.clamp(distCam * 0.042, 4.2, 11.5);
         p.label.scale.set(labelScale, labelScale * 0.25, 1);
-        p.label.position.copy(pos).add(new THREE.Vector3(0, effectiveBodyRadius(p.cfg) + labelScale * 0.22, 0));
+        p.label.position.copy(state.scenePos).add(new THREE.Vector3(0, effectiveBodyRadius(p.cfg) + labelScale * 0.22, 0));
         p.label.visible = showLabels;
       });
       validatePlanetOrbitOrder();
@@ -844,10 +864,7 @@
         document.getElementById('liveFlux').textContent = '—';
         document.getElementById('liveCoords').textContent = '0, 0, 0';
       } else {
-        const el = elementsAtDate(d.cfg, simDate);
-        const sceneR = d.position.distanceTo(sunMesh ? sunMesh.position : tempVec.set(0, 0, 0));
-        const aScene = Math.max(auToScene(el.aAu), 1e-6);
-        const auInst = el.aAu * (sceneR / aScene);
+        const auInst = d.physicalAu.length();
         const rMeters = auInst * AU_KM * 1000;
         const gravForceN = (G_CONST * SUN_MASS_KG * d.cfg.massKg) / (rMeters * rMeters);
         const fluxWm2 = SUN_LUM_W / (4 * Math.PI * rMeters * rMeters);
