@@ -32,7 +32,7 @@
     .main-column{min-width:0}
     #canvas-container-solar{height:min(70vh,790px);min-height:460px;position:relative;overflow:hidden;border:1px solid rgba(94,165,235,.24);border-radius:20px;background:radial-gradient(ellipse at center,#0b1730 0%,#030711 68%);box-shadow:0 20px 70px #0008,inset 0 0 80px #1a4b7a18}
     #canvas-container-solar canvas{display:block;width:100%;height:100%;touch-action:none}
-    .canvas-top-tools{position:absolute;right:13px;top:13px;display:flex;gap:7px;flex-wrap:wrap;justify-content:flex-end;max-width:70%;z-index:4}
+    .canvas-top-tools{position:absolute;right:13px;top:13px;display:flex;gap:7px;flex-wrap:wrap;justify-content:flex-end;max-width:72%;z-index:4}
     .canvas-bottom{position:absolute;left:14px;right:14px;bottom:13px;display:flex;justify-content:space-between;align-items:end;gap:10px;pointer-events:none;z-index:4}
     .live-chip{background:#061326d9;border:1px solid #4da9d744;border-radius:9px;padding:7px 10px;font-size:10px;color:#b9d9f7;backdrop-filter:blur(10px)}
     .live-chip strong{color:var(--cyan);font-variant-numeric:tabular-nums}
@@ -75,15 +75,11 @@
     .toggle-list{display:grid;grid-template-columns:1fr 1fr;gap:8px}
     .toggle{display:flex;align-items:center;gap:7px;font-size:10px;color:#c3d3e7}
     .toggle input{accent-color:#28bde9}
-    .range-row{display:flex;align-items:center;gap:8px}
-    .range-row input{width:100%;accent-color:#38c9f4}
-    .range-row output{font-size:10px;color:var(--gold);min-width:40px;text-align:right}
     .data-table{width:100%;border-collapse:collapse;font-size:10px}
     .data-table td{padding:7px 2px;border-bottom:1px solid #26395288;color:#aebfd5}
     .data-table td:last-child{text-align:right;color:#f0f6ff;font-weight:700}
     .panel-actions{display:flex;gap:7px;flex-wrap:wrap;margin-top:10px}
     .panel-actions .btn{flex:1}
-    @keyframes spin{to{transform:rotate(360deg)}}
     .modal{display:none;position:fixed;inset:0;z-index:10000;background:#020611d9;backdrop-filter:blur(8px);align-items:center;justify-content:center;padding:15px}
     .modal.show{display:flex}
     .modal-card{width:min(760px,100%);max-height:88vh;overflow:auto;background:#0a162a;border:1px solid #3c6d95;border-radius:17px;padding:18px;box-shadow:0 20px 80px #000b}
@@ -95,8 +91,6 @@
     .compare-box h3{font-size:13px;margin-bottom:8px}
     .compare-bar{height:12px;background:#243a55;border-radius:99px;overflow:hidden;margin:8px 0}
     .compare-bar span{display:block;height:100%;border-radius:99px}
-    .minimap-wrap{height:150px;background:#030914;border:1px solid #29415f;border-radius:10px;overflow:hidden}
-    #minimap{width:100%;height:100%}
     .footer-note{max-width:1600px;margin:12px auto 0;text-align:center;color:#60748e;font-size:9px;line-height:1.6}
     .hud-hidden .top-header,.hud-hidden .toolbar,.hud-hidden .info-panel,.hud-hidden .footer-note,.hud-hidden .canvas-bottom{display:none!important}
     .hud-hidden body,.hud-hidden{padding:0!important}
@@ -109,7 +103,6 @@
   </style>
 </head>
 <body>
-  <!-- HUD жашырылганда кайра чыгаруу баскычы -->
   <button class="btn gold hud-restore-btn" id="hudRestoreBtn" onclick="toggleHudHide()"><i class="fa-solid fa-eye"></i><span>HUD</span></button>
 
   <header class="top-header">
@@ -131,6 +124,8 @@
       <div id="canvas-container-solar">
         <div class="canvas-top-tools">
           <button class="btn" id="btn-free-camera" onclick="setFreeCamera()"><i class="fa-solid fa-camera"></i><span id="txt-free">Эркин камера</span></button>
+          <button class="btn" id="btn-top-camera" onclick="setTopCameraView()" title="Жогорудан көрүү"><i class="fa-solid fa-arrow-down-up-across-line"></i><span id="txt-topview">Жогору</span></button>
+          <button class="btn" id="btn-edge-camera" onclick="setEdgeCameraView()" title="Орбиталык тегиздиктин четинен"><i class="fa-solid fa-minus"></i><span id="txt-edgeview">Тегиздик</span></button>
           <button class="btn" id="btn-auto-orbit" onclick="toggleAutoOrbitCam()"><i class="fa-solid fa-video"></i><span id="txt-autoorbit">Камера айлантуу: OFF</span></button>
           <button class="btn" id="btn-shot" onclick="takeSnapshot()" title="Кадр сактоо (PNG)"><i class="fa-solid fa-image"></i></button>
           <button class="btn" id="btn-hide-hud" onclick="toggleHudHide()" title="Интерфейсти жашыруу (тасма тартууга)"><i class="fa-solid fa-eye-slash"></i></button>
@@ -138,7 +133,7 @@
         </div>
         <div id="hoverLabel"></div>
         <div class="canvas-bottom">
-          <div class="live-chip"><span id="txt-sim-date">Симуляция датасы</span>: <strong id="simDate">—</strong></div>
+          <div class="live-chip"><span id="txt-sim-date">Симуляция датасы</span>: <strong id="simDate">—</strong> · <span id="txt-scale-mode-chip">Визуалдык масштаб</span></div>
           <div class="live-chip">FPS <strong id="fpsValue">—</strong></div>
         </div>
       </div>
@@ -167,6 +162,7 @@
           <button class="btn" onclick="toggleAsteroids()" id="asteroidBtn">Астероиддер</button>
           <button class="btn" onclick="toggleEffects()" id="effectsBtn">Космос эффекттери</button>
           <button class="btn" onclick="toggleFollow()" id="followBtn">Ээрчүү: OFF</button>
+          <button class="btn active" onclick="toggleScaleMode()" id="scaleModeBtn">Визуалдык масштаб</button>
         </div>
         <div class="group">
           <label id="txt-scale">Аралык масштабы</label>
@@ -215,14 +211,16 @@
         <table class="data-table">
           <tr><td id="txt-distance-sun">Күндөн аралык</td><td id="liveDistance">—</td></tr>
           <tr><td id="txt-orbital-speed">Орбиталык ылдамдык</td><td id="liveVelocity">—</td></tr>
+          <tr><td id="txt-gravity-force">Гравитациялык күч (F)</td><td id="liveGravityForce">—</td></tr>
+          <tr><td id="txt-flux-density">Нурлануу агымы (I)</td><td id="liveFlux">—</td></tr>
           <tr><td id="txt-coordinates">Координаталар (модель)</td><td id="liveCoords">—</td></tr>
           <tr><td id="txt-camera">Камера</td><td id="liveCamera">—</td></tr>
         </table>
-        <div class="muted" style="margin-top:8px" id="telemetryNote">Модель координаталары визуалдык масштабда; илимий аралык AU менен берилет.</div>
+        <div class="muted" style="margin-top:8px" id="telemetryNote">Кеплердик эллипстик модель (NASA/JPL J2000, 1800–2050 жарактуулук алкагы; толук N-body эмес).</div>
       </section>
       <section class="info-card">
         <h3><i class="fa-solid fa-circle-info"></i><span id="ui-solar-info-title">Илимий эскертүү</span></h3>
-        <p class="muted" id="ui-solar-info-desc">Орбиталар NASA/JPL J2000 орточо элементтери жана Кеплердин эллипстик модели менен көрсөтүлөт.</p>
+        <p class="muted" id="ui-solar-info-desc">Орбиталар NASA/JPL J2000 орточо элементтери жана Кеплердин эллипстик модели менен көрсөтүлөт. 1 AU = 149,597,870.7 км.</p>
         <button class="btn gold" style="width:100%;margin-top:10px" onclick="resetSolarCamera()"><i class="fa-solid fa-sun"></i><span id="ui-btn-reset-solar">Күндү борборго келтирүү</span></button>
       </section>
     </aside>
@@ -239,9 +237,8 @@
     </div>
   </div>
 
-  <div class="footer-note">BiliMal · Solar System & Gravity 3D Educational Simulator · NASA/JPL J2000 маалымдама орбиталык элементтери жана визуалдык а.б. масштаб.</div>
+  <div class="footer-note">BiliMal · Solar System & Gravity 3D · NASA/JPL J2000 (1 AU = 149,597,870.7 км, G = 6.67430×10⁻¹¹ N·m²/kg²) · Офлайн Кеплер модели (JPL Horizons тышкы API жок болсо да иштейт).</div>
 
-  <!-- Фондук музыка: Miks-Interstellar.mp3 -->
   <audio id="bgMusicAudio" loop preload="auto" playsinline>
     <source src="./Miks-Interstellar.mp3" type="audio/mpeg">
     <source src="/sections/3d/Miks-Interstellar.mp3" type="audio/mpeg">
@@ -250,15 +247,20 @@
 
   <script>
     /* =====================================================================
-       BILIMAL SOLAR SYSTEM & GRAVITY 3D — NASA J2000 VISUAL AU SCALE
-       Keeps the original global entry points, navigation, language selector,
-       Three.js r128 and OrbitControls.
+       BILIMAL SOLAR SYSTEM & GRAVITY 3D — NASA J2000 + DUAL SCALE MODES
+       Preserves all original globals, IDs, controls, and Three.js r128 setup.
     ===================================================================== */
+    const AU_KM = 149597870.7;
+    const G_CONST = 6.67430e-11;
+    const SUN_MASS_KG = 1.9885e30;
+    const SUN_LUM_W = 3.828e26;
+    const DAY_MS = 86400000;
+    const J2000 = Date.UTC(2000, 0, 1, 12);
+
     function handleBackNavigation() {
       window.location.href = '3d-simulations-models.html';
     }
 
-    /* Фондук музыканы (Miks-Interstellar.mp3) башкаруу */
     let musicEnabled = true;
     function updateMusicButtonUI() {
       const btn = document.getElementById('musicToggleBtn');
@@ -302,114 +304,120 @@
       window.addEventListener(ev, () => { if (musicEnabled) tryPlayBgMusic(); }, { passive: true, once: false });
     });
 
-    /* Ар бир асман телосунун катмарлары (Күн + 8 планета) */
     const CELESTIAL_LAYERS = {
       Sun: [
         { name:{ky:'Ядро (Өзөк)',ru:'Ядро',en:'Core'}, depth:'0 – 0.25 R☉', comp:{ky:'Плазма (T ~ 15 млн K), термоядролук синтез (H → He)',ru:'Плазма (T ~ 15 млн K), термоядерный синтез (H → He)',en:'Plasma (T ~ 15M K), nuclear fusion (H → He)'}, color:'#fff3a1' },
         { name:{ky:'Нурануу зонасы',ru:'Зона лучистого переноса',en:'Radiative Zone'}, depth:'0.25 – 0.70 R☉', comp:{ky:'Фотондарга бай тыгыз плазма катмары',ru:'Плотная плазма, перенос энергии излучением',en:'Dense plasma transferring energy via radiation'}, color:'#ffaa33' },
         { name:{ky:'Конвекция зонасы',ru:'Конвективная зона',en:'Convective Zone'}, depth:'0.70 – 1.00 R☉', comp:{ky:'Кайнап турган плазма агымдары',ru:'Кипящие конвективные потоки плазмы',en:'Boiling convective plasma cells'}, color:'#ff6b1a' },
-        { name:{ky:'Фотосфера & Таажы',ru:'Фотосфера и Корона',en:'Photosphere & Corona'}, depth:'+0 – +5 R☉', comp:{ky:'Көрүнгөн жарык катмары (~5500 °C) жана сырткы таажы',ru:'Видимый слой (~5500 °C) и внешняя корона',en:'Visible surface (~5500 °C) & outer corona'}, color:'#ffd166' }
+        { name:{ky:'Фотосфера & Таажы',ru:'Фотосфера и Корона',en:'Photosphere & Corona'}, depth:'+0 – +5 R☉', comp:{ky:'Көрүнгөн жарык катмары (~5500 °C / 5772 K) жана сырткы таажы',ru:'Видимый слой (~5772 K) и внешняя корона',en:'Visible surface (~5772 K) & outer corona'}, color:'#ffd166' }
       ],
       Mercury: [
         { name:{ky:'Металл ядросу',ru:'Металлическое ядро',en:'Metallic Core'}, depth:'0 – ~2070 км', comp:{ky:'Темир-никель эритмеси (радиустун ~85%и)',ru:'Железо-никелевый сплав (~85% радиуса)',en:'Iron-nickel core (~85% of radius)'}, color:'#cbd5e1' },
         { name:{ky:'Мантия',ru:'Мантия',en:'Mantle'}, depth:'~2070 – ~2400 км', comp:{ky:'Силикаттык тектер',ru:'Силикатные породы',en:'Silicate rock'}, color:'#94a3b8' },
-        { name:{ky:'Кыртыш & Экзосфера',ru:'Кора и Экзосфера',en:'Crust & Exosphere'}, depth:'~2400 – 2440 км', comp:{ky:'Кратерлүү базальт кыртышы; өтө жука экзосфера (O, Na, H)',ru:'Кратерированная кора; разреженная экзосфера (O, Na, H)',en:'Cratered crust; thin exosphere (O, Na, H)'}, color:'#64748b' }
+        { name:{ky:'Кыртыш & Экзосфера',ru:'Кора и Экзосфера',en:'Crust & Exosphere'}, depth:'~2400 – 2440 км', comp:{ky:'MESSENGER кратерлүү бети; өтө жука экзосфера',ru:'Кратерированная поверхность MESSENGER; экзосфера',en:'MESSENGER cratered crust; thin exosphere'}, color:'#64748b' }
       ],
       Venus: [
         { name:{ky:'Темир ядросу',ru:'Железное ядро',en:'Iron Core'}, depth:'0 – ~3200 км', comp:{ky:'Суюк жана катуу темир-никель',ru:'Жидкое и твёрдое железо-никель',en:'Liquid & solid iron-nickel'}, color:'#f59e0b' },
-        { name:{ky:'Мантия & Кыртыш',ru:'Мантия и Кора',en:'Mantle & Crust'}, depth:'~3200 – 6052 км', comp:{ky:'Силикаттык мантия жана вулкандык базальт кыртышы',ru:'Силикатная мантия и вулканическая кора',en:'Silicate mantle & volcanic basalt crust'}, color:'#d97706' },
-        { name:{ky:'Калың атмосфера',ru:'Плотная атмосфера',en:'Dense Atmosphere'}, depth:'+0 – +250 км', comp:{ky:'96.5% CO₂, 3.5% N₂, күкүрт кислотасы булуттары (~464 °C)',ru:'96.5% CO₂, 3.5% N₂, облака серной кислоты (~464 °C)',en:'96.5% CO₂, 3.5% N₂, sulfuric acid clouds (~464 °C)'}, color:'#fde68a' }
+        { name:{ky:'Мантия & Кыртыш',ru:'Мантия и Кора',en:'Mantle & Crust'}, depth:'~3200 – 6052 км', comp:{ky:'Силикаттык мантия жана вулкандык базальт',ru:'Силикатная мантия и базальт',en:'Silicate mantle & volcanic basalt'}, color:'#d97706' },
+        { name:{ky:'Калың атмосфера',ru:'Плотная атмосфера',en:'Dense Atmosphere'}, depth:'+0 – +250 км', comp:{ky:'96.5% CO₂, H₂SO₄ булуттары; ретрограддык айлануу (177.4°)',ru:'96.5% CO₂, облака H₂SO₄; ретроградное вращение (177.4°)',en:'96.5% CO₂, H₂SO₄ clouds; retrograde spin (177.4°)'}, color:'#fde68a' }
       ],
       Earth: [
-        { name:{ky:'Ички жана тышкы ядро',ru:'Внутреннее и внешнее ядро',en:'Inner & Outer Core'}, depth:'0 – 3480 км', comp:{ky:'Катуу Fe-Ni өзөк жана суюк металл тышкы ядро (магнит талаасы)',ru:'Твёрдое ядро Fe-Ni и жидкое внешнее ядро (магнитное поле)',en:'Solid Fe-Ni inner core & liquid outer core (dynamo)'}, color:'#f97316' },
-        { name:{ky:'Мантия',ru:'Мантия',en:'Mantle'}, depth:'35 – 2890 км', comp:{ky:'Силикаттар (оливин, пироксен), конвекция агымдары',ru:'Силикаты, конвективные потоки',en:'Silicate rock with mantle convection'}, color:'#ea580c' },
-        { name:{ky:'Жер кыртышы',ru:'Земная кора',en:'Crust'}, depth:'0 – 70 км', comp:{ky:'Континенттик (гранит) жана океандык (базальт) кыртыш',ru:'Континентальная и океаническая кора',en:'Continental & oceanic crust'}, color:'#22c55e' },
+        { name:{ky:'Ички жана тышкы ядро',ru:'Внутреннее и внешнее ядро',en:'Inner & Outer Core'}, depth:'0 – 3480 км', comp:{ky:'Катуу Fe-Ni өзөк жана суюк металл тышкы ядро',ru:'Твёрдое ядро Fe-Ni и жидкое внешнее ядро',en:'Solid Fe-Ni inner core & liquid outer core'}, color:'#f97316' },
+        { name:{ky:'Мантия',ru:'Мантия',en:'Mantle'}, depth:'35 – 2890 км', comp:{ky:'Силикаттар, конвекция агымдары',ru:'Силикаты, конвективные потоки',en:'Silicate rock with mantle convection'}, color:'#ea580c' },
+        { name:{ky:'Жер кыртышы',ru:'Земная кора',en:'Crust'}, depth:'0 – 70 км', comp:{ky:'Blue Marble континенттер жана океандык кыртыш',ru:'Континенты и океаническая кора',en:'Blue Marble continents & oceanic crust'}, color:'#22c55e' },
         { name:{ky:'Гидросфера & Атмосфера',ru:'Гидросфера и Атмосфера',en:'Hydrosphere & Atmosphere'}, depth:'Океандар & +0–100+ км', comp:{ky:'Суюк суу океандары; 78% N₂, 21% O₂, 1% Ar',ru:'Океаны воды; 78% N₂, 21% O₂, 1% Ar',en:'Liquid oceans; 78% N₂, 21% O₂, 1% Ar'}, color:'#38bdf8' }
       ],
       Mars: [
-        { name:{ky:'Ядро',ru:'Ядро',en:'Core'}, depth:'0 – ~1830 км', comp:{ky:'Темир, никель жана күкүрт кошулмалары',ru:'Железо, никель и сера',en:'Iron, nickel & sulfur'}, color:'#ef4444' },
+        { name:{ky:'Ядро',ru:'Ядро',en:'Core'}, depth:'0 – ~1830 км', comp:{ky:'Темир, никель жана күкүрт',ru:'Железо, никель и сера',en:'Iron, nickel & sulfur'}, color:'#ef4444' },
         { name:{ky:'Мантия',ru:'Мантия',en:'Mantle'}, depth:'~1830 – ~3340 км', comp:{ky:'Силикаттык тектер',ru:'Силикатные породы',en:'Silicate mantle'}, color:'#dc2626' },
-        { name:{ky:'Кыртыш & Атмосфера',ru:'Кора и Атмосфера',en:'Crust & Atmosphere'}, depth:'~3340 – 3390 км', comp:{ky:'Темир оксидине бай кызыл кыртыш; жука CO₂ атмосферасы',ru:'Богатая оксидом железа кора; тонкая атмосфера из CO₂',en:'Iron-oxide crust; thin CO₂ atmosphere'}, color:'#fb7185' }
+        { name:{ky:'Кыртыш & Атмосфера',ru:'Кора и Атмосфера',en:'Crust & Atmosphere'}, depth:'~3340 – 3390 км', comp:{ky:'Олимп тоосу, Валлес Маринерис, полярдык муз; жука CO₂',ru:'Олимп, Долины Маринер, полярный лёд; CO₂',en:'Olympus Mons, Valles Marineris, polar ice; CO₂'}, color:'#fb7185' }
       ],
       Jupiter: [
-        { name:{ky:'Тыгыз өзөк',ru:'Ядро',en:'Core'}, depth:'0 – ~12000 км', comp:{ky:'Таш, муз жана оор элементтердин тыгыз борбору',ru:'Плотный каменно-ледяной центр',en:'Dense rocky-icy heavy-element core'}, color:'#a16207' },
-        { name:{ky:'Металлдык суутек',ru:'Металлический водород',en:'Metallic Hydrogen'}, depth:'~12000 – ~55000 км', comp:{ky:'Жогорку басымдагы электр өткөргүч суутек катмары',ru:'Проводящий слой водорода под высоким давлением',en:'High-pressure liquid metallic hydrogen layer'}, color:'#d97706' },
-        { name:{ky:'Суюк молекулалык H₂ & Атмосфера',ru:'Молекулярный H₂ и Атмосфера',en:'Molecular H₂ & Atmosphere'}, depth:'~55000 – 69911 км', comp:{ky:'Суутек (H₂), гелий (He), аммиак жана метан булут тилкелери',ru:'Водород (H₂), гелий (He), облачные пояса аммиака',en:'Hydrogen (H₂), helium (He), ammonia & methane bands'}, color:'#fcd34d' }
+        { name:{ky:'Тыгыз өзөк',ru:'Ядро',en:'Core'}, depth:'0 – ~12000 км', comp:{ky:'Таш-муз өзөк (экватордук кысылуу ~0.0649)',ru:'Каменно-ледяное ядро (сжатие ~0.0649)',en:'Rocky-icy core (oblateness ~0.0649)'}, color:'#a16207' },
+        { name:{ky:'Металлдык суутек',ru:'Металлический водород',en:'Metallic Hydrogen'}, depth:'~12000 – ~55000 км', comp:{ky:'Жогорку басымдагы суутек катмары',ru:'Металлический водород',en:'Liquid metallic hydrogen'}, color:'#d97706' },
+        { name:{ky:'Суюк молекулалык H₂ & Атмосфера',ru:'Молекулярный H₂ и Атмосфера',en:'Molecular H₂ & Atmosphere'}, depth:'~55000 – 69911 км', comp:{ky:'H₂, He, Улуу Кызыл Так; Галилей жандоочулары',ru:'H₂, He, Большое красное пятно; галилеевы спутники',en:'H₂, He, Great Red Spot; Galilean moons'}, color:'#fcd34d' }
       ],
       Saturn: [
-        { name:{ky:'Таш-муз өзөгү',ru:'Каменно-ледяное ядро',en:'Rocky-Icy Core'}, depth:'0 – ~15000 км', comp:{ky:'Силикаттар, темир жана муз',ru:'Силикаты, железо и лёд',en:'Silicates, iron & ices'}, color:'#b45309' },
+        { name:{ky:'Таш-муз өзөгү',ru:'Каменно-ледяное ядро',en:'Rocky-Icy Core'}, depth:'0 – ~15000 км', comp:{ky:'Силикаттар, темир жана муз (кысылуу ~0.0980)',ru:'Силикаты, железо и лёд (сжатие ~0.0980)',en:'Silicates, iron & ice (oblateness ~0.0980)'}, color:'#b45309' },
         { name:{ky:'Металлдык суутек катмары',ru:'Слой металлического водорода',en:'Metallic Hydrogen Layer'}, depth:'~15000 – ~35000 км', comp:{ky:'Суюк металлдык суутек',ru:'Жидкий металлический водород',en:'Liquid metallic hydrogen'}, color:'#eab308' },
-        { name:{ky:'Газ катмары & Шакектер',ru:'Газовая оболочка и Кольца',en:'Gas Envelope & Rings'}, depth:'~35000 – 58232+ км', comp:{ky:'H₂ жана He атмосферасы; суу музунан турган кең шакек системасы',ru:'Атмосфера из H₂ и He; система ледяных колец',en:'H₂/He envelope & wide icy ring system'}, color:'#fde047' }
+        { name:{ky:'Газ катмары & Шакектер',ru:'Газовая оболочка и Кольца',en:'Gas Envelope & Rings'}, depth:'D, C, B, Cassini, A, F', comp:{ky:'H₂/He; D, C, B, Cassini Division, A жана F шакекчелери',ru:'H₂/He; кольца D, C, B, деление Кассини, A и F',en:'H₂/He; D, C, B, Cassini Division, A & F rings'}, color:'#fde047' }
       ],
       Uranus: [
-        { name:{ky:'Таш өзөк',ru:'Каменное ядро',en:'Rocky Core'}, depth:'0 – ~5000 км', comp:{ky:'Силикаттык жана темир-никель борбору',ru:'Силикатно-железное ядро',en:'Rocky silicate-iron core'}, color:'#0284c7' },
-        { name:{ky:'Ысык муз мантиясы',ru:'Ледяная мантия',en:'Icy Mantle'}, depth:'~5000 – ~20000 км', comp:{ky:'Суу, аммиак жана метан муздарынын иондук/суюк катмары',ru:'Слой из льдов воды, аммиака и метана',en:'Hot dense fluid of water, ammonia & methane ices'}, color:'#22d3ee' },
-        { name:{ky:'Атмосфера',ru:'Атмосфера',en:'Atmosphere'}, depth:'~20000 – 25362 км', comp:{ky:'Суутек, гелий жана метан (CH₄ кызыл нурду жутуп көк түс берет)',ru:'Водород, гелий и метан (CH₄ придаёт голубой оттенок)',en:'Hydrogen, helium & methane (CH₄ gives cyan-blue hue)'}, color:'#a5f3fc' }
+        { name:{ky:'Таш өзөк',ru:'Каменное ядро',en:'Rocky Core'}, depth:'0 – ~5000 км', comp:{ky:'Силикат-темир борбор (жантайыш ~97.77°)',ru:'Ядро (наклон ~97.77°)',en:'Core (axial tilt ~97.77°)'}, color:'#0284c7' },
+        { name:{ky:'Ысык муз мантиясы',ru:'Ледяная мантия',en:'Icy Mantle'}, depth:'~5000 – ~20000 км', comp:{ky:'Суу, аммиак жана метан муздары',ru:'Льды воды, аммиака и метана',en:'Water, ammonia & methane ices'}, color:'#22d3ee' },
+        { name:{ky:'Атмосфера',ru:'Атмосфера',en:'Atmosphere'}, depth:'~20000 – 25362 км', comp:{ky:'H₂, He, CH₄; өтө күңүрт шакекчелер',ru:'H₂, He, CH₄; тусклые кольца',en:'H₂, He, CH₄; faint rings'}, color:'#a5f3fc' }
       ],
       Neptune: [
         { name:{ky:'Таш өзөк',ru:'Каменное ядро',en:'Rocky Core'}, depth:'0 – ~5500 км', comp:{ky:'Темир, никель жана силикаттар',ru:'Железо, никель и силикаты',en:'Iron, nickel & silicates'}, color:'#1d4ed8' },
         { name:{ky:'Муз-суюктук мантиясы',ru:'Ледяная мантия',en:'Icy Mantle'}, depth:'~5500 – ~20000 км', comp:{ky:'Суу, аммиак жана метан кошулмалары',ru:'Соединения воды, аммиака и метана',en:'Water, ammonia & methane ice mantle'}, color:'#3b82f6' },
-        { name:{ky:'Атмосфера',ru:'Атмосфера',en:'Atmosphere'}, depth:'~20000 – 24622 км', comp:{ky:'H₂, He, CH₄; күчтүү стратосфералык шамалдар',ru:'H₂, He, CH₄; мощные высотные ветры',en:'H₂, He, CH₄; supersonic atmospheric winds'}, color:'#93c5fd' }
+        { name:{ky:'Атмосфера',ru:'Атмосфера',en:'Atmosphere'}, depth:'~20000 – 24622 км', comp:{ky:'H₂, He, CH₄; күчтүү шамалдар; өтө күңүрт шакекчелер',ru:'H₂, He, CH₄; ветры; тусклые кольца',en:'H₂, He, CH₄; supersonic winds; faint rings'}, color:'#93c5fd' }
       ]
     };
 
-    /* Multilingual UI */
     const translations = {
       ky: {
         metaTitle:"Күн системасы жана Гравитация 3D — BiliMal",backMenu:"Бөлүмгө кайтуу",mainTitle:"Күн системасы жана Гравитация — 3D",cabinet:"Кабинет",
-        legend:"Планеталар",infoTitle:"Илимий эскертүү",infoDesc:"Орбиталар NASA/JPL J2000 орточо элементтери жана Кеплердин эллипстик модели менен көрсөтүлөт.",reset:"Күндү борборго келтирүү",
-        pause:"Токтотуу",play:"Улантуу",speed:"Ылдамдык",date:"Дата",now:"Бүгүн",running:"Убакыт жүрүп жатат",paused:"Убакыт токтоду",scale:"Аралык масштабы",free:"Эркин камера",autoOrbitOff:"Камера айлантуу: OFF",autoOrbitOn:"Камера айлантуу: ON",focus:"Жакындатуу",compare:"Салыштыруу",search:"Планетаны издөө",layers:"Көрүнүш катмарлары",bodyLayers:"Ички жана атмосфералык катмарлар",live:"Жандуу телеметрия",distance:"Күндөн аралык",velocity:"Орбиталык ылдамдык",coords:"Координаталар (модель)",camera:"Камера",simDate:"Симуляция датасы",
-        orbit:"Орбиталар",labels:"Аталыштар",asteroids:"Астероиддер",effects:"Космос эффекттери",followOn:"Ээрчүү: ON",followOff:"Ээрчүү: OFF",orbitToggle:"Орбиталар",labelToggle:"Белгилер",stars:"Жылдыздар",asteroidToggle:"Астероид алкагы",comets:"Кометалар",effectsToggle:"Күн шамалы",compareTitle:"Планеталарды салыштыруу",compareNote:"Диаграммалар радиустун салыштырма катышын көрсөтөт.",type:"Түрү",radius:"Радиусу",mass:"Массасы",gravity:"Гравитация",escape:"Качуу ылдамдыгы",temp:"Орточо температура",moons:"Жандоочулары",atmosphere:"Атмосферасы",orbitPeriod:"Орбиталык мезгил",rotation:"Айлануу мезгили",au:"AU",sun:"Күн",star:"G2V жылдызы",description:"Күн системасынын борборундагы жылдыз. Анын тартылуу күчү планеталардын орбиталарын аныктайт.",
+        legend:"Планеталар",infoTitle:"Илимий эскертүү",infoDesc:"Орбиталар NASA/JPL J2000 орточо элементтери жана Кеплердин эллипстик модели менен көрсөтүлөт. 1 AU = 149,597,870.7 км.",reset:"Күндү борборго келтирүү",
+        pause:"Токтотуу",play:"Улантуу",speed:"Ылдамдык",date:"Дата",now:"Бүгүн",running:"Убакыт жүрүп жатат",paused:"Убакыт токтоду",scale:"Аралык масштабы",free:"Эркин камера",topView:"Жогору",edgeView:"Тегиздик",autoOrbitOff:"Камера айлантуу: OFF",autoOrbitOn:"Камера айлантуу: ON",focus:"Жакындатуу",compare:"Салыштыруу",search:"Планетаны издөө",layers:"Көрүнүш катмарлары",bodyLayers:"Ички жана атмосфералык катмарлар",live:"Жандуу телеметрия",distance:"Күндөн аралык",velocity:"Орбиталык ылдамдык",gravityForce:"Гравитациялык күч (F)",flux:"Нурлануу агымы (I)",coords:"Координаталар (модель)",camera:"Камера",simDate:"Симуляция датасы",
+        scaleVisual:"Визуалдык масштаб",scaleScientific:"Илимий масштаб",
+        orbit:"Орбиталар",labels:"Аталыштар",asteroids:"Астероиддер",effects:"Космос эффекттери",followOn:"Ээрчүү: ON",followOff:"Ээрчүү: OFF",orbitToggle:"Орбиталар",labelToggle:"Белгилер",stars:"Жылдыздар",asteroidToggle:"Астероид алкагы",comets:"Кометалар",effectsToggle:"Күн шамалы",compareTitle:"Планеталарды салыштыруу",compareNote:"Диаграммалар радиустун салыштырма катышын көрсөтөт.",type:"Түрү",radius:"Радиусу",eqRadius:"Экватордук R",density:"Тыгыздыгы",mass:"Массасы",gravity:"Гравитация",escape:"Качуу ылдамдыгы",temp:"Орточо температура",moons:"Жандоочулары",atmosphere:"Атмосферасы",orbitPeriod:"Орбиталык мезгил",rotation:"Айлануу мезгили",ecc:"Эксцентриситет",inc:"Жантайыш",semiMajor:"Чоң жарым ок",periAphelion:"Перигелий / Афелий",rings:"Шакекчелер",source:"Булак / Тактык",au:"AU",sun:"Күн",star:"G2V жылдызы",description:"Күн системасынын борборундагы жылдыз (5772 K). Анын тартылуу күчү планеталардын орбиталарын аныктайт.",
         planetNames:["Меркурий","Венера","Жер","Марс","Юпитер","Сатурн","Уран","Нептун"],
         types:["Жер тибиндеги планета","Жер тибиндеги планета","Жер тибиндеги планета","Жер тибиндеги планета","Газ гиганты","Газ гиганты","Муз гиганты","Муз гиганты"],
-        descriptions:["Күнгө эң жакын жана эң кичине планета.","Калың көмүр кычкыл газы атмосферасы бар өтө ысык планета.","Суюк суу жана жашоого белгилүү жалгыз дүйнө.","Муздак чөл дүйнөсү; байыркы дарыялардын издери бар.","Күн системасындагы эң чоң планета; Улуу Кызыл Так бороону бар.","Кең муздуу шакектери менен белгилүү газ гиганты.","Огу өтө кыйшайган муз гиганты; капталынан айлангандай көрүнөт.","Күндөн эң алыс ири планета; өтө күчтүү шамалдары бар."]
+        descriptions:["Күнгө эң жакын таштуу планета (MESSENGER).","Калың булут катмары жана ретрограддык айлануусу бар планета.","Суюк суу жана атмосферасы бар планета (Blue Marble).","Муздак чөл дүйнөсү; Олимп тоосу жана Валлес Маринерис.","Эң чоң газ гиганты; Улуу Кызыл Так жана экватордук кысылуу.","D, C, B, Cassini, A, F шакекчелери бар газ гиганты.","Огу 97.8° кыйшайган муз гиганты.","Күндөн ~30 AU алыстыктагы муз гиганты."]
       },
       ru: {
         metaTitle:"Солнечная система и Гравитация 3D — BiliMal",backMenu:"Назад в раздел",mainTitle:"Солнечная система и Гравитация — 3D",cabinet:"Кабинет",
-        legend:"Планеты",infoTitle:"Научное примечание",infoDesc:"Орбиты представлены по средним элементам NASA/JPL J2000 и кеплеровской эллиптической модели.",reset:"Центрировать Солнце",
-        pause:"Пауза",play:"Продолжить",speed:"Скорость",date:"Дата",now:"Сегодня",running:"Время идёт",paused:"Время остановлено",scale:"Масштаб расстояний",free:"Свободная камера",autoOrbitOff:"Автооблёт: OFF",autoOrbitOn:"Автооблёт: ON",focus:"Приблизить",compare:"Сравнить",search:"Поиск планеты",layers:"Слои отображения",bodyLayers:"Внутренние и атмосферные слои",live:"Телеметрия",distance:"Расстояние от Солнца",velocity:"Орбитальная скорость",coords:"Координаты (модель)",camera:"Камера",simDate:"Дата симуляции",
-        orbit:"Орбиты",labels:"Названия",asteroids:"Астероиды",effects:"Космические эффекты",followOn:"Слежение: ON",followOff:"Слежение: OFF",orbitToggle:"Орбиты",labelToggle:"Метки",stars:"Звёзды",asteroidToggle:"Пояс астероидов",comets:"Кометы",effectsToggle:"Солнечный ветер",compareTitle:"Сравнение планет",compareNote:"Диаграммы показывают относительное соотношение радиусов.",type:"Тип",radius:"Радиус",mass:"Масса",gravity:"Гравитация",escape:"Вторая космическая",temp:"Средняя температура",moons:"Спутники",atmosphere:"Атмосфера",orbitPeriod:"Орбитальный период",rotation:"Период вращения",au:"а.е.",sun:"Солнце",star:"Звезда класса G2V",description:"Звезда в центре Солнечной системы. Её гравитация определяет орбиты планет.",
+        legend:"Планеты",infoTitle:"Научное примечание",infoDesc:"Орбиты представлены по средним элементам NASA/JPL J2000 и кеплеровской модели. 1 а.е. = 149 597 870,7 км.",reset:"Центрировать Солнце",
+        pause:"Пауза",play:"Продолжить",speed:"Скорость",date:"Дата",now:"Сегодня",running:"Время идёт",paused:"Время остановлено",scale:"Масштаб расстояний",free:"Свободная камера",topView:"Сверху",edgeView:"Плоскость",autoOrbitOff:"Автооблёт: OFF",autoOrbitOn:"Автооблёт: ON",focus:"Приблизить",compare:"Сравнить",search:"Поиск планеты",layers:"Слои отображения",bodyLayers:"Внутренние и атмосферные слои",live:"Телеметрия",distance:"Расстояние от Солнца",velocity:"Орбитальная скорость",gravityForce:"Гравитационная сила (F)",flux:"Поток излучения (I)",coords:"Координаты (модель)",camera:"Камера",simDate:"Дата симуляции",
+        scaleVisual:"Визуальный масштаб",scaleScientific:"Научный масштаб",
+        orbit:"Орбиты",labels:"Названия",asteroids:"Астероиды",effects:"Космические эффекты",followOn:"Слежение: ON",followOff:"Слежение: OFF",orbitToggle:"Орбиты",labelToggle:"Метки",stars:"Звёзды",asteroidToggle:"Пояс астероидов",comets:"Кометы",effectsToggle:"Солнечный ветер",compareTitle:"Сравнение планет",compareNote:"Диаграммы показывают относительное соотношение радиусов.",type:"Тип",radius:"Радиус",eqRadius:"Экваториальный R",density:"Плотность",mass:"Масса",gravity:"Гравитация",escape:"Вторая космическая",temp:"Средняя температура",moons:"Спутники",atmosphere:"Атмосфера",orbitPeriod:"Орбитальный период",rotation:"Период вращения",ecc:"Эксцентриситет",inc:"Наклон",semiMajor:"Большая полуось",periAphelion:"Перигелий / Афелий",rings:"Кольца",source:"Источник / Точность",au:"а.е.",sun:"Солнце",star:"Звезда класса G2V",description:"Звезда в центре Солнечной системы (5772 K).",
         planetNames:["Меркурий","Венера","Земля","Марс","Юпитер","Сатурн","Уран","Нептун"],
         types:["Планета земной группы","Планета земной группы","Планета земной группы","Планета земной группы","Газовый гигант","Газовый гигант","Ледяной гигант","Ледяной гигант"],
-        descriptions:["Ближайшая к Солнцу и самая маленькая планета.","Очень горячая планета с плотной атмосферой из CO₂.","Единственный известный мир с жидкой водой и жизнью.","Холодная пустынная планета со следами древних рек.","Крупнейшая планета; на ней бушует Большое красное пятно.","Газовый гигант, знаменитый обширной системой ледяных колец.","Ледяной гигант с экстремальным наклоном оси.","Самая далёкая большая планета с очень быстрыми ветрами."]
+        descriptions:["Ближайшая к Солнцу каменистая планета.","Планета с плотными облаками и ретроградным вращением.","Единственный известный мир с жидкой водой.","Пустынная планета с Олимпом и долинами Маринер.","Крупнейший газовый гигант; Большое красное пятно.","Газовый гигант с кольцами D, C, B, Кассини, A и F.","Ледяной гигант с наклоном оси 97.8°.","Самая далёкая крупная планета (~30 а.е.)."]
       },
       en: {
         metaTitle:"Solar System & Gravity 3D — BiliMal",backMenu:"Back to Section",mainTitle:"Solar System & Gravity — 3D",cabinet:"Dashboard",
-        legend:"Planets",infoTitle:"Scientific note",infoDesc:"Orbits use NASA/JPL J2000 mean elements and a Keplerian ellipse model.",reset:"Center the Sun",
-        pause:"Pause",play:"Resume",speed:"Speed",date:"Date",now:"Today",running:"Time running",paused:"Time paused",scale:"Distance scale",free:"Free camera",autoOrbitOff:"Auto Orbit: OFF",autoOrbitOn:"Auto Orbit: ON",focus:"Focus",compare:"Compare",search:"Search planets",layers:"Display layers",bodyLayers:"Internal & Atmospheric Layers",live:"Live telemetry",distance:"Distance from Sun",velocity:"Orbital velocity",coords:"Coordinates (model)",camera:"Camera",simDate:"Simulation date",
-        orbit:"Orbits",labels:"Labels",asteroids:"Asteroids",effects:"Space effects",followOn:"Follow: ON",followOff:"Follow: OFF",orbitToggle:"Orbits",labelToggle:"Labels",stars:"Stars",asteroidToggle:"Asteroid belt",comets:"Comets",effectsToggle:"Solar wind",compareTitle:"Planet comparison",compareNote:"Bars show the relative radius ratio.",type:"Type",radius:"Radius",mass:"Mass",gravity:"Gravity",escape:"Escape velocity",temp:"Mean temperature",moons:"Moons",atmosphere:"Atmosphere",orbitPeriod:"Orbital period",rotation:"Rotation period",au:"AU",sun:"Sun",star:"G2V star",description:"The star at the center of the Solar System. Its gravity governs planetary orbits.",
+        legend:"Planets",infoTitle:"Scientific note",infoDesc:"Orbits use NASA/JPL J2000 mean elements and a Keplerian model. 1 AU = 149,597,870.7 km.",reset:"Center the Sun",
+        pause:"Pause",play:"Resume",speed:"Speed",date:"Date",now:"Today",running:"Time running",paused:"Time paused",scale:"Distance scale",free:"Free camera",topView:"Top",edgeView:"Edge-on",autoOrbitOff:"Auto Orbit: OFF",autoOrbitOn:"Auto Orbit: ON",focus:"Focus",compare:"Compare",search:"Search planets",layers:"Display layers",bodyLayers:"Internal & Atmospheric Layers",live:"Live telemetry",distance:"Distance from Sun",velocity:"Orbital velocity",gravityForce:"Gravitational force (F)",flux:"Flux density (I)",coords:"Coordinates (model)",camera:"Camera",simDate:"Simulation date",
+        scaleVisual:"Visual scale",scaleScientific:"Scientific scale",
+        orbit:"Orbits",labels:"Labels",asteroids:"Asteroids",effects:"Space effects",followOn:"Follow: ON",followOff:"Follow: OFF",orbitToggle:"Orbits",labelToggle:"Labels",stars:"Stars",asteroidToggle:"Asteroid belt",comets:"Comets",effectsToggle:"Solar wind",compareTitle:"Planet comparison",compareNote:"Bars show the relative radius ratio.",type:"Type",radius:"Radius",eqRadius:"Equatorial R",density:"Density",mass:"Mass",gravity:"Gravity",escape:"Escape velocity",temp:"Mean temperature",moons:"Moons",atmosphere:"Atmosphere",orbitPeriod:"Orbital period",rotation:"Rotation period",ecc:"Eccentricity",inc:"Inclination",semiMajor:"Semi-major axis",periAphelion:"Perihelion / Aphelion",rings:"Rings",source:"Source / Accuracy",au:"AU",sun:"Sun",star:"G2V star",description:"The star at the center of the Solar System (5772 K).",
         planetNames:["Mercury","Venus","Earth","Mars","Jupiter","Saturn","Uranus","Neptune"],
         types:["Terrestrial planet","Terrestrial planet","Terrestrial planet","Terrestrial planet","Gas giant","Gas giant","Ice giant","Ice giant"],
-        descriptions:["The smallest planet and closest to the Sun.","An extremely hot world with a dense carbon-dioxide atmosphere.","The only world known to host surface liquid water and life.","A cold desert world with evidence of ancient rivers.","The largest planet, featuring the Great Red Spot storm.","A gas giant famous for its extensive icy ring system.","An ice giant with an extreme axial tilt.","The most distant major planet, with supersonic winds."]
+        descriptions:["Smallest rocky planet closest to the Sun.","Dense cloud deck with retrograde rotation.","Oceanic world with atmosphere.","Desert world with Olympus Mons and Valles Marineris.","Largest gas giant with Great Red Spot & oblateness.","Gas giant with D, C, B, Cassini, A & F rings.","Ice giant with 97.8° axial tilt.","Outermost major planet (~30 AU)."]
       }
     };
     let currentLang = 'ky';
 
     /* NASA/JPL J2000 reference orbital elements & physical properties */
     const PLANETS = [
-      {id:'Mercury',r:2439.7,mass:'3.301×10²³',gravity:3.7,escape:4.25,temp:167,moons:0,au:0.387098,period:87.969,rotation:'58.646 d',velocity:47.36,e:0.205630,inc:7.0049,peri:29.124,node:48.331,axis:0.034,color:0x9b9a98,atmos:'O, Na, H, He, K',visual:0.52,descIndex:0},
-      {id:'Venus',r:6051.8,mass:'4.867×10²⁴',gravity:8.87,escape:10.36,temp:464,moons:0,au:0.723332,period:224.701,rotation:'−243.025 d',velocity:35.02,e:0.006772,inc:3.3947,peri:54.884,node:76.680,axis:177.36,color:0xd7a36d,atmos:'CO₂, N₂, SO₂',visual:0.95,descIndex:1},
-      {id:'Earth',r:6371.0,mass:'5.972×10²⁴',gravity:9.81,escape:11.19,temp:15,moons:1,au:1.000000,period:365.256,rotation:'23 h 56 m',velocity:29.78,e:0.016709,inc:0.0000,peri:114.207,node:-11.261,axis:23.44,color:0x287bc4,atmos:'N₂, O₂, Ar',visual:1.02,descIndex:2},
-      {id:'Mars',r:3389.5,mass:'6.417×10²³',gravity:3.71,escape:5.03,temp:-65,moons:2,au:1.523679,period:686.980,rotation:'24 h 37 m',velocity:24.07,e:0.093405,inc:1.8506,peri:286.502,node:49.558,axis:25.19,color:0xb85b42,atmos:'CO₂, N₂, Ar',visual:0.68,descIndex:3},
-      {id:'Jupiter',r:69911,mass:'1.898×10²⁷',gravity:24.79,escape:59.5,temp:-110,moons:95,au:5.204417,period:4332.589,rotation:'9 h 56 m',velocity:13.07,e:0.048860,inc:1.3030,peri:273.867,node:100.464,axis:3.13,color:0xc99565,atmos:'H₂, He, CH₄',visual:3.25,descIndex:4},
-      {id:'Saturn',r:58232,mass:'5.683×10²⁶',gravity:10.44,escape:35.5,temp:-140,moons:146,au:9.582600,period:10759.22,rotation:'10 h 33 m',velocity:9.68,e:0.056569,inc:2.4889,peri:339.392,node:113.665,axis:26.73,color:0xd7c18b,atmos:'H₂, He, CH₄',visual:2.75,descIndex:5},
-      {id:'Uranus',r:25362,mass:'8.681×10²⁵',gravity:8.69,escape:21.3,temp:-195,moons:28,au:19.20166,period:30688.5,rotation:'17 h 14 m',velocity:6.80,e:0.046350,inc:0.7730,peri:96.998,node:74.006,axis:97.77,color:0x7bd8dc,visual:1.68,descIndex:6},
-      {id:'Neptune',r:24622,mass:'1.024×10²⁶',gravity:11.15,escape:23.5,temp:-200,moons:16,au:30.04700,period:60182.0,rotation:'16 h 6 m',velocity:5.43,e:0.009456,inc:1.7700,peri:273.187,node:131.784,axis:28.32,color:0x3c67c8,visual:1.62,descIndex:7}
+      {id:'Mercury',r:2439.7,eqR:2440.5,density:5.427,massKg:3.3011e23,mass:'3.301×10²³',gravity:3.7,escape:4.25,temp:167,moons:0,au:0.387098,period:87.969,rotation:'58.646 d',velocity:47.36,e:0.205630,inc:7.0049,peri:29.124,node:48.331,axis:0.034,oblateness:0,rings:'No',color:0x8e8b86,atmos:'O, Na, H, He, K',visual:0.52,descIndex:0},
+      {id:'Venus',r:6051.8,eqR:6051.8,density:5.243,massKg:4.8675e24,mass:'4.867×10²⁴',gravity:8.87,escape:10.36,temp:464,moons:0,au:0.723332,period:224.701,rotation:'−243.025 d (retrograde)',velocity:35.02,e:0.006772,inc:3.3947,peri:54.884,node:76.680,axis:177.36,oblateness:0,rings:'No',color:0xd8b279,atmos:'CO₂, N₂, SO₂',visual:0.95,descIndex:1},
+      {id:'Earth',r:6371.0,eqR:6378.1,density:5.514,massKg:5.9722e24,mass:'5.972×10²⁴',gravity:9.81,escape:11.19,temp:15,moons:1,au:1.000000,period:365.256,rotation:'23 h 56 m',velocity:29.78,e:0.016709,inc:0.0000,peri:114.207,node:-11.261,axis:23.44,oblateness:0.00335,rings:'No',color:0x287bc4,atmos:'N₂, O₂, Ar',visual:1.02,descIndex:2},
+      {id:'Mars',r:3389.5,eqR:3396.2,density:3.933,massKg:6.4171e23,mass:'6.417×10²³',gravity:3.71,escape:5.03,temp:-65,moons:2,au:1.523679,period:686.980,rotation:'24 h 37 m',velocity:24.07,e:0.093405,inc:1.8506,peri:286.502,node:49.558,axis:25.19,oblateness:0.00589,rings:'No',color:0xb85b42,atmos:'CO₂, N₂, Ar',visual:0.68,descIndex:3},
+      {id:'Jupiter',r:69911,eqR:71492,density:1.326,massKg:1.8982e27,mass:'1.898×10²⁷',gravity:24.79,escape:59.5,temp:-110,moons:95,au:5.204417,period:4332.589,rotation:'9 h 56 m',velocity:13.07,e:0.048860,inc:1.3030,peri:273.867,node:100.464,axis:3.13,oblateness:0.06487,rings:'Faint',color:0xc99565,atmos:'H₂, He, CH₄',visual:3.25,descIndex:4},
+      {id:'Saturn',r:58232,eqR:60268,density:0.687,massKg:5.6834e26,mass:'5.683×10²⁶',gravity:10.44,escape:35.5,temp:-140,moons:146,au:9.582600,period:10759.22,rotation:'10 h 33 m',velocity:9.68,e:0.056569,inc:2.4889,peri:339.392,node:113.665,axis:26.73,oblateness:0.09796,rings:'D,C,B,Cassini,A,F',color:0xd7c18b,atmos:'H₂, He, CH₄',visual:2.75,descIndex:5},
+      {id:'Uranus',r:25362,eqR:25559,density:1.270,massKg:8.6810e25,mass:'8.681×10²⁵',gravity:8.69,escape:21.3,temp:-195,moons:28,au:19.20166,period:30688.5,rotation:'−17 h 14 m',velocity:6.80,e:0.046350,inc:0.7730,peri:96.998,node:74.006,axis:97.77,oblateness:0.02293,rings:'Very faint',color:0x7bd8dc,atmos:'H₂, He, CH₄',visual:1.68,descIndex:6},
+      {id:'Neptune',r:24622,eqR:24764,density:1.638,massKg:1.0241e26,mass:'1.024×10²⁶',gravity:11.15,escape:23.5,temp:-200,moons:16,au:30.04700,period:60182.0,rotation:'16 h 6 m',velocity:5.43,e:0.009456,inc:1.7700,peri:273.187,node:131.784,axis:28.32,oblateness:0.01708,rings:'Very faint',color:0x3c67c8,atmos:'H₂, He, CH₄',visual:1.62,descIndex:7}
     ];
-    const SUN = {id:'Sun',r:696340,mass:'1.989×10³⁰',gravity:274,escape:617.7,temp:5500,moons:0,au:0,period:0,rotation:'~25 d (equator)',velocity:0,e:0,inc:0,axis:7.25,color:0xffb347,visual:3.2,atmos:'H, He'};
-    const DAY_MS = 86400000, J2000 = Date.UTC(2000, 0, 1, 12);
+    const SUN = {id:'Sun',r:696340,eqR:696340,density:1.408,massKg:SUN_MASS_KG,mass:'1.989×10³⁰',gravity:274,escape:617.7,temp:5499,moons:0,au:0,period:0,rotation:'~25 d (equator)',velocity:0,e:0,inc:0,axis:7.25,oblateness:0,rings:'—',color:0xffb347,visual:3.2,atmos:'H, He'};
 
-    /* Visual AU mapping with a safe clearance outside the Sun and strict Mercury < Venus < Earth ordering */
+    let scaleMode = 'visual'; // 'visual' | 'scientific'
+    let distanceScale = 1;
+
     function auToScene(au) {
       if (au <= 0) return 0;
+      if (scaleMode === 'scientific') {
+        return au * 14.0 * distanceScale;
+      }
       const sunClearance = 12.0;
       const base = sunClearance + 24.0 * Math.pow(au, 0.72);
       return base * distanceScale;
     }
 
     function effectiveSemiMajorAxis(cfg) {
-      const idx = PLANETS.findIndex(p => p.id === cfg.id);
       let a = auToScene(cfg.au);
+      if (scaleMode === 'scientific') return a;
+      const idx = PLANETS.findIndex(p => p.id === cfg.id);
       const minGap = 7.5 * distanceScale;
       if (idx === 0) {
         const minMercuryA = (SUN.visual * 2.2 + 5.0) * distanceScale;
@@ -425,10 +433,18 @@
       return a;
     }
 
-    let sceneSolar, cameraSolar, rendererSolar, controlsSolar, raycaster, mouse;
-    let planetsData = [], planetById = {}, sunMesh, sunGlow, starField, asteroidGroup, cometGroup, solarWindGroup;
+    function effectiveBodyRadius(cfg) {
+      if (scaleMode === 'scientific') {
+        // Unified scientific scale: 1 scene unit ≈ 10,000 km (Sun ≈ 69.6, Earth ≈ 0.64, Jupiter ≈ 6.99)
+        return Math.max(cfg.r / 10000, 0.04);
+      }
+      return cfg.visual;
+    }
+
+    let sceneSolar, cameraSolar, rendererSolar, controlsSolar, raycaster, mouse, sunLight;
+    let planetsData = [], planetById = {}, sunMesh, sunGlow, starField, asteroidGroup, kuiperGroup, cometGroup, solarWindGroup;
     let orbitGroup, labelGroup, selectedId = 'Sun', isPlaying = true, simDate = new Date(), simSpeed = 1000, followMode = false, autoOrbitCam = false, hudHidden = false;
-    let showOrbits = true, showLabels = true, showAsteroids = true, showEffects = true, distanceScale = 1;
+    let showOrbits = true, showLabels = true, showAsteroids = true, showEffects = true;
     let animationFrame = 0, lastFrame = performance.now(), fpsFrames = 0, fpsStamp = performance.now(), currentFPS = 0;
     let targetCamera = null, targetLook = null, followOffset = new THREE.Vector3(0, 8, 16), clock = new THREE.Clock();
     let compareSecond = 'Jupiter', hoveredObject = null, searchFirstId = null;
@@ -457,12 +473,45 @@
       document.documentElement.lang = currentLang;
       set('page-meta-title', t.metaTitle); set('ui-maintitle', t.mainTitle); set('ui-cabinet', t.cabinet); set('ui-back', t.backMenu);
       set('ui-solar-legend-title', t.legend); set('ui-solar-info-title', t.infoTitle); set('ui-solar-info-desc', t.infoDesc); set('ui-btn-reset-solar', t.reset);
-      const map = {'txt-pause':t.pause,'txt-speed':t.speed,'txt-date':t.date,'txt-now':t.now,'txt-time-state':isPlaying?t.running:t.paused,'txt-scale':t.scale,'txt-free':t.free,'txt-focus':t.focus,'txt-compare':t.compare,'txt-search':t.search,'txt-layers':t.layers,'txt-body-layers':t.bodyLayers,'txt-live-data':t.live,'txt-distance-sun':t.distance,'txt-orbital-speed':t.velocity,'txt-coordinates':t.coords,'txt-camera':t.camera,'txt-sim-date':t.simDate,'orbitBtn':t.orbit,'labelsBtn':t.labels,'asteroidBtn':t.asteroids,'effectsBtn':t.effects,'txt-orbit-toggle':t.orbitToggle,'txt-label-toggle':t.labelToggle,'txt-stars-toggle':t.stars,'asteroidToggle':t.asteroidToggle,'comets':t.comets,'effectsToggle':t.effectsToggle,'compareTitle':t.compareTitle,'compareNote':t.compareNote};
+      const map = {'txt-pause':t.pause,'txt-speed':t.speed,'txt-date':t.date,'txt-now':t.now,'txt-time-state':isPlaying?t.running:t.paused,'txt-scale':t.scale,'txt-free':t.free,'txt-topview':t.topView,'txt-edgeview':t.edgeView,'txt-focus':t.focus,'txt-compare':t.compare,'txt-search':t.search,'txt-layers':t.layers,'txt-body-layers':t.bodyLayers,'txt-live-data':t.live,'txt-distance-sun':t.distance,'txt-orbital-speed':t.velocity,'txt-gravity-force':t.gravityForce,'txt-flux-density':t.flux,'txt-coordinates':t.coords,'txt-camera':t.camera,'txt-sim-date':t.simDate,'orbitBtn':t.orbit,'labelsBtn':t.labels,'asteroidBtn':t.asteroids,'effectsBtn':t.effects,'txt-orbit-toggle':t.orbitToggle,'txt-label-toggle':t.labelToggle,'txt-stars-toggle':t.stars,'asteroidToggle':t.asteroidToggle,'comets':t.comets,'effectsToggle':t.effectsToggle,'compareTitle':t.compareTitle,'compareNote':t.compareNote};
       Object.keys(map).forEach(k => set(k, map[k]));
+      const modeLabel = scaleMode === 'scientific' ? t.scaleScientific : t.scaleVisual;
+      set('scaleModeBtn', modeLabel);
+      set('txt-scale-mode-chip', modeLabel);
       document.getElementById('langSelector').value = currentLang;
       document.getElementById('txt-autoorbit').textContent = autoOrbitCam ? t.autoOrbitOn : t.autoOrbitOff;
       buildLegend(); updateSelectedPanel(); updateMusicButtonUI(); refreshAllLabels();
       document.getElementById('followBtn').textContent = followMode ? t.followOn : t.followOff;
+    }
+
+    function toggleScaleMode() {
+      scaleMode = scaleMode === 'visual' ? 'scientific' : 'visual';
+      const btn = document.getElementById('scaleModeBtn');
+      btn.classList.toggle('active', scaleMode === 'visual');
+      const t = translations[currentLang];
+      const modeLabel = scaleMode === 'scientific' ? t.scaleScientific : t.scaleVisual;
+      btn.textContent = modeLabel;
+      document.getElementById('txt-scale-mode-chip').textContent = modeLabel;
+      rebuildOrbitsAndRadii();
+    }
+
+    function rebuildOrbitsAndRadii() {
+      if (!sceneSolar) return;
+      const sunR = effectiveBodyRadius(SUN);
+      sunMesh.scale.setScalar(sunR / SUN.visual);
+      PLANETS.forEach(cfg => {
+        const p = planetById[cfg.id];
+        if (!p) return;
+        const r = effectiveBodyRadius(cfg);
+        const sy = 1 - cfg.oblateness;
+        p.mesh.scale.set(r / cfg.visual, (r / cfg.visual) * sy, r / cfg.visual);
+        p.orbit.geometry.dispose();
+        orbitGroup.remove(p.orbit);
+        p.orbit = createOrbit(cfg);
+      });
+      if (asteroidGroup) { sceneSolar.remove(asteroidGroup); createAsteroids(); asteroidGroup.visible = showAsteroids; }
+      if (kuiperGroup) { sceneSolar.remove(kuiperGroup); createKuiperBelt(); kuiperGroup.visible = showAsteroids; }
+      updateSimulationPositions();
     }
 
     function seededRandom(seed) {
@@ -480,7 +529,21 @@
       const ctx = c.getContext('2d');
       const base = new THREE.Color(baseColor); ctx.fillStyle = '#' + base.getHexString(); ctx.fillRect(0, 0, c.width, c.height);
       const rand = seededRandom(kind.length * 9187 + baseColor);
-      if (kind === 'Earth') {
+      if (kind === 'Sun') {
+        const grad = ctx.createLinearGradient(0, 0, 0, 512);
+        grad.addColorStop(0, '#ff9d3b'); grad.addColorStop(.5, '#ffd27d'); grad.addColorStop(1, '#ff9d3b');
+        ctx.fillStyle = grad; ctx.fillRect(0, 0, 1024, 512);
+        for (let i = 0; i < 4200; i++) {
+          const x = rand() * 1024, y = rand() * 512, rad = 1 + rand() * 5;
+          ctx.fillStyle = rand() > 0.5 ? 'rgba(255,245,210,0.18)' : 'rgba(200,85,15,0.18)';
+          ctx.beginPath(); ctx.arc(x, y, rad, 0, Math.PI * 2); ctx.fill();
+        }
+        for (let i = 0; i < 28; i++) {
+          const x = rand() * 1024, y = 110 + rand() * 290, rad = 3 + rand() * 9;
+          ctx.fillStyle = 'rgba(42,18,5,0.72)';
+          ctx.beginPath(); ctx.arc(x, y, rad, 0, Math.PI * 2); ctx.fill();
+        }
+      } else if (kind === 'Earth') {
         const ocean = ctx.createLinearGradient(0, 0, 0, 512);
         ocean.addColorStop(0, '#164c88'); ocean.addColorStop(.5, '#1476a8'); ocean.addColorStop(1, '#092c61');
         ctx.fillStyle = ocean; ctx.fillRect(0, 0, 1024, 512);
@@ -490,11 +553,25 @@
           ctx.fillStyle = ['#497e45', '#72964f', '#b6a56b', '#2f704d'][i % 4]; ctx.fill();
           ctx.strokeStyle = '#a5c17b55'; ctx.lineWidth = 2; ctx.stroke();
         }
-        for (let i = 0; i < 500; i++) {
-          let x = rand() * 1024, y = rand() * 512;
-          ctx.fillStyle = '#ffffff' + Math.floor(rand() * 35 + 10).toString(16).padStart(2, '0');
-          ctx.fillRect(x, y, 1 + rand() * 3, 1 + rand() * 2);
+        ctx.fillStyle = 'rgba(240,248,255,0.88)';
+        ctx.fillRect(0, 0, 1024, 26); ctx.fillRect(0, 486, 1024, 26);
+      } else if (kind === 'Venus') {
+        for (let y = 0; y < 512; y++) {
+          const w = Math.sin(y * 0.04) * 14 + Math.cos(y * 0.11) * 6;
+          ctx.fillStyle = `rgb(${222 + w * 0.5},${194 + w * 0.5},${144 + w * 0.4})`;
+          ctx.fillRect(0, y, 1024, 1);
         }
+        for (let i = 0; i < 160; i++) {
+          ctx.fillStyle = `rgba(255,244,214,${0.04 + rand() * 0.08})`;
+          ctx.beginPath(); ctx.ellipse(rand() * 1024, rand() * 512, 30 + rand() * 90, 4 + rand() * 12, 0, 0, Math.PI * 2); ctx.fill();
+        }
+      } else if (kind === 'Mars') {
+        for (let i = 0; i < 240; i++) {
+          ctx.fillStyle = rand() > 0.35 ? 'rgba(142,63,36,0.28)' : 'rgba(214,124,84,0.22)';
+          ctx.beginPath(); ctx.ellipse(rand() * 1024, 50 + rand() * 412, 14 + rand() * 65, 8 + rand() * 34, rand() * Math.PI, 0, Math.PI * 2); ctx.fill();
+        }
+        ctx.fillStyle = 'rgba(248,250,252,0.85)';
+        ctx.fillRect(0, 0, 1024, 22); ctx.fillRect(0, 492, 1024, 18);
       } else if (kind === 'Jupiter' || kind === 'Saturn') {
         for (let y = 0; y < 512; y++) {
           let wave = Math.sin(y * .055) * 12 + Math.sin(y * .17) * 5;
@@ -502,11 +579,6 @@
             ? `rgb(${150 + wave},${105 + wave * .55},${66 + wave * .3})`
             : `rgb(${190 + wave},${166 + wave * .6},${112 + wave * .3})`;
           ctx.fillRect(0, y, 1024, 1);
-        }
-        for (let i = 0; i < 65; i++) {
-          let y = rand() * 512;
-          ctx.fillStyle = `rgba(255,${220 + Math.floor(rand() * 30)},${180 + Math.floor(rand() * 40)},${.04 + rand() * .1})`;
-          ctx.fillRect(0, y, 1024, 2 + rand() * 8);
         }
         if (kind === 'Jupiter') {
           ctx.beginPath(); ctx.ellipse(710, 285, 70, 27, -.1, 0, Math.PI * 2);
@@ -517,13 +589,10 @@
           let x = rand() * 1024, y = rand() * 512, r = rand() * 2.4;
           ctx.fillStyle = `rgba(255,255,255,${rand() * .22})`; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
         }
-        for (let i = 0; i < 80; i++) {
-          let y = rand() * 512;
-          ctx.fillStyle = `rgba(255,255,255,${rand() * .08})`; ctx.fillRect(0, y, 1024, 1 + rand() * 4);
-        }
       }
       const tex = new THREE.CanvasTexture(c);
       tex.wrapS = THREE.RepeatWrapping;
+      tex.encoding = THREE.sRGBEncoding;
       tex.anisotropy = rendererSolar ? Math.min(8, rendererSolar.capabilities.getMaxAnisotropy()) : 4;
       return tex;
     }
@@ -548,6 +617,14 @@
       return sprite;
     }
 
+    function orbitalPositionFromE(cfg, E, a, b) {
+      const x = a * (Math.cos(E) - cfg.e), z = b * Math.sin(E);
+      const w = THREE.MathUtils.degToRad(cfg.peri), node = THREE.MathUtils.degToRad(cfg.node), inc = THREE.MathUtils.degToRad(cfg.inc);
+      const cw = Math.cos(w), sw = Math.sin(w), co = Math.cos(node), so = Math.sin(node), ci = Math.cos(inc), si = Math.sin(inc);
+      const x1 = x * cw - z * sw, z1 = x * sw + z * cw;
+      return new THREE.Vector3(x1 * co - z1 * so * ci, x1 * so * si + z1 * co * si, z1 * ci);
+    }
+
     function createOrbit(cfg) {
       const pts = [];
       const a = effectiveSemiMajorAxis(cfg), b = a * Math.sqrt(1 - cfg.e * cfg.e);
@@ -561,14 +638,6 @@
       return line;
     }
 
-    function orbitalPositionFromE(cfg, E, a, b) {
-      const x = a * (Math.cos(E) - cfg.e), z = b * Math.sin(E);
-      const w = THREE.MathUtils.degToRad(cfg.peri), node = THREE.MathUtils.degToRad(cfg.node), inc = THREE.MathUtils.degToRad(cfg.inc);
-      const cw = Math.cos(w), sw = Math.sin(w), co = Math.cos(node), so = Math.sin(node), ci = Math.cos(inc), si = Math.sin(inc);
-      const x1 = x * cw - z * sw, z1 = x * sw + z * cw;
-      return new THREE.Vector3(x1 * co - z1 * so * ci, x1 * so * si + z1 * co * si, z1 * ci);
-    }
-
     function orbitalPosition(cfg, date) {
       const days = (date.getTime() - J2000) / DAY_MS;
       const M = THREE.MathUtils.euclideanModulo((days / cfg.period) * Math.PI * 2, Math.PI * 2);
@@ -579,12 +648,17 @@
 
     function createSun() {
       const geo = new THREE.SphereGeometry(SUN.visual, 64, 64);
-      const mat = new THREE.MeshBasicMaterial({ color: 0xffbd55 });
+      const sunTex = makeCanvasTexture('Sun', SUN.color);
+      const mat = new THREE.MeshBasicMaterial({ map: sunTex, color: 0xffd28a });
       sunMesh = new THREE.Mesh(geo, mat); sceneSolar.add(sunMesh); sunMesh.userData = { id: 'Sun' };
-      const glowMat = new THREE.SpriteMaterial({ map: createGlowTexture(), color: 0xff9b32, transparent: true, opacity: .75, blending: THREE.AdditiveBlending, depthWrite: false });
+      const glowMat = new THREE.SpriteMaterial({ map: createGlowTexture(), color: 0xff9b32, transparent: true, opacity: .72, blending: THREE.AdditiveBlending, depthWrite: false });
       sunGlow = new THREE.Sprite(glowMat); sunGlow.scale.set(11.5, 11.5, 1); sunMesh.add(sunGlow);
       const corona = new THREE.Mesh(new THREE.SphereGeometry(SUN.visual * 1.08, 48, 48), new THREE.MeshBasicMaterial({ color: 0xff7a24, transparent: true, opacity: .12, side: THREE.BackSide, blending: THREE.AdditiveBlending, depthWrite: false })); sunMesh.add(corona);
-      const light = new THREE.PointLight(0xffd6a0, 2.7, 1600); sceneSolar.add(light);
+      sunLight = new THREE.PointLight(0xffdfb8, 2.8, 0, 2);
+      sunLight.castShadow = true;
+      sunLight.shadow.mapSize.set(2048, 2048);
+      sunLight.shadow.bias = -0.0005;
+      sceneSolar.add(sunLight);
     }
 
     function createGlowTexture() {
@@ -624,11 +698,30 @@
       asteroidGroup.add(new THREE.Points(geo, mat)); sceneSolar.add(asteroidGroup);
     }
 
+    function createKuiperBelt() {
+      kuiperGroup = new THREE.Group();
+      const count = 2400, geo = new THREE.BufferGeometry(), positions = new Float32Array(count * 3), rand = seededRandom(9941);
+      const neptuneCfg = PLANETS[7];
+      const rMin = effectiveSemiMajorAxis(neptuneCfg) * 1.08;
+      const rMax = rMin + 46 * distanceScale;
+      for (let i = 0; i < count; i++) {
+        const a = rand() * Math.PI * 2;
+        const r = rMin + rand() * (rMax - rMin);
+        const y = (rand() - 0.5) * 6.5;
+        positions[i * 3] = Math.cos(a) * r;
+        positions[i * 3 + 1] = y;
+        positions[i * 3 + 2] = Math.sin(a) * r;
+      }
+      geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+      kuiperGroup.add(new THREE.Points(geo, new THREE.PointsMaterial({ color: 0x7da4c8, size: 0.65, transparent: true, opacity: 0.42, sizeAttenuation: true })));
+      sceneSolar.add(kuiperGroup);
+    }
+
     function createComets() {
       cometGroup = new THREE.Group(); sceneSolar.add(cometGroup);
       for (let i = 0; i < 3; i++) {
         const g = new THREE.Group(); const head = new THREE.Mesh(new THREE.SphereGeometry(.42, 16, 12), new THREE.MeshBasicMaterial({ color: 0xdaf8ff }));
-        const tail = new THREE.Mesh(new THREE.ConeGeometry(.42, 8, 12, 1, true), new THREE.MeshBasicMaterial({ color: 0x65cfff, transparent: true, opacity: .18, side: THREE.DoubleSide, depthWrite: false })); tail.rotation.x = -Math.PI / 2; tail.position.z = 4; g.add(head, tail); g.userData.phase = i * 2.1; cometGroup.add(g);
+        const tail = new THREE.Mesh(new THREE.ConeGeometry(.42, 8, 12, 1, true), new THREE.MeshBasicMaterial({ color: 0x65cfff, transparent: true, opacity: .18, side: THREE.DoubleSide, depthWrite: false })); tail.rotation.x = -Math.PI / 2; tail.position.z = 4; g.add(head, tail); g.userData.phase = i * 2.1; g.userData.tail = tail; cometGroup.add(g);
       }
     }
 
@@ -640,24 +733,37 @@
     }
 
     function createSaturnRings(mesh, cfg) {
-      const ringGeo = new THREE.RingGeometry(cfg.visual * 1.35, cfg.visual * 2.35, 128);
-      const pos = ringGeo.attributes.position; const uv = ringGeo.attributes.uv;
-      for (let i = 0; i < pos.count; i++) { const x = pos.getX(i), y = pos.getY(i), r = Math.sqrt(x * x + y * y); uv.setXY(i, (r - cfg.visual * 1.35) / (cfg.visual * 1), .5); }
-      const ringMat = new THREE.MeshBasicMaterial({ color: 0xcbb994, side: THREE.DoubleSide, transparent: true, opacity: .72, depthWrite: false });
-      const ring = new THREE.Mesh(ringGeo, ringMat); ring.rotation.x = Math.PI / 2.15; mesh.add(ring);
-      const inner = new THREE.Mesh(new THREE.RingGeometry(cfg.visual * 1.2, cfg.visual * 1.38, 128), new THREE.MeshBasicMaterial({ color: 0x76634f, side: THREE.DoubleSide, transparent: true, opacity: .65, depthWrite: false })); inner.rotation.x = ring.rotation.x; mesh.add(inner);
+      const bands = [
+        { inner: 1.24, outer: 1.52, color: 0x76634f, opacity: 0.35 }, // C & D
+        { inner: 1.53, outer: 1.95, color: 0xdccaa3, opacity: 0.82 }, // B
+        { inner: 1.95, outer: 2.03, color: 0x1b202b, opacity: 0.14 }, // Cassini Division
+        { inner: 2.04, outer: 2.32, color: 0xc5b28c, opacity: 0.65 }, // A
+        { inner: 2.38, outer: 2.42, color: 0xb7a685, opacity: 0.42 }  // F
+      ];
+      bands.forEach(b => {
+        const ringGeo = new THREE.RingGeometry(cfg.visual * b.inner, cfg.visual * b.outer, 128);
+        const ringMat = new THREE.MeshStandardMaterial({ color: b.color, side: THREE.DoubleSide, transparent: true, opacity: b.opacity, roughness: 0.85, depthWrite: false });
+        const ring = new THREE.Mesh(ringGeo, ringMat);
+        ring.rotation.x = Math.PI / 2;
+        ring.receiveShadow = true;
+        mesh.add(ring);
+      });
     }
 
     function createPlanet(cfg) {
       const group = new THREE.Group(); group.userData = { id: cfg.id }; sceneSolar.add(group);
       const tex = makeCanvasTexture(cfg.id, cfg.color);
       const material = new THREE.MeshStandardMaterial({ map: tex, color: 0xffffff, roughness: cfg.id === 'Earth' ? .85 : .95, metalness: 0 });
-      const mesh = new THREE.Mesh(new THREE.SphereGeometry(cfg.visual, 48, 36), material); mesh.userData = { id: cfg.id }; group.add(mesh);
+      const mesh = new THREE.Mesh(new THREE.SphereGeometry(cfg.visual, 48, 36), material);
+      mesh.userData = { id: cfg.id };
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      mesh.scale.y = 1 - cfg.oblateness;
+      group.add(mesh);
       const tilt = THREE.MathUtils.degToRad(cfg.axis); mesh.rotation.z = tilt;
       if (cfg.id === 'Earth') {
-        const clouds = new THREE.Mesh(new THREE.SphereGeometry(cfg.visual * 1.012, 40, 32), new THREE.MeshPhongMaterial({ color: 0xffffff, transparent: true, opacity: .12, wireframe: false, depthWrite: false })); group.add(clouds); group.userData.clouds = clouds;
+        const clouds = new THREE.Mesh(new THREE.SphereGeometry(cfg.visual * 1.012, 40, 32), new THREE.MeshPhongMaterial({ color: 0xffffff, transparent: true, opacity: .14, depthWrite: false })); group.add(clouds); group.userData.clouds = clouds;
         group.add(makeAtmosphere(cfg.visual, 0x48bfff, .18));
-        const night = new THREE.Mesh(new THREE.SphereGeometry(cfg.visual * 1.003, 32, 24), new THREE.MeshBasicMaterial({ color: 0xffbd61, transparent: true, opacity: .055, blending: THREE.AdditiveBlending, side: THREE.BackSide, depthWrite: false })); group.add(night);
       } else if (cfg.id === 'Venus') group.add(makeAtmosphere(cfg.visual, 0xffc47d, .18));
       else if (cfg.id === 'Mars') group.add(makeAtmosphere(cfg.visual, 0xff6b48, .055));
       else if (cfg.id === 'Jupiter') group.add(makeAtmosphere(cfg.visual, 0xdba77b, .06));
@@ -671,18 +777,19 @@
 
     function initSolarThree() {
       const container = document.getElementById('canvas-container-solar'); if (!container || !window.THREE) { container.innerHTML = '<p style="padding:30px;color:white">Three.js жүктөлгөн жок. Интернет байланышын текшериңиз.</p>'; return; }
-      sceneSolar = new THREE.Scene(); sceneSolar.fog = new THREE.FogExp2(0x030711, .00028);
-      cameraSolar = new THREE.PerspectiveCamera(48, container.clientWidth / container.clientHeight, .1, 2600); cameraSolar.position.set(0, 88, 172);
+      sceneSolar = new THREE.Scene(); sceneSolar.fog = new THREE.FogExp2(0x030711, .00018);
+      cameraSolar = new THREE.PerspectiveCamera(48, container.clientWidth / container.clientHeight, .1, 3200); cameraSolar.position.set(0, 88, 172);
       rendererSolar = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance', preserveDrawingBuffer: true });
       rendererSolar.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2)); rendererSolar.setSize(container.clientWidth, container.clientHeight);
       rendererSolar.outputEncoding = THREE.sRGBEncoding; rendererSolar.toneMapping = THREE.ACESFilmicToneMapping; rendererSolar.toneMappingExposure = 1.15;
+      rendererSolar.shadowMap.enabled = true; rendererSolar.shadowMap.type = THREE.PCFSoftShadowMap;
       container.insertBefore(rendererSolar.domElement, container.firstChild);
-      sceneSolar.add(new THREE.AmbientLight(0x7b91bd, .25));
-      const hemi = new THREE.HemisphereLight(0x7aaaff, 0x160d0a, .35); sceneSolar.add(hemi);
+      sceneSolar.add(new THREE.AmbientLight(0x7b91bd, .18));
+      const hemi = new THREE.HemisphereLight(0x7aaaff, 0x160d0a, .22); sceneSolar.add(hemi);
       orbitGroup = new THREE.Group(); labelGroup = new THREE.Group(); sceneSolar.add(orbitGroup, labelGroup);
       raycaster = new THREE.Raycaster(); mouse = new THREE.Vector2();
-      controlsSolar = new THREE.OrbitControls(cameraSolar, rendererSolar.domElement); controlsSolar.enableDamping = true; controlsSolar.dampingFactor = .055; controlsSolar.minDistance = 6; controlsSolar.maxDistance = 680; controlsSolar.maxPolarAngle = Math.PI * .92;
-      createStars(); createSun(); PLANETS.forEach(createPlanet); createAsteroids(); createComets(); createSolarWind();
+      controlsSolar = new THREE.OrbitControls(cameraSolar, rendererSolar.domElement); controlsSolar.enableDamping = true; controlsSolar.dampingFactor = .055; controlsSolar.minDistance = 4; controlsSolar.maxDistance = 1200; controlsSolar.maxPolarAngle = Math.PI * .96;
+      createStars(); createSun(); PLANETS.forEach(createPlanet); createAsteroids(); createKuiperBelt(); createComets(); createSolarWind();
       rendererSolar.domElement.addEventListener('pointerdown', onCanvasPointerDown); rendererSolar.domElement.addEventListener('pointermove', onCanvasPointerMove);
       rendererSolar.domElement.addEventListener('dblclick', () => focusSelected());
       buildLegend(); updateSimulationPositions(); updateSelectedPanel(); resetSimulationDateInput(); animateSolar();
@@ -707,26 +814,36 @@
       planetsData.forEach(p => {
         const pos = orbitalPosition(p.cfg, simDate); p.lastPosition.copy(p.position); p.position.copy(pos); p.group.position.copy(pos);
         if (isPlaying) {
-          p.mesh.rotation.y += (p.cfg.id === 'Venus' ? -1 : 1) * .002;
+          const dir = p.cfg.id === 'Venus' ? -1 : 1;
+          p.mesh.rotation.y += dir * .002;
           if (p.group.userData.clouds) p.group.userData.clouds.rotation.y += .0025;
         }
         const distCam = cameraSolar ? cameraSolar.position.distanceTo(pos) : 140;
         const labelScale = THREE.MathUtils.clamp(distCam * 0.042, 4.2, 11.5);
         p.label.scale.set(labelScale, labelScale * 0.25, 1);
-        p.label.position.copy(pos).add(new THREE.Vector3(0, p.cfg.visual + labelScale * 0.22, 0));
+        p.label.position.copy(pos).add(new THREE.Vector3(0, effectiveBodyRadius(p.cfg) + labelScale * 0.22, 0));
         p.label.visible = showLabels;
       });
     }
 
-    function updateComets(time) { if (!cometGroup) return; cometGroup.children.forEach((g, i) => { const a = time * .000025 + g.userData.phase; g.position.set(Math.cos(a) * (65 + i * 24), Math.sin(a * .7) * 9, Math.sin(a) * (65 + i * 24)); g.rotation.y = a + Math.PI / 2; }); }
+    function updateComets(time) {
+      if (!cometGroup) return;
+      cometGroup.children.forEach((g, i) => {
+        const a = time * .000025 + g.userData.phase;
+        g.position.set(Math.cos(a) * (65 + i * 24), Math.sin(a * .7) * 9, Math.sin(a) * (65 + i * 24));
+        // Tail points away from the Sun at origin
+        g.lookAt(g.position.clone().multiplyScalar(2));
+      });
+    }
 
     function animateSolar(now) {
       animationFrame = requestAnimationFrame(animateSolar); if (!rendererSolar) return;
       const delta = Math.min(clock.getDelta(), .05);
       if (isPlaying) { simDate = new Date(simDate.getTime() + delta * DAY_MS * simSpeed / 86400); updateSimulationPositions(); }
       if (sunMesh) { sunMesh.rotation.y += delta * .035; sunGlow.material.rotation += delta * .025; }
-      if (starField) starField.rotation.y += delta * .0008;
+      if (starField) starField.rotation.y += delta * .00015;
       if (asteroidGroup) asteroidGroup.rotation.y += delta * .00012;
+      if (kuiperGroup) kuiperGroup.rotation.y += delta * .00005;
       if (solarWindGroup) { solarWindGroup.rotation.y += delta * .025; solarWindGroup.rotation.z += delta * .006; }
       updateComets(now || performance.now());
       if (autoOrbitCam && !targetCamera && !followMode) {
@@ -748,9 +865,25 @@
 
     function updateTelemetry() {
       const d = selectedId === 'Sun' ? null : planetById[selectedId]; const t = translations[currentLang];
-      document.getElementById('liveDistance').textContent = d ? d.cfg.au.toFixed(3) + ' ' + t.au : '0 ' + t.au;
-      document.getElementById('liveVelocity').textContent = d ? d.cfg.velocity.toFixed(2) + ' km/s' : '—';
-      document.getElementById('liveCoords').textContent = d ? `${d.position.x.toFixed(1)}, ${d.position.y.toFixed(1)}, ${d.position.z.toFixed(1)}` : '0, 0, 0';
+      if (!d) {
+        document.getElementById('liveDistance').textContent = '0 ' + t.au;
+        document.getElementById('liveVelocity').textContent = '—';
+        document.getElementById('liveGravityForce').textContent = '—';
+        document.getElementById('liveFlux').textContent = '—';
+        document.getElementById('liveCoords').textContent = '0, 0, 0';
+      } else {
+        const sceneR = Math.sqrt(d.position.x ** 2 + d.position.y ** 2 + d.position.z ** 2);
+        const aScene = Math.max(effectiveSemiMajorAxis(d.cfg), 1e-6);
+        const auInst = d.cfg.au * (sceneR / aScene);
+        const rMeters = auInst * AU_KM * 1000;
+        const gravForceN = (G_CONST * SUN_MASS_KG * d.cfg.massKg) / (rMeters * rMeters);
+        const fluxWm2 = SUN_LUM_W / (4 * Math.PI * rMeters * rMeters);
+        document.getElementById('liveDistance').textContent = `${auInst.toFixed(3)} ${t.au} (${(auInst * AU_KM / 1e6).toFixed(1)}M km)`;
+        document.getElementById('liveVelocity').textContent = d.cfg.velocity.toFixed(2) + ' km/s';
+        document.getElementById('liveGravityForce').textContent = gravForceN.toExponential(2) + ' N';
+        document.getElementById('liveFlux').textContent = fluxWm2.toFixed(1) + ' W/m²';
+        document.getElementById('liveCoords').textContent = `${d.position.x.toFixed(1)}, ${d.position.y.toFixed(1)}, ${d.position.z.toFixed(1)}`;
+      }
       document.getElementById('liveCamera').textContent = `${cameraSolar.position.x.toFixed(0)}, ${cameraSolar.position.y.toFixed(0)}, ${cameraSolar.position.z.toFixed(0)}`;
     }
 
@@ -770,7 +903,27 @@
       document.getElementById('selectedName').textContent = isSun ? t.sun : t.planetNames[idx];
       document.getElementById('selectedType').textContent = isSun ? t.star : t.types[idx];
       document.getElementById('selectedDescription').textContent = isSun ? t.description : t.descriptions[idx];
-      const items = [[t.radius,(cfg.r||0).toLocaleString()+' km'],[t.mass,cfg.mass],[t.gravity,cfg.gravity+' m/s²'],[t.escape,cfg.escape+' km/s'],[t.temp,cfg.temp+' °C'],[t.moons,cfg.moons],[t.atmosphere,cfg.atmos],[t.orbitPeriod,isSun?'—':cfg.period.toLocaleString()+' d'],[t.rotation,cfg.rotation]];
+      const periKm = isSun ? '—' : ((cfg.au * (1 - cfg.e) * AU_KM) / 1e6).toFixed(1) + 'M km';
+      const aphKm = isSun ? '—' : ((cfg.au * (1 + cfg.e) * AU_KM) / 1e6).toFixed(1) + 'M km';
+      const items = [
+        [t.radius,(cfg.r||0).toLocaleString()+' km'],
+        [t.eqRadius,(cfg.eqR||cfg.r||0).toLocaleString()+' km'],
+        [t.density,(cfg.density||'—')+' g/cm³'],
+        [t.mass,cfg.mass+' kg'],
+        [t.gravity,cfg.gravity+' m/s²'],
+        [t.escape,cfg.escape+' km/s'],
+        [t.temp,cfg.temp+' °C'],
+        [t.moons,cfg.moons],
+        [t.atmosphere,cfg.atmos],
+        [t.orbitPeriod,isSun?'—':cfg.period.toLocaleString()+' d'],
+        [t.rotation,cfg.rotation],
+        [t.ecc,cfg.e],
+        [t.inc,cfg.inc+'°'],
+        [t.semiMajor,isSun?'0 AU':cfg.au+' AU'],
+        [t.periAphelion,isSun?'—':`${periKm} / ${aphKm}`],
+        [t.rings,cfg.rings||'No'],
+        [t.source,'NASA/JPL J2000 (1800–2050)']
+      ];
       const box = document.getElementById('selectedStats'); box.innerHTML = '';
       items.forEach(([a, b]) => { const div = document.createElement('div'); div.className = 'stat'; const s = document.createElement('span'); s.textContent = a; const strong = document.createElement('strong'); strong.textContent = b; div.append(s, strong); box.appendChild(div); });
 
@@ -790,8 +943,10 @@
       updateTelemetry();
     }
 
-    function focusSelected() { if (!cameraSolar || !controlsSolar) return; let point = new THREE.Vector3(), radius = SUN.visual; if (selectedId !== 'Sun') { const p = planetById[selectedId]; point.copy(p.position); radius = p.cfg.visual; } const dir = new THREE.Vector3(1, .48, 1).normalize(); targetLook = point.clone(); targetCamera = point.clone().add(dir.multiplyScalar(Math.max(radius * 5.5, 10))); followMode = false; }
+    function focusSelected() { if (!cameraSolar || !controlsSolar) return; let point = new THREE.Vector3(), radius = effectiveBodyRadius(SUN); if (selectedId !== 'Sun') { const p = planetById[selectedId]; point.copy(p.position); radius = effectiveBodyRadius(p.cfg); } const dir = new THREE.Vector3(1, .48, 1).normalize(); targetLook = point.clone(); targetCamera = point.clone().add(dir.multiplyScalar(Math.max(radius * 5.5, 4))); followMode = false; }
     function setFreeCamera() { followMode = false; autoOrbitCam = false; document.getElementById('txt-autoorbit').textContent = translations[currentLang].autoOrbitOff; targetLook = new THREE.Vector3(0, 0, 0); targetCamera = new THREE.Vector3(0, 88, 172); document.getElementById('followBtn').textContent = translations[currentLang].followOff; }
+    function setTopCameraView() { followMode = false; autoOrbitCam = false; controlsSolar.target.set(0, 0, 0); targetLook = new THREE.Vector3(0, 0, 0); targetCamera = new THREE.Vector3(0, scaleMode === 'scientific' ? 980 : 320, 0.01); }
+    function setEdgeCameraView() { followMode = false; autoOrbitCam = false; controlsSolar.target.set(0, 0, 0); targetLook = new THREE.Vector3(0, 0, 0); targetCamera = new THREE.Vector3(0, 4, scaleMode === 'scientific' ? 920 : 280); }
     function toggleAutoOrbitCam() { autoOrbitCam = !autoOrbitCam; document.getElementById('txt-autoorbit').textContent = autoOrbitCam ? translations[currentLang].autoOrbitOn : translations[currentLang].autoOrbitOff; document.getElementById('btn-auto-orbit').classList.toggle('active', autoOrbitCam); }
     function toggleHudHide() { hudHidden = !hudHidden; document.documentElement.classList.toggle('hud-hidden', hudHidden); setTimeout(resizeSolar, 60); }
     function takeSnapshot() { if (!rendererSolar || !sceneSolar || !cameraSolar) return; rendererSolar.render(sceneSolar, cameraSolar); const url = rendererSolar.domElement.toDataURL('image/png'); const a = document.createElement('a'); a.download = `bilimal-solar-${selectedId.toLowerCase()}.png`; a.href = url; a.click(); }
@@ -811,7 +966,7 @@
     function setLayer(name, value) {
       if (name === 'orbits') { showOrbits = value; orbitGroup.visible = value; document.getElementById('orbitBtn').classList.toggle('active', value); }
       if (name === 'labels') { showLabels = value; labelGroup.visible = value; document.getElementById('labelsBtn').classList.toggle('active', value); }
-      if (name === 'asteroids') { showAsteroids = value; asteroidGroup.visible = value; document.getElementById('asteroidBtn').classList.toggle('active', value); }
+      if (name === 'asteroids') { showAsteroids = value; asteroidGroup.visible = value; if (kuiperGroup) kuiperGroup.visible = value; document.getElementById('asteroidBtn').classList.toggle('active', value); }
       if (name === 'stars') starField.visible = value;
       if (name === 'comets') cometGroup.visible = value;
       if (name === 'effects') { showEffects = value; solarWindGroup.visible = value; document.getElementById('effectsBtn').classList.toggle('active', value); }
@@ -820,9 +975,7 @@
     function changeDistanceScale(v) {
       distanceScale = Number(v) / 100;
       document.getElementById('scaleValue').textContent = v + '%';
-      PLANETS.forEach(cfg => { const p = planetById[cfg.id]; if (p) { p.orbit.geometry.dispose(); orbitGroup.remove(p.orbit); p.orbit = createOrbit(cfg); } });
-      if (asteroidGroup) { sceneSolar.remove(asteroidGroup); createAsteroids(); asteroidGroup.visible = showAsteroids; }
-      updateSimulationPositions();
+      rebuildOrbitsAndRadii();
     }
     function searchPlanets(query) { const box = document.getElementById('searchResults'); box.innerHTML = ''; const q = query.trim().toLowerCase(); if (!q) { box.style.display = 'none'; return; } const t = translations[currentLang]; const found = [{ id: 'Sun', name: t.sun }, ...PLANETS.map((p, i) => ({ id: p.id, name: t.planetNames[i] }))].filter(p => (p.id + ' ' + p.name).toLowerCase().includes(q)); found.forEach(p => { const b = document.createElement('button'); b.textContent = p.name; b.onclick = () => { selectPlanet(p.id); box.style.display = 'none'; document.getElementById('planetSearch').value = p.name; }; box.appendChild(b); }); box.style.display = found.length ? 'block' : 'none'; searchFirstId = found.length ? found[0].id : null; }
     function searchFirstResult() { if (searchFirstId) selectPlanet(searchFirstId); }
