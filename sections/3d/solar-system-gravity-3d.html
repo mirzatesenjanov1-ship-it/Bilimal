@@ -399,12 +399,30 @@
     const SUN = {id:'Sun',r:696340,mass:'1.989×10³⁰',gravity:274,escape:617.7,temp:5500,moons:0,au:0,period:0,rotation:'~25 d (equator)',velocity:0,e:0,inc:0,axis:7.25,color:0xffb347,visual:3.2,atmos:'H, He'};
     const DAY_MS = 86400000, J2000 = Date.UTC(2000, 0, 1, 12);
 
-    /* Visual AU mapping with a safe clearance outside the Sun so Mercury & Venus never sit inside the Sun */
+    /* Visual AU mapping with a safe clearance outside the Sun and strict Mercury < Venus < Earth ordering */
     function auToScene(au) {
       if (au <= 0) return 0;
       const sunClearance = 12.0;
       const base = sunClearance + 24.0 * Math.pow(au, 0.72);
       return base * distanceScale;
+    }
+
+    function effectiveSemiMajorAxis(cfg) {
+      const idx = PLANETS.findIndex(p => p.id === cfg.id);
+      let a = auToScene(cfg.au);
+      const minGap = 7.5 * distanceScale;
+      if (idx === 0) {
+        const minMercuryA = (SUN.visual * 2.2 + 5.0) * distanceScale;
+        a = Math.max(a, minMercuryA);
+      } else if (idx > 0) {
+        const prevCfg = PLANETS[idx - 1];
+        const prevA = effectiveSemiMajorAxis(prevCfg);
+        const prevAphelion = prevA * (1 + prevCfg.e);
+        const currPerihelionFactor = Math.max(0.5, 1 - cfg.e);
+        const requiredA = (prevAphelion + minGap) / currPerihelionFactor;
+        a = Math.max(a, requiredA);
+      }
+      return a;
     }
 
     let sceneSolar, cameraSolar, rendererSolar, controlsSolar, raycaster, mouse;
@@ -532,29 +550,31 @@
 
     function createOrbit(cfg) {
       const pts = [];
-      const a = auToScene(cfg.au), b = a * Math.sqrt(1 - cfg.e * cfg.e);
+      const a = effectiveSemiMajorAxis(cfg), b = a * Math.sqrt(1 - cfg.e * cfg.e);
       for (let i = 0; i <= 360; i++) {
         const E = i * Math.PI / 180;
-        pts.push(new THREE.Vector3(a * (Math.cos(E) - cfg.e), 0, b * Math.sin(E)));
+        pts.push(orbitalPositionFromE(cfg, E, a, b));
       }
       const geo = new THREE.BufferGeometry().setFromPoints(pts);
       const line = new THREE.Line(geo, new THREE.LineBasicMaterial({ color: 0x4f88b9, transparent: true, opacity: .34 }));
-      const node = THREE.MathUtils.degToRad(cfg.node), inc = THREE.MathUtils.degToRad(cfg.inc), peri = THREE.MathUtils.degToRad(cfg.peri);
-      line.rotation.order = 'YXZ'; line.rotation.y = node; line.rotation.x = inc; line.rotation.z = peri;
       orbitGroup.add(line);
       return line;
+    }
+
+    function orbitalPositionFromE(cfg, E, a, b) {
+      const x = a * (Math.cos(E) - cfg.e), z = b * Math.sin(E);
+      const w = THREE.MathUtils.degToRad(cfg.peri), node = THREE.MathUtils.degToRad(cfg.node), inc = THREE.MathUtils.degToRad(cfg.inc);
+      const cw = Math.cos(w), sw = Math.sin(w), co = Math.cos(node), so = Math.sin(node), ci = Math.cos(inc), si = Math.sin(inc);
+      const x1 = x * cw - z * sw, z1 = x * sw + z * cw;
+      return new THREE.Vector3(x1 * co - z1 * so * ci, x1 * so * si + z1 * co * si, z1 * ci);
     }
 
     function orbitalPosition(cfg, date) {
       const days = (date.getTime() - J2000) / DAY_MS;
       const M = THREE.MathUtils.euclideanModulo((days / cfg.period) * Math.PI * 2, Math.PI * 2);
       let E = M; for (let i = 0; i < 8; i++) E -= (E - cfg.e * Math.sin(E) - M) / (1 - cfg.e * Math.cos(E));
-      const a = auToScene(cfg.au), b = a * Math.sqrt(1 - cfg.e * cfg.e);
-      const x = a * (Math.cos(E) - cfg.e), z = b * Math.sin(E);
-      const w = THREE.MathUtils.degToRad(cfg.peri), node = THREE.MathUtils.degToRad(cfg.node), inc = THREE.MathUtils.degToRad(cfg.inc);
-      const cw = Math.cos(w), sw = Math.sin(w), co = Math.cos(node), so = Math.sin(node), ci = Math.cos(inc), si = Math.sin(inc);
-      const x1 = x * cw - z * sw, z1 = x * sw + z * cw;
-      return new THREE.Vector3(x1 * co - z1 * so * ci, x1 * so * si + z1 * co * si, z1 * ci);
+      const a = effectiveSemiMajorAxis(cfg), b = a * Math.sqrt(1 - cfg.e * cfg.e);
+      return orbitalPositionFromE(cfg, E, a, b);
     }
 
     function createSun() {
@@ -591,9 +611,11 @@
     function createAsteroids() {
       asteroidGroup = new THREE.Group();
       const count = 2600, geo = new THREE.BufferGeometry(), positions = new Float32Array(count * 3), sizes = new Float32Array(count), rand = seededRandom(7788);
-      const rMin = auToScene(2.2), rMax = auToScene(3.3);
+      const marsCfg = PLANETS[3], jupiterCfg = PLANETS[4];
+      const rMin = effectiveSemiMajorAxis(marsCfg) * (1 + marsCfg.e) + 5 * distanceScale;
+      const rMax = effectiveSemiMajorAxis(jupiterCfg) * (1 - jupiterCfg.e) - 6 * distanceScale;
       for (let i = 0; i < count; i++) {
-        const a = rand() * Math.PI * 2, r = rMin + rand() * (rMax - rMin), y = (rand() - .5) * 1.4;
+        const a = rand() * Math.PI * 2, r = rMin + rand() * Math.max(4, rMax - rMin), y = (rand() - .5) * 1.4;
         positions[i * 3] = Math.cos(a) * r; positions[i * 3 + 1] = y; positions[i * 3 + 2] = Math.sin(a) * r;
         sizes[i] = .25 + rand() * .65;
       }
