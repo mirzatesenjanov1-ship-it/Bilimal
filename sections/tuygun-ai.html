@@ -13,7 +13,7 @@
     .wrap{max-width:1380px;margin:0 auto}
     .topbar{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px 18px;margin-bottom:16px}
     .brand{display:flex;align-items:center;gap:12px}
-    .brand-icon{width:40px;height:40px;border-radius:11px;display:grid;place-items:center;border:1px solid rgba(56,189,248,.45);background:rgba(14,43,78,.8);color:var(--cyan);font-size:18px}
+    .brand-icon{width:42px;height:42px;border-radius:12px;display:grid;place-items:center;border:1px solid rgba(251,191,36,.45);background:rgba(36,27,12,.75);color:var(--gold);font-size:18px}
     .brand h1{font-size:19px;font-weight:800;letter-spacing:.2px}
     .brand p{font-size:12px;color:var(--muted);margin-top:2px}
     .top-actions{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
@@ -48,6 +48,9 @@
     .stage-caption{padding:9px 14px;font-size:12px;color:var(--muted);border-top:1px solid rgba(93,146,214,.14)}
     .player-bar{display:flex;gap:8px;flex-wrap:wrap;margin-top:13px;align-items:center}
     .voice-log{margin-top:12px;font-size:12px;color:#b8d3f2;background:#081326;border:1px solid var(--line);border-radius:10px;padding:9px 12px;display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap}
+    .ai-box{margin-top:14px;background:#081326;border:1px solid var(--line);border-radius:12px;padding:12px}
+    .ai-box-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;font-size:12px;color:var(--gold);font-weight:700}
+    .ai-reply{font-size:13px;line-height:1.55;color:#dbeafe;white-space:pre-wrap}
     .modal{display:none;position:fixed;inset:0;background:rgba(2,6,15,.78);z-index:999;align-items:center;justify-content:center;padding:16px}
     .modal.open{display:flex}
     .modal-card{width:min(560px,100%);background:var(--card);border:1px solid var(--line);border-radius:16px;padding:20px}
@@ -60,10 +63,10 @@
   <div class="wrap">
     <header class="topbar">
       <div class="brand">
-        <div class="brand-icon"><i class="fa-solid fa-wand-magic-sparkles"></i></div>
+        <div class="brand-icon"><i class="fa-solid fa-feather-pointed"></i></div>
         <div>
           <h1>Туйгун ЖИ · Анимациялуу Презентация Студиясы</h1>
-          <p>Тема → Gemini Маалымат → Жандуу Анимация Коду → Үндүү Презентация</p>
+          <p>Кыргызча үндүү агент (эркек / алгыр куш профили) · ИИ туташтырууга даяр</p>
         </div>
       </div>
       <div class="top-actions">
@@ -78,7 +81,7 @@
       <div class="stack">
         <section class="card">
           <div class="card-head">
-            <div class="card-title"><i class="fa-solid fa-bolt" style="color:var(--gold)"></i> 1. Тема → Gemini Маалымат &amp; Код</div>
+            <div class="card-title"><i class="fa-solid fa-bolt" style="color:var(--gold)"></i> 1. Тема → Маалымат &amp; Код</div>
             <span class="badge-email" id="userEmailBadge">mirzatestebesov51@gmail.com</span>
           </div>
 
@@ -95,10 +98,11 @@
               </select>
             </div>
             <div>
-              <label for="ttsModeSelect">Үн чыгаруу (TTS)</label>
-              <select id="ttsModeSelect">
-                <option value="browser" selected>Браузердик Үн</option>
-                <option value="silent">Үнсүз (Текст)</option>
+              <label for="voiceProfileSelect">Үн профили (Кыргызча)</label>
+              <select id="voiceProfileSelect" onchange="playFalconChirp(0.05)">
+                <option value="tuygun_male" selected>Туйгун — Эркек үн (Терең)</option>
+                <option value="falcon_call">Туйгун — Алгыр куш сигнал + Эркек</option>
+                <option value="silent">Үнсүз (Текст гана)</option>
               </select>
             </div>
             <div>
@@ -161,6 +165,7 @@
           <button class="btn amber" id="startDeckBtn" type="button" onclick="startVoiceDeck()"><i class="fa-solid fa-play"></i> Презентацияны баштоо (Үн менен)</button>
           <button class="btn ghost" id="stopDeckBtn" type="button" onclick="stopVoiceDeck()"><i class="fa-solid fa-stop"></i> Токтотуу</button>
           <button class="btn" id="speakCurrentBtn" type="button" onclick="speakCurrentSlide()"><i class="fa-solid fa-volume-high"></i> Учурдагыны окуу</button>
+          <button class="btn" type="button" onclick="testTuygunVoice()"><i class="fa-solid fa-feather"></i> Үндү текшерүү</button>
           <button class="btn ghost" id="nextBtn" type="button" onclick="nextSlide()">Кийинки <i class="fa-solid fa-chevron-right"></i></button>
         </div>
 
@@ -168,25 +173,30 @@
           <span id="lastHeardText">Акыркы үн буйругу: —</span>
           <span>Буйруктар: «темасына ... деп жаз», «слайд түз», «оку», «кийинки», «кабинет»</span>
         </div>
+
+        <div class="ai-box">
+          <div class="ai-box-head">
+            <span><i class="fa-solid fa-robot"></i> Туйгун ЖИ жообу (ИИ каналына даяр)</span>
+            <span id="aiBridgeStatus">Локалдык режим</span>
+          </div>
+          <div class="ai-reply" id="aiReplyText">Туйгун даяр. «Үндү текшерүү» баскычын басып үндү угуп көрүңүз же кийинки кадамда Gemini/API туташтырыңыз.</div>
+        </div>
       </section>
     </div>
   </div>
 
   <div class="modal" id="helpModal" onclick="if(event.target===this)toggleHelp(false)">
     <div class="modal-card">
-      <h3>Туйгун ЖИ — Үн менен башкаруу</h3>
+      <h3>Туйгун ЖИ — Үн профили жана башкаруу</h3>
       <ul>
-        <li>«Туйгун үнү» баскычын басып микрофонго уруксат бериңиз.</li>
-        <li>«Темасына пульсарлар деп жаз» — тема талаасын толтурат.</li>
-        <li>«Маалымат, Код жана Слайд түзүү» — жаңы слайддарды түзөт.</li>
-        <li>«Презентацияны баштоо», «Токтотуу», «Кийинки», «Мурунку», «Учурдагыны окуу».</li>
-        <li>«Кабинетти ач» — <code>/dashboard.html</code> баракчасына кайтат.</li>
+        <li><strong>Туйгун үнү:</strong> Эркектин төмөн тембри (<code>pitch: 0.76</code>) жана каалаганда алгыр куштун кыска сигнал-чырылы менен иштейт.</li>
+        <li><strong>Кыргызча тактык:</strong> Түзмөктө <code>ky-KG</code> үнү жок болсо, автоматтык түрдө жакынкы түрк/орус/англис фонетикасына өтөт; кийин сервердик TTS туташтырсаңыз, 100% так кыргызча сүйлөйт.</li>
+        <li><strong>Буйруктар:</strong> «темасына пульсарлар деп жаз», «слайд түз», «оку», «кийинки», «мурунку», «башта», «токтот», «кабинет».</li>
       </ul>
       <div class="btn-row"><button class="btn amber" type="button" onclick="toggleHelp(false)">Жабуу</button></div>
     </div>
   </div>
 
-  <script src="/assets/js/tuygun-voice.js"></script>
   <script>
     const DEFAULT_CODE = `// ctx, w, h, t (секунда), style ('orbit' | 'wave' | 'accretion')
 ctx.clearRect(0, 0, w, h);
@@ -212,6 +222,87 @@ ctx.stroke();`;
     let deckPlaying = false;
     let customDrawFn = null;
     let animTime = 0;
+    let audioCtx = null;
+
+    function getAudioCtx() {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return null;
+      if (!audioCtx) audioCtx = new AC();
+      if (audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
+      return audioCtx;
+    }
+
+    // Алгыр куштун (туйгундун) кыска сигнал-чырылы (Web Audio API)
+    function playFalconChirp(gainLevel = 0.08) {
+      const ctxA = getAudioCtx();
+      if (!ctxA) return;
+      const now = ctxA.currentTime;
+      const osc = ctxA.createOscillator();
+      const gain = ctxA.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(1650, now);
+      osc.frequency.exponentialRampToValueAtTime(2550, now + 0.07);
+      osc.frequency.exponentialRampToValueAtTime(1220, now + 0.22);
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.linearRampToValueAtTime(gainLevel, now + 0.03);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.24);
+      osc.connect(gain);
+      gain.connect(ctxA.destination);
+      osc.start(now);
+      osc.stop(now + 0.25);
+    }
+
+    function pickMaleOrClosestVoice() {
+      if (!('speechSynthesis' in window)) return null;
+      const voices = window.speechSynthesis.getVoices() || [];
+      if (!voices.length) return null;
+      const prefs = ['ky', 'kk', 'tr', 'ru', 'en'];
+      for (const prefix of prefs) {
+        const male = voices.find(v => v.lang.toLowerCase().startsWith(prefix) && /male|man|erkek|dmitry|maxim|david|mark|daniel/i.test(v.name));
+        if (male) return male;
+      }
+      for (const prefix of prefs) {
+        const anyLang = voices.find(v => v.lang.toLowerCase().startsWith(prefix));
+        if (anyLang) return anyLang;
+      }
+      return voices[0];
+    }
+
+    async function speakText(text, onDone) {
+      const profile = document.getElementById('voiceProfileSelect').value;
+      if (profile === 'silent') {
+        if (onDone) setTimeout(onDone, 1600);
+        return;
+      }
+      if (profile === 'falcon_call') {
+        playFalconChirp(0.09);
+      }
+      if (typeof window.TUYGUN_TTS_HOOK === 'function') {
+        try {
+          const handled = await window.TUYGUN_TTS_HOOK(text, { lang: 'ky-KG', profile });
+          if (handled) { if (onDone) onDone(); return; }
+        } catch (_) {}
+      }
+      if (!('speechSynthesis' in window)) {
+        if (onDone) setTimeout(onDone, 1600);
+        return;
+      }
+      window.speechSynthesis.cancel();
+      const u = new SpeechSynthesisUtterance(text);
+      const voice = pickMaleOrClosestVoice();
+      if (voice) u.voice = voice;
+      u.lang = voice?.lang || 'ky-KG';
+      u.pitch = 0.76; // Эркектин тереңирээк тембри
+      u.rate = 0.95;  // Так жана түшүнүктүү темп
+      u.onend = () => { if (onDone) onDone(); };
+      u.onerror = () => { if (onDone) onDone(); };
+      window.speechSynthesis.speak(u);
+    }
+
+    function testTuygunVoice() {
+      playFalconChirp(0.11);
+      speakText('Салам! Мен Туйгун ЖИ. Жеке кабинеттеги бөлүмдөрдү жана презентацияны үн менен башкарууга даярмын.');
+    }
 
     function buildSlidesFromTopic(topic, count) {
       const parts = ['Киришүү', 'Физикалык маңызы', 'Байкоолор жана далилдер', 'Жыйынтык', 'Келечектеги изилдөөлөр'];
@@ -226,12 +317,8 @@ ctx.stroke();`;
     }
 
     function compileDrawCode(codeText) {
-      try {
-        return new Function('ctx', 'w', 'h', 't', 'style', codeText);
-      } catch (e) {
-        console.warn('Код компиляция катасы:', e);
-        return null;
-      }
+      try { return new Function('ctx', 'w', 'h', 't', 'style', codeText); }
+      catch (_) { return null; }
     }
 
     function renderSlide() {
@@ -262,11 +349,7 @@ ctx.stroke();`;
     function addSlide() {
       const topic = document.getElementById('topicInput').value.trim() || 'Тема';
       const n = slides.length + 1;
-      slides.push({
-        title: `${topic} — ${n}-слайд`,
-        narration: `Кошумча ${n}-слайд: негизги формулалар жана мисалдар.`,
-        code: DEFAULT_CODE
-      });
+      slides.push({ title: `${topic} — ${n}-слайд`, narration: `Кошумча ${n}-слайд: негизги формулалар жана мисалдар.`, code: DEFAULT_CODE });
       currentIndex = slides.length - 1;
       renderSlide();
       speakText(`${n}-слайд кошулду.`);
@@ -283,20 +366,6 @@ ctx.stroke();`;
       speakText('Код колдонулду.');
     }
 
-    function speakText(text, onDone) {
-      const mode = document.getElementById('ttsModeSelect').value;
-      if (mode === 'silent' || !('speechSynthesis' in window)) {
-        if (onDone) setTimeout(onDone, 1800);
-        return;
-      }
-      window.speechSynthesis.cancel();
-      const u = new SpeechSynthesisUtterance(text);
-      u.lang = 'ky-KG';
-      u.onend = () => { if (onDone) onDone(); };
-      u.onerror = () => { if (onDone) onDone(); };
-      window.speechSynthesis.speak(u);
-    }
-
     function speakCurrentSlide() {
       if (!slides.length) return;
       speakText(`${slides[currentIndex].title}. ${slides[currentIndex].narration}`);
@@ -306,9 +375,7 @@ ctx.stroke();`;
       if (!slides.length) return;
       currentIndex = (currentIndex + 1) % slides.length;
       renderSlide();
-      if (deckPlaying) speakText(`${slides[currentIndex].title}. ${slides[currentIndex].narration}`, () => {
-        if (deckPlaying) nextSlide();
-      });
+      if (deckPlaying) speakText(`${slides[currentIndex].title}. ${slides[currentIndex].narration}`, () => { if (deckPlaying) nextSlide(); });
     }
 
     function prevSlide() {
@@ -342,20 +409,16 @@ ctx.stroke();`;
       a.click();
     }
 
-    function toggleHelp(open) {
-      document.getElementById('helpModal').classList.toggle('open', open);
-    }
+    function toggleHelp(open) { document.getElementById('helpModal').classList.toggle('open', open); }
 
     function setVoiceUI(active) {
       const btn = document.getElementById('voiceBtn');
-      const txt = document.getElementById('voiceBtnText');
-      const mini = document.getElementById('voiceStatusMini');
+      document.getElementById('voiceBtnText').textContent = active ? 'Туйгун үнү: ON' : 'Туйгун үнү: OFF';
       btn.classList.toggle('voice-on', active);
-      txt.textContent = active ? 'Туйгун үнү: ON' : 'Туйгун үнү: OFF';
-      mini.textContent = active ? 'Үн: угуп жатат' : 'Үн: күтүүдө';
+      document.getElementById('voiceStatusMini').textContent = active ? 'Үн: угуп жатат' : 'Үн: күтүүдө';
     }
 
-    function handleStudioVoiceCommand(raw) {
+    async function handleStudioVoiceCommand(raw) {
       const text = raw.trim();
       const lower = text.toLowerCase();
       document.getElementById('lastHeardText').textContent = `Акыркы үн буйругу: «${text}»`;
@@ -374,9 +437,16 @@ ctx.stroke();`;
       if (/оку/i.test(lower)) { speakCurrentSlide(); return true; }
       if (/башта/i.test(lower)) { startVoiceDeck(); return true; }
       if (/токтот/i.test(lower)) { stopVoiceDeck(); return true; }
-      if (/кабинет/i.test(lower)) {
-        sessionStorage.setItem('tuygun_awake', '1');
-        window.location.href = '/dashboard.html';
+      if (/кабинет/i.test(lower)) { sessionStorage.setItem('tuygun_awake', '1'); window.location.href = '/dashboard.html'; return true; }
+
+      if (typeof window.TUYGUN_AI_HOOK === 'function') {
+        document.getElementById('aiBridgeStatus').textContent = 'ИИ жооп күтүүдө...';
+        const reply = await window.TUYGUN_AI_HOOK(text);
+        document.getElementById('aiBridgeStatus').textContent = 'ИИ туташкан';
+        if (reply) {
+          document.getElementById('aiReplyText').textContent = reply;
+          speakText(reply);
+        }
         return true;
       }
       return false;
@@ -386,21 +456,14 @@ ctx.stroke();`;
     let localListening = false;
 
     function toggleStudioVoice() {
-      if (typeof window.startTuygunVoice === 'function' && typeof window.stopTuygunVoice === 'function') {
-        const next = sessionStorage.getItem('tuygun_awake') !== '1';
-        if (next) {
-          window.startTuygunVoice('ky-KG');
-          setVoiceUI(true);
-        } else {
-          window.stopTuygunVoice();
-          setVoiceUI(false);
-        }
+      const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!SR) {
+        document.getElementById('aiReplyText').textContent = 'Бул браузерде Web Speech API таанылган жок.';
         return;
       }
-      const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-      if (!SR) return;
       if (localListening) {
         localListening = false;
+        sessionStorage.setItem('tuygun_awake', '0');
         localRec?.stop();
         setVoiceUI(false);
         return;
@@ -414,13 +477,16 @@ ctx.stroke();`;
       };
       localRec.onend = () => { if (localListening) { try { localRec.start(); } catch (_) {} } };
       localListening = true;
+      sessionStorage.setItem('tuygun_awake', '1');
       localRec.start();
       setVoiceUI(true);
+      playFalconChirp(0.09);
+      speakText('Туйгун угуп жатат.');
     }
 
     window.TUYGUN_ASK_AI = async (prompt) => {
-      if (handleStudioVoiceCommand(prompt)) return '';
-      return 'Буйрукту түшүндүм, бирок тышкы ЖИ каналы туташтырыла элек.';
+      await handleStudioVoiceCommand(prompt);
+      return '';
     };
 
     const canvas = document.getElementById('animCanvas');
@@ -429,16 +495,15 @@ ctx.stroke();`;
       animTime = now * 0.001;
       const style = document.getElementById('animStyleSelect').value;
       if (customDrawFn) {
-        try { customDrawFn(ctx, canvas.width, canvas.height, animTime, style); }
-        catch (_) {}
+        try { customDrawFn(ctx, canvas.width, canvas.height, animTime, style); } catch (_) {}
       }
       requestAnimationFrame(loop);
     }
 
     window.addEventListener('DOMContentLoaded', () => {
+      if ('speechSynthesis' in window) window.speechSynthesis.getVoices();
       generatePresentation();
-      const wasAwake = sessionStorage.getItem('tuygun_awake') === '1';
-      setVoiceUI(wasAwake);
+      setVoiceUI(sessionStorage.getItem('tuygun_awake') === '1');
       requestAnimationFrame(loop);
     });
   </script>
