@@ -67,11 +67,11 @@
         <div class="brand-icon"><i class="fa-solid fa-feather-pointed"></i></div>
         <div>
           <h1>Туйгун ЖИ</h1>
-          <p>Жеке кабинет жардамчысы, видео монтаждоо жана админ жөндөөлөрү</p>
+          <p>Жеке кабинет жардамчысы жана видео монтаждоо студиясы</p>
         </div>
       </div>
       <div class="top-actions">
-        <span class="pill">VIP · Админ</span>
+        <span class="pill" id="roleBadge">Колдонуучу</span>
         <button class="btn" id="voiceBtn" type="button" onclick="toggleTuygunVoice()">
           <i class="fa-solid fa-microphone"></i>
           <span id="voiceBtnText">Туйгун үнү: OFF</span>
@@ -89,12 +89,11 @@
       <button class="tab-btn" id="tabVideo" type="button" onclick="switchTab('video')">
         <i class="fa-solid fa-film"></i> 2. Туйгун менен видео монтаждоо
       </button>
-      <button class="tab-btn" id="tabAdmin" type="button" onclick="switchTab('admin')">
+      <button class="tab-btn" id="tabAdmin" type="button" onclick="switchTab('admin')" style="display:none">
         <i class="fa-solid fa-key"></i> 3. Админ: API ачкычтар
       </button>
     </div>
 
-    <!-- 1-БӨЛҮМ: ТУЙГУН ЖЕКЕ ЖАРДАМЧЫ -->
     <section class="panel active" id="panelAssistant">
       <div class="grid-2">
         <div class="card">
@@ -142,7 +141,6 @@
       </div>
     </section>
 
-    <!-- 2-БӨЛҮМ: ТУЙГУН МЕНЕН ВИДЕО МОНТАЖДОО -->
     <section class="panel" id="panelVideo">
       <div class="grid-2">
         <div class="card">
@@ -188,12 +186,12 @@
       </div>
     </section>
 
-    <!-- 3-БӨЛҮМ: АДМИН API АЧКЫЧТАР -->
+    <!-- 3-БӨЛҮМ: АДМИН API АЧКЫЧТАР (БИР ГАНА УРУКСАТ БЕРИЛГЕН ПОЧТАГА) -->
     <section class="panel" id="panelAdmin">
       <div class="card" style="max-width:760px">
         <div class="card-title"><i class="fa-solid fa-shield-halved"></i> Админ жөндөөлөрү (API ачкычтар &amp; Сервер)</div>
         <div class="warn-box">
-          <strong>Коопсуздук:</strong> Коддун ичинде эч кандай ачкыч сакталган жок. Бул жердеги маалыматтар сиздин гана браузериңизде (<code>localStorage</code>) сакталат. Кийин Render сервериңизге туташтырсаңыз, ачкычтарды сервердин Environment Variables бөлүмүндө сактоо эң коопсуз.
+          Бул бөлүм <strong>mirzatestebesov51@gmail.com</strong> почтасына гана көрүнөт[cite: 4]. Башка колдонуучулар «1. Жардамчы» жана «2. Видео монтаждоо» бөлүмдөрүн гана колдоно алат.
         </div>
 
         <label for="adminApiBase">Бэкенд сервер дареги (Render URL — болсо)</label>
@@ -228,8 +226,34 @@
 
   <script src="/assets/js/tuygun-voice.js"></script>
   <script>
+    const ADMIN_EMAIL = 'mirzatestebesov51@gmail.com';
     const CFG_KEY = 'tuygun_admin_cfg_v1';
     let audioCtx = null;
+
+    function detectCurrentEmail() {
+      const candidates = [
+        window.CURRENT_USER_EMAIL,
+        sessionStorage.getItem('user_email'),
+        localStorage.getItem('user_email'),
+        localStorage.getItem('bilimal_user_email')
+      ];
+      const found = candidates.find(v => typeof v === 'string' && v.includes('@'));
+      return (found || '').trim().toLowerCase();
+    }
+
+    function isAdminUser() {
+      return detectCurrentEmail() === ADMIN_EMAIL.toLowerCase();
+    }
+
+    function applyAdminVisibility() {
+      const email = detectCurrentEmail();
+      const admin = isAdminUser();
+      document.getElementById('tabAdmin').style.display = admin ? 'flex' : 'none';
+      document.getElementById('roleBadge').textContent = admin ? 'VIP · Админ' : (email ? 'Колдонуучу' : 'Конок');
+      if (!admin && document.getElementById('panelAdmin').classList.contains('active')) {
+        switchTab('assistant');
+      }
+    }
 
     function getCfg() {
       try { return JSON.parse(localStorage.getItem(CFG_KEY) || '{}'); }
@@ -242,13 +266,14 @@
       if (cfg.apiBase) {
         el.textContent = `Статус: Сервер туташкан (${cfg.apiBase})`;
       } else if (cfg.geminiKey || cfg.openaiKey) {
-        el.textContent = 'Статус: Админ ачкычы сакталган (түз браузердик режим)';
+        el.textContent = 'Статус: ИИ ачкычы туташкан';
       } else {
-        el.textContent = 'Статус: Локалдык режим («3. Админ: API ачкычтар» бөлүмүнөн ачкыч киргизиңиз)';
+        el.textContent = 'Статус: Локалдык режим (ИИ ачкычы орнотула элек)';
       }
     }
 
     function saveAdminKeys() {
+      if (!isAdminUser()) return;
       const cfg = {
         apiBase: document.getElementById('adminApiBase').value.trim().replace(/\/+$/, ''),
         geminiKey: document.getElementById('adminGeminiKey').value.trim(),
@@ -262,6 +287,7 @@
     }
 
     function clearAdminKeys() {
+      if (!isAdminUser()) return;
       localStorage.removeItem(CFG_KEY);
       ['adminApiBase', 'adminGeminiKey', 'adminOpenaiKey', 'adminElevenKey', 'adminElevenVoice']
         .forEach(id => document.getElementById(id).value = '');
@@ -270,13 +296,13 @@
     }
 
     function toggleKeyVisibility() {
+      if (!isAdminUser()) return;
       ['adminGeminiKey', 'adminOpenaiKey', 'adminElevenKey'].forEach(id => {
         const el = document.getElementById(id);
         el.type = el.type === 'password' ? 'text' : 'password';
       });
     }
 
-    // ИИ көпүрөсү: адегенде сервер, жок болсо админдеги ачкыч
     window.TUYGUN_AI_HOOK = async function TUYGUN_AI_HOOK(prompt, meta = {}) {
       const cfg = getCfg();
       const provider = document.getElementById('aiProviderSelect')?.value || localStorage.getItem('tuygun_ai_provider') || 'gemini';
@@ -327,7 +353,6 @@
       return null;
     };
 
-    // ИИ үн (TTS) көпүрөсү: адегенде сервер, жок болсо ElevenLabs ачкычы, анан браузердик үн
     window.TUYGUN_TTS_HOOK = async function TUYGUN_TTS_HOOK(text, meta = {}) {
       const cfg = getCfg();
       if (cfg.apiBase) {
@@ -364,6 +389,7 @@
     };
 
     window.switchTab = function switchTab(name) {
+      if (name === 'admin' && !isAdminUser()) name = 'assistant';
       ['assistant', 'video', 'admin'].forEach(key => {
         const cap = key.charAt(0).toUpperCase() + key.slice(1);
         document.getElementById(`tab${cap}`).classList.toggle('active', key === name);
@@ -432,7 +458,7 @@
         const reply = 'Видео монтаждоо бөлүмүн ачтым.';
         addMessage(reply, 'bot'); speakText(reply); return;
       }
-      if (/админ|ачкыч/i.test(lower)) {
+      if (/админ|ачкыч/i.test(lower) && isAdminUser()) {
         switchTab('admin');
         const reply = 'Админ ачкычтар бөлүмүн ачтым.';
         addMessage(reply, 'bot'); speakText(reply); return;
@@ -468,12 +494,12 @@
           return;
         }
       } catch (e) {
-        document.getElementById('aiBridgeStatus').textContent = 'Статус: ИИ катасы — ачкычты же серверди текшериңиз';
-        addMessage('ИИден жооп алууда ката кетти. «3. Админ: API ачкычтар» бөлүмүн текшериңиз.', 'bot');
+        document.getElementById('aiBridgeStatus').textContent = 'Статус: ИИ жооп берген жок';
+        addMessage('ИИден жооп алууда ката кетти.', 'bot');
         return;
       }
 
-      const fallback = 'Азырынча ИИ ачкычы киргизиле элек. «3. Админ: API ачкычтар» бөлүмүнө кирип ачкычыңызды сактаңыз.';
+      const fallback = 'Азырынча ИИ ачкычы орнотула элек.';
       addMessage(fallback, 'bot');
       speakText(fallback);
     }
@@ -574,12 +600,15 @@
 
     window.addEventListener('DOMContentLoaded', () => {
       if ('speechSynthesis' in window) window.speechSynthesis.getVoices();
+      applyAdminVisibility();
       const cfg = getCfg();
-      document.getElementById('adminApiBase').value = cfg.apiBase || '';
-      document.getElementById('adminGeminiKey').value = cfg.geminiKey || '';
-      document.getElementById('adminOpenaiKey').value = cfg.openaiKey || '';
-      document.getElementById('adminElevenKey').value = cfg.elevenKey || '';
-      document.getElementById('adminElevenVoice').value = cfg.elevenVoice || '';
+      if (isAdminUser()) {
+        document.getElementById('adminApiBase').value = cfg.apiBase || '';
+        document.getElementById('adminGeminiKey').value = cfg.geminiKey || '';
+        document.getElementById('adminOpenaiKey').value = cfg.openaiKey || '';
+        document.getElementById('adminElevenKey').value = cfg.elevenKey || '';
+        document.getElementById('adminElevenVoice').value = cfg.elevenVoice || '';
+      }
       const savedProvider = localStorage.getItem('tuygun_ai_provider');
       if (savedProvider) document.getElementById('aiProviderSelect').value = savedProvider;
       updateBridgeStatus();
