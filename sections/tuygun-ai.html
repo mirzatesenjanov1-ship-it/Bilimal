@@ -28,7 +28,7 @@
     .btn.ghost{background:#0b172b}
     .btn.voice-on{border-color:var(--ok);box-shadow:0 0 0 2px rgba(52,211,153,.22)}
     .tabs{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:16px}
-    .tab-btn{flex:1;min-width:220px;padding:13px 18px;border-radius:14px;border:1px solid var(--line);background:var(--card-soft);color:var(--muted);font-size:14px;font-weight:800;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:10px;transition:.18s}
+    .tab-btn{flex:1;min-width:200px;padding:13px 16px;border-radius:14px;border:1px solid var(--line);background:var(--card-soft);color:var(--muted);font-size:14px;font-weight:800;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:9px;transition:.18s}
     .tab-btn.active{background:linear-gradient(135deg,#0f2a4f,#133963);border-color:var(--cyan);color:#fff;box-shadow:0 8px 26px rgba(0,0,0,.35)}
     .panel{display:none}
     .panel.active{display:block}
@@ -42,7 +42,7 @@
     .msg.bot{align-self:flex-start;background:#0d1f38;border:1px solid var(--line);color:#dbeafe}
     .msg small{display:block;font-size:10px;color:var(--muted);margin-bottom:3px;font-weight:700}
     .input-row{display:flex;gap:8px;flex-wrap:wrap}
-    input[type="text"],input[type="number"],input[type="url"],select,textarea{width:100%;background:var(--card-soft);color:var(--text);border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:13px;outline:none}
+    input[type="text"],input[type="password"],input[type="number"],input[type="url"],select,textarea{width:100%;background:var(--card-soft);color:var(--text);border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:13px;outline:none}
     input:focus,select:focus,textarea:focus{border-color:var(--cyan)}
     .input-row input{flex:1;min-width:180px}
     label{display:block;font-size:12px;color:var(--muted);margin:10px 0 5px;font-weight:600}
@@ -56,6 +56,7 @@
     .row-2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
     .btn-row{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
     .status-note{margin-top:10px;font-size:12px;color:var(--muted)}
+    .warn-box{background:rgba(245,158,11,.1);border:1px solid rgba(245,158,11,.35);color:#fde68a;padding:11px 13px;border-radius:10px;font-size:12px;line-height:1.5;margin-bottom:12px}
     @media(max-width:920px){.grid-2{grid-template-columns:1fr}.row-2{grid-template-columns:1fr}}
   </style>
 </head>
@@ -66,7 +67,7 @@
         <div class="brand-icon"><i class="fa-solid fa-feather-pointed"></i></div>
         <div>
           <h1>Туйгун ЖИ</h1>
-          <p>Жеке кабинет жардамчысы жана видео монтаждоо студиясы</p>
+          <p>Жеке кабинет жардамчысы, видео монтаждоо жана админ жөндөөлөрү</p>
         </div>
       </div>
       <div class="top-actions">
@@ -88,8 +89,12 @@
       <button class="tab-btn" id="tabVideo" type="button" onclick="switchTab('video')">
         <i class="fa-solid fa-film"></i> 2. Туйгун менен видео монтаждоо
       </button>
+      <button class="tab-btn" id="tabAdmin" type="button" onclick="switchTab('admin')">
+        <i class="fa-solid fa-key"></i> 3. Админ: API ачкычтар
+      </button>
     </div>
 
+    <!-- 1-БӨЛҮМ: ТУЙГУН ЖЕКЕ ЖАРДАМЧЫ -->
     <section class="panel active" id="panelAssistant">
       <div class="grid-2">
         <div class="card">
@@ -104,23 +109,23 @@
             <input id="assistantInput" data-voice-field="topic" type="text" placeholder="Мисалы: Физика бөлүмүн ач же суроо жазыңыз..." onkeydown="if(event.key==='Enter')sendAssistantMessage()">
             <button class="btn amber" type="button" onclick="sendAssistantMessage()"><i class="fa-solid fa-paper-plane"></i> Жөнөтүү</button>
           </div>
-          <div class="status-note" id="aiBridgeStatus">Статус: Локалдык режим (ИИ эндпоинти туташа элек)</div>
+          <div class="status-note" id="aiBridgeStatus">Статус: Текшерилүүдө...</div>
         </div>
 
         <div class="card">
-          <div class="card-title"><i class="fa-solid fa-sliders"></i> Үн жөндөөлөрү &amp; буйруктар</div>
+          <div class="card-title"><i class="fa-solid fa-sliders"></i> ИИ тандоо &amp; үн жөндөөлөрү</div>
+          <label for="aiProviderSelect">Кайсы ИИ жооп берсин?</label>
+          <select id="aiProviderSelect" onchange="localStorage.setItem('tuygun_ai_provider', this.value)">
+            <option value="gemini" selected>Gemini (негизги)</option>
+            <option value="openai">OpenAI (резерв / кошумча)</option>
+          </select>
+
           <label for="voiceProfileSelect">Туйгундун үн профили</label>
           <select id="voiceProfileSelect">
             <option value="tuygun_male" selected>Эркек үн (терең, так темп)</option>
             <option value="falcon_call">Алгыр куш сигнал + Эркек үн</option>
             <option value="silent">Үнсүз (текст гана)</option>
           </select>
-
-          <label for="apiBaseInput">ИИ сервер эндпоинти (Render / Worker URL)</label>
-          <div class="input-row">
-            <input id="apiBaseInput" type="url" placeholder="https://сиздин-сервер.onrender.com">
-            <button class="btn ghost" type="button" onclick="saveApiEndpoint()">Сактоо</button>
-          </div>
 
           <div class="btn-row" style="margin-bottom:14px">
             <button class="btn ghost" type="button" onclick="testVoice()"><i class="fa-solid fa-volume-high"></i> Үндү текшерүү</button>
@@ -137,6 +142,7 @@
       </div>
     </section>
 
+    <!-- 2-БӨЛҮМ: ТУЙГУН МЕНЕН ВИДЕО МОНТАЖДОО -->
     <section class="panel" id="panelVideo">
       <div class="grid-2">
         <div class="card">
@@ -181,64 +187,188 @@
         </div>
       </div>
     </section>
+
+    <!-- 3-БӨЛҮМ: АДМИН API АЧКЫЧТАР -->
+    <section class="panel" id="panelAdmin">
+      <div class="card" style="max-width:760px">
+        <div class="card-title"><i class="fa-solid fa-shield-halved"></i> Админ жөндөөлөрү (API ачкычтар &amp; Сервер)</div>
+        <div class="warn-box">
+          <strong>Коопсуздук:</strong> Коддун ичинде эч кандай ачкыч сакталган жок. Бул жердеги маалыматтар сиздин гана браузериңизде (<code>localStorage</code>) сакталат. Кийин Render сервериңизге туташтырсаңыз, ачкычтарды сервердин Environment Variables бөлүмүндө сактоо эң коопсуз.
+        </div>
+
+        <label for="adminApiBase">Бэкенд сервер дареги (Render URL — болсо)</label>
+        <input id="adminApiBase" type="url" placeholder="https://tuygun-backend.onrender.com">
+
+        <label for="adminGeminiKey">Gemini API ачкычы (Google AI Studio)</label>
+        <input id="adminGeminiKey" type="password" placeholder="AIza...">
+
+        <label for="adminOpenaiKey">OpenAI API ачкычы (милдеттүү эмес)</label>
+        <input id="adminOpenaiKey" type="password" placeholder="sk-...">
+
+        <div class="row-2">
+          <div>
+            <label for="adminElevenKey">ElevenLabs API ачкычы (ИИ үнү үчүн)</label>
+            <input id="adminElevenKey" type="password" placeholder="sk_...">
+          </div>
+          <div>
+            <label for="adminElevenVoice">ElevenLabs Voice ID (эркек үн)</label>
+            <input id="adminElevenVoice" type="text" placeholder="Мисалы: pNInz6obpgDQGcFmaJgB">
+          </div>
+        </div>
+
+        <div class="btn-row">
+          <button class="btn ok" type="button" onclick="saveAdminKeys()"><i class="fa-solid fa-floppy-disk"></i> Сактоо</button>
+          <button class="btn ghost" type="button" onclick="toggleKeyVisibility()"><i class="fa-regular fa-eye"></i> Көрсөтүү / Жашыруу</button>
+          <button class="btn ghost" type="button" onclick="clearAdminKeys()"><i class="fa-solid fa-trash"></i> Тазалоо</button>
+        </div>
+        <div class="status-note" id="adminSaveStatus">Ачкычтар азырынча сактала элек.</div>
+      </div>
+    </section>
   </div>
 
   <script src="/assets/js/tuygun-voice.js"></script>
   <script>
-    const API_STORAGE_KEY = 'tuygun_api_base_url';
+    const CFG_KEY = 'tuygun_admin_cfg_v1';
     let audioCtx = null;
 
-    function getApiBase() {
-      return (localStorage.getItem(API_STORAGE_KEY) || window.TUYGUN_API_BASE || '').trim().replace(/\/+$/, '');
+    function getCfg() {
+      try { return JSON.parse(localStorage.getItem(CFG_KEY) || '{}'); }
+      catch (_) { return {}; }
     }
 
-    function saveApiEndpoint() {
-      const input = document.getElementById('apiBaseInput');
-      const clean = (input.value || '').trim().replace(/\/+$/, '');
-      localStorage.setItem(API_STORAGE_KEY, clean);
-      document.getElementById('aiBridgeStatus').textContent = clean
-        ? `Статус: ИИ эндпоинти сакталды (${clean})`
-        : 'Статус: Локалдык режим (ИИ эндпоинти туташа элек)';
+    function updateBridgeStatus() {
+      const cfg = getCfg();
+      const el = document.getElementById('aiBridgeStatus');
+      if (cfg.apiBase) {
+        el.textContent = `Статус: Сервер туташкан (${cfg.apiBase})`;
+      } else if (cfg.geminiKey || cfg.openaiKey) {
+        el.textContent = 'Статус: Админ ачкычы сакталган (түз браузердик режим)';
+      } else {
+        el.textContent = 'Статус: Локалдык режим («3. Админ: API ачкычтар» бөлүмүнөн ачкыч киргизиңиз)';
+      }
     }
 
-    window.TUYGUN_AI_HOOK = async function TUYGUN_AI_HOOK(prompt, meta = {}) {
-      const base = getApiBase();
-      if (!base) return null;
-      const res = await fetch(`${base}/api/tuygun/chat`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ message: prompt, language: meta.lang || 'ky', page: window.location.pathname })
+    function saveAdminKeys() {
+      const cfg = {
+        apiBase: document.getElementById('adminApiBase').value.trim().replace(/\/+$/, ''),
+        geminiKey: document.getElementById('adminGeminiKey').value.trim(),
+        openaiKey: document.getElementById('adminOpenaiKey').value.trim(),
+        elevenKey: document.getElementById('adminElevenKey').value.trim(),
+        elevenVoice: document.getElementById('adminElevenVoice').value.trim()
+      };
+      localStorage.setItem(CFG_KEY, JSON.stringify(cfg));
+      document.getElementById('adminSaveStatus').textContent = 'Жөндөөлөр ийгиликтүү сакталды.';
+      updateBridgeStatus();
+    }
+
+    function clearAdminKeys() {
+      localStorage.removeItem(CFG_KEY);
+      ['adminApiBase', 'adminGeminiKey', 'adminOpenaiKey', 'adminElevenKey', 'adminElevenVoice']
+        .forEach(id => document.getElementById(id).value = '');
+      document.getElementById('adminSaveStatus').textContent = 'Бардык ачкычтар тазаланды.';
+      updateBridgeStatus();
+    }
+
+    function toggleKeyVisibility() {
+      ['adminGeminiKey', 'adminOpenaiKey', 'adminElevenKey'].forEach(id => {
+        const el = document.getElementById(id);
+        el.type = el.type === 'password' ? 'text' : 'password';
       });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const data = await res.json();
-      return String(data.reply || data.text || data.answer || '').trim();
+    }
+
+    // ИИ көпүрөсү: адегенде сервер, жок болсо админдеги ачкыч
+    window.TUYGUN_AI_HOOK = async function TUYGUN_AI_HOOK(prompt, meta = {}) {
+      const cfg = getCfg();
+      const provider = document.getElementById('aiProviderSelect')?.value || localStorage.getItem('tuygun_ai_provider') || 'gemini';
+      const systemText = 'Сен BiliMal жеке кабинетиндеги Туйгун аттуу ЖИ жардамчысысың. Кыска, так, сылык жана кыргызча жооп бер.';
+
+      if (cfg.apiBase) {
+        const res = await fetch(`${cfg.apiBase}/api/tuygun/chat`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ message: prompt, provider, language: meta.lang || 'ky', page: window.location.pathname })
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        return String(data.reply || data.text || '').trim();
+      }
+
+      if (provider === 'openai' && cfg.openaiKey) {
+        const res = await fetch('https://api.openai.com/v1/chat/completions', {
+          method: 'POST',
+          headers: { 'Authorization': `Bearer ${cfg.openaiKey}`, 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            model: 'gpt-4o-mini',
+            messages: [{ role: 'system', content: systemText }, { role: 'user', content: prompt }],
+            temperature: 0.6
+          })
+        });
+        if (!res.ok) throw new Error(`OpenAI HTTP ${res.status}`);
+        const data = await res.json();
+        return (data.choices?.[0]?.message?.content || '').trim();
+      }
+
+      if (cfg.geminiKey) {
+        const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(cfg.geminiKey)}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            system_instruction: { parts: [{ text: systemText }] },
+            contents: [{ role: 'user', parts: [{ text: prompt }] }],
+            generationConfig: { temperature: 0.6, maxOutputTokens: 450 }
+          })
+        });
+        if (!res.ok) throw new Error(`Gemini HTTP ${res.status}`);
+        const data = await res.json();
+        const parts = data.candidates?.[0]?.content?.parts || [];
+        return parts.map(p => p.text || '').join('').trim();
+      }
+
+      return null;
     };
 
+    // ИИ үн (TTS) көпүрөсү: адегенде сервер, жок болсо ElevenLabs ачкычы, анан браузердик үн
     window.TUYGUN_TTS_HOOK = async function TUYGUN_TTS_HOOK(text, meta = {}) {
-      const base = getApiBase();
-      if (!base) return false;
-      const res = await fetch(`${base}/api/tuygun/tts`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ text, lang: meta.lang || 'ky-KG', profile: meta.profile || 'tuygun_male' })
-      });
-      if (!res.ok) return false;
-      const ct = res.headers.get('content-type') || '';
-      if (ct.includes('audio/')) {
-        const blob = await res.blob();
-        return { audioUrl: URL.createObjectURL(blob) };
+      const cfg = getCfg();
+      if (cfg.apiBase) {
+        try {
+          const res = await fetch(`${cfg.apiBase}/api/tuygun/tts`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ text, lang: meta.lang || 'ky-KG', profile: meta.profile || 'tuygun_male' })
+          });
+          if (res.ok) {
+            const blob = await res.blob();
+            return { audioUrl: URL.createObjectURL(blob) };
+          }
+        } catch (_) {}
       }
-      const data = await res.json();
-      if (data.audioUrl || data.audioBase64) return data;
+      if (cfg.elevenKey && cfg.elevenVoice) {
+        try {
+          const res = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(cfg.elevenVoice)}`, {
+            method: 'POST',
+            headers: { 'xi-api-key': cfg.elevenKey, 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              text,
+              model_id: 'eleven_multilingual_v2',
+              voice_settings: { stability: 0.55, similarity_boost: 0.8 }
+            })
+          });
+          if (res.ok) {
+            const blob = await res.blob();
+            return { audioUrl: URL.createObjectURL(blob) };
+          }
+        } catch (_) {}
+      }
       return false;
     };
 
     window.switchTab = function switchTab(name) {
-      const isAssistant = name === 'assistant';
-      document.getElementById('tabAssistant').classList.toggle('active', isAssistant);
-      document.getElementById('tabVideo').classList.toggle('active', !isAssistant);
-      document.getElementById('panelAssistant').classList.toggle('active', isAssistant);
-      document.getElementById('panelVideo').classList.toggle('active', !isAssistant);
+      ['assistant', 'video', 'admin'].forEach(key => {
+        const cap = key.charAt(0).toUpperCase() + key.slice(1);
+        document.getElementById(`tab${cap}`).classList.toggle('active', key === name);
+        document.getElementById(`panel${cap}`).classList.toggle('active', key === name);
+      });
     };
 
     function playFalconChirp(level = 0.08) {
@@ -302,6 +432,11 @@
         const reply = 'Видео монтаждоо бөлүмүн ачтым.';
         addMessage(reply, 'bot'); speakText(reply); return;
       }
+      if (/админ|ачкыч/i.test(lower)) {
+        switchTab('admin');
+        const reply = 'Админ ачкычтар бөлүмүн ачтым.';
+        addMessage(reply, 'bot'); speakText(reply); return;
+      }
       if (/жардамчы/i.test(lower)) {
         switchTab('assistant');
         const reply = 'Жеке жардамчы бөлүмүнө өттүм.';
@@ -323,19 +458,22 @@
         window.location.href = '/sections/labs.html'; return;
       }
 
-      if (getApiBase()) {
-        document.getElementById('aiBridgeStatus').textContent = 'Статус: ИИ жооп берип жатат...';
-        try {
-          const reply = await window.TUYGUN_AI_HOOK(text, { lang: 'ky' });
-          document.getElementById('aiBridgeStatus').textContent = 'Статус: ИИ эндпоинти туташкан';
-          if (reply) { addMessage(reply, 'bot'); speakText(reply); return; }
-        } catch (_) {
-          document.getElementById('aiBridgeStatus').textContent = 'Статус: ИИ туташууда ката';
-          addMessage('Серверден жооп алууда ката кетти.', 'bot'); return;
+      document.getElementById('aiBridgeStatus').textContent = 'Статус: ИИ жооп берип жатат...';
+      try {
+        const reply = await window.TUYGUN_AI_HOOK(text, { lang: 'ky' });
+        updateBridgeStatus();
+        if (reply) {
+          addMessage(reply, 'bot');
+          speakText(reply);
+          return;
         }
+      } catch (e) {
+        document.getElementById('aiBridgeStatus').textContent = 'Статус: ИИ катасы — ачкычты же серверди текшериңиз';
+        addMessage('ИИден жооп алууда ката кетти. «3. Админ: API ачкычтар» бөлүмүн текшериңиз.', 'bot');
+        return;
       }
 
-      const fallback = 'Буйрукту кабыл алдым. Суроолорго толук жооп алуу үчүн жогоруда ИИ сервер эндпоинтин сактаңыз.';
+      const fallback = 'Азырынча ИИ ачкычы киргизиле элек. «3. Админ: API ачкычтар» бөлүмүнө кирип ачкычыңызды сактаңыз.';
       addMessage(fallback, 'bot');
       speakText(fallback);
     }
@@ -436,11 +574,15 @@
 
     window.addEventListener('DOMContentLoaded', () => {
       if ('speechSynthesis' in window) window.speechSynthesis.getVoices();
-      const savedBase = getApiBase();
-      if (savedBase) {
-        document.getElementById('apiBaseInput').value = savedBase;
-        document.getElementById('aiBridgeStatus').textContent = `Статус: ИИ эндпоинти туташкан (${savedBase})`;
-      }
+      const cfg = getCfg();
+      document.getElementById('adminApiBase').value = cfg.apiBase || '';
+      document.getElementById('adminGeminiKey').value = cfg.geminiKey || '';
+      document.getElementById('adminOpenaiKey').value = cfg.openaiKey || '';
+      document.getElementById('adminElevenKey').value = cfg.elevenKey || '';
+      document.getElementById('adminElevenVoice').value = cfg.elevenVoice || '';
+      const savedProvider = localStorage.getItem('tuygun_ai_provider');
+      if (savedProvider) document.getElementById('aiProviderSelect').value = savedProvider;
+      updateBridgeStatus();
       const wasAwake = sessionStorage.getItem('tuygun_awake') === '1';
       setVoiceUI(wasAwake);
       if (wasAwake) {
