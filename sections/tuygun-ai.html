@@ -20,7 +20,7 @@
     .brand h1{font-size:19px;font-weight:800}
     .brand p{font-size:12px;color:var(--muted);margin-top:2px}
     .top-actions{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
-    .pill{border-radius:999px;padding:8px 13px;font-size:12px;font-weight:700;border:1px solid rgba(251,191,36,.45);background:rgba(69,43,8,.55);color:var(--gold)}
+    .pill{border-radius:999px;padding:8px 13px;font-size:12px;font-weight:700;border:1px solid rgba(251,191,36,.45);background:rgba(69,43,8,.55);color:var(--gold);cursor:pointer}
     .btn{border:1px solid var(--line);background:#12233d;color:var(--text);border-radius:10px;padding:9px 14px;font-size:13px;font-weight:700;cursor:pointer;display:inline-flex;align-items:center;gap:7px;text-decoration:none;transition:.18s}
     .btn:hover{border-color:var(--cyan);transform:translateY(-1px)}
     .btn.amber{background:linear-gradient(135deg,#d97706,#f59e0b);border-color:#fcd34d;color:#08101e}
@@ -71,7 +71,7 @@
         </div>
       </div>
       <div class="top-actions">
-        <span class="pill" id="roleBadge">Колдонуучу</span>
+        <button class="pill" id="roleBadge" type="button" onclick="promptAdminEmail()" title="Админ почтаны текшерүү">Колдонуучу</button>
         <button class="btn" id="voiceBtn" type="button" onclick="toggleTuygunVoice()">
           <i class="fa-solid fa-microphone"></i>
           <span id="voiceBtnText">Туйгун үнү: OFF</span>
@@ -186,12 +186,11 @@
       </div>
     </section>
 
-    <!-- 3-БӨЛҮМ: АДМИН API АЧКЫЧТАР (БИР ГАНА УРУКСАТ БЕРИЛГЕН ПОЧТАГА) -->
     <section class="panel" id="panelAdmin">
       <div class="card" style="max-width:760px">
         <div class="card-title"><i class="fa-solid fa-shield-halved"></i> Админ жөндөөлөрү (API ачкычтар &amp; Сервер)</div>
         <div class="warn-box">
-          Бул бөлүм <strong>mirzatestebesov51@gmail.com</strong> почтасына гана көрүнөт[cite: 4]. Башка колдонуучулар «1. Жардамчы» жана «2. Видео монтаждоо» бөлүмдөрүн гана колдоно алат.
+          Бул бөлүм <strong>mirzatestebesov51@gmail.com</strong> почтасына гана көрүнөт. Башка колдонуучулар «1. Жардамчы» жана «2. Видео монтаждоо» бөлүмдөрүн гана колдоно алат.
         </div>
 
         <label for="adminApiBase">Бэкенд сервер дареги (Render URL — болсо)</label>
@@ -228,21 +227,56 @@
   <script>
     const ADMIN_EMAIL = 'mirzatestebesov51@gmail.com';
     const CFG_KEY = 'tuygun_admin_cfg_v1';
+    const AUTH_EMAIL_KEY = 'tuygun_verified_email_v1';
     let audioCtx = null;
 
+    function extractEmailFromValue(raw) {
+      if (!raw) return '';
+      if (typeof raw === 'string') {
+        const trimmed = raw.trim();
+        if (trimmed.includes('@') && !trimmed.startsWith('{')) return trimmed.toLowerCase();
+        try {
+          const parsed = JSON.parse(trimmed);
+          return extractEmailFromValue(parsed);
+        } catch (_) {
+          return '';
+        }
+      }
+      if (typeof raw === 'object') {
+        return String(raw.email || raw.user_email || raw.user?.email || '').trim().toLowerCase();
+      }
+      return '';
+    }
+
     function detectCurrentEmail() {
-      const candidates = [
-        window.CURRENT_USER_EMAIL,
-        sessionStorage.getItem('user_email'),
-        localStorage.getItem('user_email'),
-        localStorage.getItem('bilimal_user_email')
+      const keys = [
+        'user_email', 'email', 'bilimal_user_email', 'bilimal_email',
+        'current_user_email', 'bilimal_user', 'currentUser', 'user',
+        'firebase_user', 'mugalim_user', AUTH_EMAIL_KEY
       ];
-      const found = candidates.find(v => typeof v === 'string' && v.includes('@'));
-      return (found || '').trim().toLowerCase();
+      if (typeof window.CURRENT_USER_EMAIL === 'string' && window.CURRENT_USER_EMAIL.includes('@')) {
+        return window.CURRENT_USER_EMAIL.trim().toLowerCase();
+      }
+      for (const store of [sessionStorage, localStorage]) {
+        for (const k of keys) {
+          const found = extractEmailFromValue(store.getItem(k));
+          if (found.includes('@')) return found;
+        }
+      }
+      return '';
     }
 
     function isAdminUser() {
       return detectCurrentEmail() === ADMIN_EMAIL.toLowerCase();
+    }
+
+    function hydrateAdminInputs() {
+      const cfg = getCfg();
+      document.getElementById('adminApiBase').value = cfg.apiBase || '';
+      document.getElementById('adminGeminiKey').value = cfg.geminiKey || '';
+      document.getElementById('adminOpenaiKey').value = cfg.openaiKey || '';
+      document.getElementById('adminElevenKey').value = cfg.elevenKey || '';
+      document.getElementById('adminElevenVoice').value = cfg.elevenVoice || '';
     }
 
     function applyAdminVisibility() {
@@ -250,8 +284,28 @@
       const admin = isAdminUser();
       document.getElementById('tabAdmin').style.display = admin ? 'flex' : 'none';
       document.getElementById('roleBadge').textContent = admin ? 'VIP · Админ' : (email ? 'Колдонуучу' : 'Конок');
-      if (!admin && document.getElementById('panelAdmin').classList.contains('active')) {
+      if (admin) {
+        hydrateAdminInputs();
+      } else if (document.getElementById('panelAdmin').classList.contains('active')) {
         switchTab('assistant');
+      }
+    }
+
+    function promptAdminEmail() {
+      if (isAdminUser()) {
+        switchTab('admin');
+        return;
+      }
+      const entered = window.prompt('Админ панелди ачуу үчүн электрондук почтаңызды киргизиңиз:');
+      if (!entered) return;
+      const clean = entered.trim().toLowerCase();
+      if (clean === ADMIN_EMAIL.toLowerCase()) {
+        sessionStorage.setItem(AUTH_EMAIL_KEY, clean);
+        localStorage.setItem(AUTH_EMAIL_KEY, clean);
+        applyAdminVisibility();
+        switchTab('admin');
+      } else {
+        window.alert('Бул почтага админ укугу берилген эмес.');
       }
     }
 
@@ -601,14 +655,6 @@
     window.addEventListener('DOMContentLoaded', () => {
       if ('speechSynthesis' in window) window.speechSynthesis.getVoices();
       applyAdminVisibility();
-      const cfg = getCfg();
-      if (isAdminUser()) {
-        document.getElementById('adminApiBase').value = cfg.apiBase || '';
-        document.getElementById('adminGeminiKey').value = cfg.geminiKey || '';
-        document.getElementById('adminOpenaiKey').value = cfg.openaiKey || '';
-        document.getElementById('adminElevenKey').value = cfg.elevenKey || '';
-        document.getElementById('adminElevenVoice').value = cfg.elevenVoice || '';
-      }
       const savedProvider = localStorage.getItem('tuygun_ai_provider');
       if (savedProvider) document.getElementById('aiProviderSelect').value = savedProvider;
       updateBridgeStatus();
