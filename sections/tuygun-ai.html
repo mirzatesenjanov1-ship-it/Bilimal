@@ -20,7 +20,7 @@
     .brand h1{font-size:19px;font-weight:800}
     .brand p{font-size:12px;color:var(--muted);margin-top:2px}
     .top-actions{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
-    .pill{border-radius:999px;padding:8px 13px;font-size:12px;font-weight:700;border:1px solid rgba(251,191,36,.45);background:rgba(69,43,8,.55);color:var(--gold)}
+    .pill{border-radius:999px;padding:8px 13px;font-size:12px;font-weight:700;border:1px solid rgba(251,191,36,.45);background:rgba(69,43,8,.55);color:var(--gold);cursor:pointer}
     .btn{border:1px solid var(--line);background:#12233d;color:var(--text);border-radius:10px;padding:9px 14px;font-size:13px;font-weight:700;cursor:pointer;display:inline-flex;align-items:center;gap:7px;text-decoration:none;transition:.18s}
     .btn:hover{border-color:var(--cyan);transform:translateY(-1px)}
     .btn.amber{background:linear-gradient(135deg,#d97706,#f59e0b);border-color:#fcd34d;color:#08101e}
@@ -58,7 +58,7 @@
     .status-note{margin-top:10px;font-size:12px;color:var(--muted)}
     .warn-box{background:rgba(245,158,11,.1);border:1px solid rgba(245,158,11,.35);color:#fde68a;padding:11px 13px;border-radius:10px;font-size:12px;line-height:1.5;margin-bottom:12px}
     .err-text{color:var(--danger);font-size:12px;margin-top:8px}
-    .ok-text{color:var(--ok);font-size:12px;margin-top:8px}
+    .step-badge{display:inline-block;font-size:11px;font-weight:700;color:var(--cyan);background:#091b33;border:1px solid rgba(56,189,248,.35);padding:3px 9px;border-radius:999px;margin-bottom:8px}
     @media(max-width:920px){.grid-2{grid-template-columns:1fr}.row-2{grid-template-columns:1fr}}
   </style>
 </head>
@@ -73,7 +73,7 @@
         </div>
       </div>
       <div class="top-actions">
-        <span class="pill" id="roleBadge">Текшерилүүдө...</span>
+        <button class="pill" id="roleBadge" type="button" onclick="openAdminGate()" title="Админ кирүү">Колдонуучу</button>
         <button class="btn" id="voiceBtn" type="button" onclick="toggleTuygunVoice()">
           <i class="fa-solid fa-microphone"></i>
           <span id="voiceBtnText">Туйгун үнү: OFF</span>
@@ -96,7 +96,7 @@
       </button>
     </div>
 
-    <!-- 1-БӨЛҮМ: ТУЙГУН ЖЕКЕ ЖАРДАМЧЫ -->
+    <!-- 1-БӨЛҮМ -->
     <section class="panel active" id="panelAssistant">
       <div class="grid-2">
         <div class="card">
@@ -144,7 +144,7 @@
       </div>
     </section>
 
-    <!-- 2-БӨЛҮМ: ТУЙГУН МЕНЕН ВИДЕО МОНТАЖДОО -->
+    <!-- 2-БӨЛҮМ -->
     <section class="panel" id="panelVideo">
       <div class="grid-2">
         <div class="card">
@@ -190,29 +190,42 @@
       </div>
     </section>
 
-    <!-- 3-БӨЛҮМ: АДМИН (FIREBASE AUTH + REALTIME DATABASE) -->
+    <!-- 3-БӨЛҮМ: АДМИН (2 КАДАМДУУ КИРҮҮ) -->
     <section class="panel" id="panelAdmin">
-      <!-- 3A: Коопсуздук үчүн почта + пароль менен кайра ырастоо -->
-      <div class="card" id="adminAuthGate" style="max-width:460px">
-        <div class="card-title"><i class="fa-solid fa-lock"></i> Админ панелге кирүү</div>
+      <!-- 1-кадам: Электрондук почта -->
+      <div class="card" id="stepEmailCard" style="max-width:460px">
+        <span class="step-badge">1-КАДАМ · ПОЧТА</span>
+        <div class="card-title"><i class="fa-solid fa-envelope"></i> Админ электрондук почтасы</div>
         <div class="warn-box">
-          Коопсуздук үчүн Firebase'деги электрондук почтаңызды жана паролуңузду жазып кириңиз. Пароль коддо сакталбайт — Firebase Authentication тарабынан текшерилет.
+          Админ панелге <strong>mirzatestebesov51@gmail.com</strong> почтасы гана байланган.
         </div>
-        <label for="adminLoginEmail">Электрондук почта</label>
-        <input id="adminLoginEmail" type="email" placeholder="mirzatestebesov51@gmail.com">
-        <label for="adminLoginPassword">Пароль</label>
-        <input id="adminLoginPassword" type="password" placeholder="••••••••" onkeydown="if(event.key==='Enter')verifyAdminLogin()">
+        <label for="adminEmailInput">Электрондук почта</label>
+        <input id="adminEmailInput" type="email" placeholder="mirzatestebesov51@gmail.com" onkeydown="if(event.key==='Enter')submitAdminEmail()">
         <div class="btn-row">
-          <button class="btn ok" type="button" onclick="verifyAdminLogin()"><i class="fa-solid fa-right-to-bracket"></i> Кирүү</button>
+          <button class="btn amber" type="button" onclick="submitAdminEmail()"><i class="fa-solid fa-arrow-right"></i> Улантуу</button>
         </div>
-        <div id="adminLoginMsg" class="err-text"></div>
+        <div id="emailStepMsg" class="err-text"></div>
       </div>
 
-      <!-- 3B: Ырасталгандан кийин ачыла турган API ачкычтар панели -->
+      <!-- 2-кадам: Пароль (Firebase Auth) -->
+      <div class="card" id="stepPasswordCard" style="max-width:460px;display:none">
+        <span class="step-badge">2-КАДАМ · ПАРОЛЬ</span>
+        <div class="card-title"><i class="fa-solid fa-lock"></i> Пароль менен ырастоо</div>
+        <div class="status-note" id="confirmedEmailNote" style="margin-bottom:8px"></div>
+        <label for="adminPasswordInput">Пароль</label>
+        <input id="adminPasswordInput" type="password" placeholder="••••••••" onkeydown="if(event.key==='Enter')submitAdminPassword()">
+        <div class="btn-row">
+          <button class="btn ok" type="button" onclick="submitAdminPassword()"><i class="fa-solid fa-right-to-bracket"></i> Кирүү</button>
+          <button class="btn ghost" type="button" onclick="backToEmailStep()">Почтаны өзгөртүү</button>
+        </div>
+        <div id="passwordStepMsg" class="err-text"></div>
+      </div>
+
+      <!-- API ачкычтар панели -->
       <div class="card" id="adminKeysCard" style="max-width:760px;display:none">
         <div class="card-title"><i class="fa-solid fa-shield-halved"></i> Админ жөндөөлөрү (API ачкычтар &amp; Сервер)</div>
         <div class="warn-box">
-          Бул бөлүм <strong>mirzatestebesov51@gmail.com</strong> аккаунтуна гана ачык. Сакталган жөндөөлөр Firebase Realtime Database (<code>/tuygun_config</code>) ичинде сакталат.
+          <strong>mirzatestebesov51@gmail.com</strong> ырасталды. Жөндөөлөр Firebase Realtime Database (<code>/tuygun_config</code>) ичинде сакталат.
         </div>
 
         <label for="adminApiBase">Бэкенд сервер дареги (Render URL — болсо)</label>
@@ -245,7 +258,6 @@
     </section>
   </div>
 
-  <!-- Firebase Compat SDK (Auth + Realtime Database) -->
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
@@ -255,7 +267,7 @@
     const ADMIN_EMAIL = 'mirzatestebesov51@gmail.com';
     const CFG_KEY = 'tuygun_admin_cfg_v1';
 
-    // МААНИЛҮҮ: бул жерге dashboard.html ичиндеги firebaseConfig'иңизди толук коюңуз
+    // dashboard.html ичиндеги firebaseConfig'иңизди бул жерге коюңуз
     const FIREBASE_CONFIG = {
       apiKey: "БУЛ_ЖЕРГЕ_FIREBASE_API_KEY",
       authDomain: "kyz-kuumay-game.firebaseapp.com",
@@ -266,18 +278,15 @@
     let fbAuth = null;
     let fbDb = null;
     let currentUser = null;
+    let emailStepPassed = false;
     let adminUnlocked = false;
     let audioCtx = null;
 
     function initFirebase() {
       if (!window.firebase) return;
-      if (!firebase.apps.length) {
-        firebase.initializeApp(FIREBASE_CONFIG);
-      }
+      if (!firebase.apps.length) firebase.initializeApp(FIREBASE_CONFIG);
       fbAuth = firebase.auth();
       fbDb = firebase.database();
-
-      // Сессияны браузерде сактоо — dashboard.html -> tuygun-ai.html өткөндө автоматтык ачылат
       fbAuth.setPersistence(firebase.auth.Auth.Persistence.LOCAL).catch(() => {});
 
       fbAuth.onAuthStateChanged(async (user) => {
@@ -285,63 +294,96 @@
         const email = (user?.email || '').trim().toLowerCase();
         const isAdmin = email === ADMIN_EMAIL.toLowerCase();
 
-        document.getElementById('tabAdmin').style.display = isAdmin ? 'flex' : 'none';
-        document.getElementById('roleBadge').textContent = isAdmin
-          ? 'VIP · Админ'
-          : (email ? email : 'Конок');
-
+        document.getElementById('roleBadge').textContent = isAdmin ? 'VIP · Админ' : (email ? email : 'Колдонуучу');
         if (isAdmin) {
-          document.getElementById('adminLoginEmail').value = email;
           await loadConfigFromFirebase();
         } else {
           adminUnlocked = false;
-          document.getElementById('adminAuthGate').style.display = 'block';
-          document.getElementById('adminKeysCard').style.display = 'none';
-          if (document.getElementById('panelAdmin').classList.contains('active')) {
-            switchTab('assistant');
-          }
         }
         updateBridgeStatus();
       });
     }
 
-    async function verifyAdminLogin() {
-      const email = document.getElementById('adminLoginEmail').value.trim().toLowerCase();
-      const pass = document.getElementById('adminLoginPassword').value;
-      const msgEl = document.getElementById('adminLoginMsg');
-      msgEl.textContent = '';
+    function openAdminGate() {
+      document.getElementById('tabAdmin').style.display = 'flex';
+      switchTab('admin');
+      if (adminUnlocked && (currentUser?.email || '').toLowerCase() === ADMIN_EMAIL.toLowerCase()) {
+        showKeysStep();
+      } else if (emailStepPassed) {
+        showPasswordStep();
+      } else {
+        showEmailStep();
+      }
+    }
 
+    function showEmailStep() {
+      document.getElementById('stepEmailCard').style.display = 'block';
+      document.getElementById('stepPasswordCard').style.display = 'none';
+      document.getElementById('adminKeysCard').style.display = 'none';
+      document.getElementById('emailStepMsg').textContent = '';
+    }
+
+    function submitAdminEmail() {
+      const email = document.getElementById('adminEmailInput').value.trim().toLowerCase();
+      const msg = document.getElementById('emailStepMsg');
       if (email !== ADMIN_EMAIL.toLowerCase()) {
-        msgEl.textContent = 'Бул почтага админ укугу берилген эмес.';
+        emailStepPassed = false;
+        msg.textContent = 'Бул электрондук почтага уруксат берилген эмес.';
         return;
       }
-      if (!pass) {
-        msgEl.textContent = 'Паролду киргизиңиз.';
-        return;
-      }
-      if (!fbAuth) {
-        msgEl.textContent = 'Firebase туташкан жок (FIREBASE_CONFIG текшериңиз).';
-        return;
-      }
+      emailStepPassed = true;
+      showPasswordStep();
+    }
+
+    function showPasswordStep() {
+      document.getElementById('stepEmailCard').style.display = 'none';
+      document.getElementById('stepPasswordCard').style.display = 'block';
+      document.getElementById('adminKeysCard').style.display = 'none';
+      document.getElementById('confirmedEmailNote').textContent = `Почта: ${ADMIN_EMAIL}`;
+      document.getElementById('passwordStepMsg').textContent = '';
+      document.getElementById('adminPasswordInput').focus();
+    }
+
+    function backToEmailStep() {
+      emailStepPassed = false;
+      adminUnlocked = false;
+      document.getElementById('adminPasswordInput').value = '';
+      showEmailStep();
+    }
+
+    async function submitAdminPassword() {
+      const pass = document.getElementById('adminPasswordInput').value;
+      const msg = document.getElementById('passwordStepMsg');
+      msg.textContent = '';
+
+      if (!emailStepPassed) { showEmailStep(); return; }
+      if (!pass) { msg.textContent = 'Паролду киргизиңиз.'; return; }
+      if (!fbAuth) { msg.textContent = 'Firebase туташкан жок.'; return; }
 
       try {
-        await fbAuth.signInWithEmailAndPassword(email, pass);
+        await fbAuth.signInWithEmailAndPassword(ADMIN_EMAIL, pass);
         adminUnlocked = true;
-        document.getElementById('adminLoginPassword').value = '';
-        document.getElementById('adminAuthGate').style.display = 'none';
-        document.getElementById('adminKeysCard').style.display = 'block';
+        document.getElementById('adminPasswordInput').value = '';
         await loadConfigFromFirebase();
-        hydrateAdminInputs();
-      } catch (err) {
-        msgEl.textContent = 'Почта же пароль туура эмес.';
+        showKeysStep();
+      } catch (_) {
+        msg.textContent = 'Пароль туура эмес.';
       }
+    }
+
+    function showKeysStep() {
+      document.getElementById('stepEmailCard').style.display = 'none';
+      document.getElementById('stepPasswordCard').style.display = 'none';
+      document.getElementById('adminKeysCard').style.display = 'block';
+      hydrateAdminInputs();
     }
 
     function lockAdminPanel() {
       adminUnlocked = false;
-      document.getElementById('adminAuthGate').style.display = 'block';
-      document.getElementById('adminKeysCard').style.display = 'none';
-      document.getElementById('adminSaveStatus').textContent = '';
+      emailStepPassed = false;
+      document.getElementById('tabAdmin').style.display = 'none';
+      switchTab('assistant');
+      showEmailStep();
     }
 
     function getCfg() {
@@ -383,12 +425,10 @@
       localStorage.setItem(CFG_KEY, JSON.stringify(cfg));
       const statusEl = document.getElementById('adminSaveStatus');
       try {
-        if (fbDb) {
-          await fbDb.ref('tuygun_config').set(cfg);
-        }
+        if (fbDb) await fbDb.ref('tuygun_config').set(cfg);
         statusEl.textContent = 'Жөндөөлөр Firebase Realtime Database ичинде сакталды.';
-      } catch (e) {
-        statusEl.textContent = 'Локалдык сакталды, бирок Firebase эрежелери (rules) уруксат берген жок.';
+      } catch (_) {
+        statusEl.textContent = 'Локалдык сакталды, бирок Firebase эрежелерин текшериңиз.';
       }
       updateBridgeStatus();
     }
@@ -403,13 +443,9 @@
     function updateBridgeStatus() {
       const cfg = getCfg();
       const el = document.getElementById('aiBridgeStatus');
-      if (cfg.apiBase) {
-        el.textContent = `Статус: Сервер туташкан (${cfg.apiBase})`;
-      } else if (cfg.geminiKey || cfg.openaiKey) {
-        el.textContent = 'Статус: ИИ ачкычы туташкан';
-      } else {
-        el.textContent = 'Статус: Локалдык режим (ИИ ачкычы орнотула элек)';
-      }
+      if (cfg.apiBase) el.textContent = `Статус: Сервер туташкан (${cfg.apiBase})`;
+      else if (cfg.geminiKey || cfg.openaiKey) el.textContent = 'Статус: ИИ ачкычы туташкан';
+      else el.textContent = 'Статус: Локалдык режим (ИИ ачкычы орнотула элек)';
     }
 
     window.TUYGUN_AI_HOOK = async function TUYGUN_AI_HOOK(prompt, meta = {}) {
@@ -489,8 +525,7 @@
     };
 
     window.switchTab = function switchTab(name) {
-      const isAdmin = (currentUser?.email || '').toLowerCase() === ADMIN_EMAIL.toLowerCase();
-      if (name === 'admin' && !isAdmin) name = 'assistant';
+      if (name === 'admin' && !adminUnlocked) { openAdminGate(); return; }
       ['assistant', 'video', 'admin'].forEach(key => {
         const cap = key.charAt(0).toUpperCase() + key.slice(1);
         document.getElementById(`tab${cap}`).classList.toggle('active', key === name);
@@ -554,31 +589,11 @@
       const lower = text.toLowerCase();
       addMessage(text, 'user');
 
-      if (/видео|монтаж/i.test(lower)) {
-        switchTab('video');
-        const reply = 'Видео монтаждоо бөлүмүн ачтым.';
-        addMessage(reply, 'bot'); speakText(reply); return;
-      }
-      if (/жардамчы/i.test(lower)) {
-        switchTab('assistant');
-        const reply = 'Жеке жардамчы бөлүмүнө өттүм.';
-        addMessage(reply, 'bot'); speakText(reply); return;
-      }
-      if (/кабинет/i.test(lower)) {
-        sessionStorage.setItem('tuygun_awake', '1');
-        speakText('Жеке кабинетти ачып жатам.');
-        window.location.href = '/dashboard.html'; return;
-      }
-      if (/физика/i.test(lower)) {
-        sessionStorage.setItem('tuygun_awake', '1');
-        speakText('Физика бөлүмүн ачып жатам.');
-        window.location.href = '/sections/physics.html'; return;
-      }
-      if (/лаборатория/i.test(lower)) {
-        sessionStorage.setItem('tuygun_awake', '1');
-        speakText('Лаборатория бөлүмүн ачып жатам.');
-        window.location.href = '/sections/labs.html'; return;
-      }
+      if (/видео|монтаж/i.test(lower)) { switchTab('video'); const r = 'Видео монтаждоо бөлүмүн ачтым.'; addMessage(r, 'bot'); speakText(r); return; }
+      if (/жардамчы/i.test(lower)) { switchTab('assistant'); const r = 'Жеке жардамчы бөлүмүнө өттүм.'; addMessage(r, 'bot'); speakText(r); return; }
+      if (/кабинет/i.test(lower)) { sessionStorage.setItem('tuygun_awake', '1'); speakText('Жеке кабинетти ачып жатам.'); window.location.href = '/dashboard.html'; return; }
+      if (/физика/i.test(lower)) { sessionStorage.setItem('tuygun_awake', '1'); speakText('Физика бөлүмүн ачып жатам.'); window.location.href = '/sections/physics.html'; return; }
+      if (/лаборатория/i.test(lower)) { sessionStorage.setItem('tuygun_awake', '1'); speakText('Лаборатория бөлүмүн ачып жатам.'); window.location.href = '/sections/labs.html'; return; }
 
       document.getElementById('aiBridgeStatus').textContent = 'Статус: ИИ жооп берип жатат...';
       try {
@@ -589,7 +604,6 @@
         document.getElementById('aiBridgeStatus').textContent = 'Статус: ИИ жооп берген жок';
         addMessage('ИИден жооп алууда ката кетти.', 'bot'); return;
       }
-
       const fallback = 'Азырынча ИИ ачкычы орнотула элек.';
       addMessage(fallback, 'bot');
       speakText(fallback);
@@ -648,11 +662,7 @@
       videoEl.play().catch(() => {});
     }
 
-    function speakVoiceover() {
-      const txt = document.getElementById('voiceoverInput').value.trim();
-      if (txt) speakText(txt);
-    }
-
+    function speakVoiceover() { const txt = document.getElementById('voiceoverInput').value.trim(); if (txt) speakText(txt); }
     function playVideoWithVoice() { jumpToStart(); speakVoiceover(); }
 
     function saveEditProject() {
