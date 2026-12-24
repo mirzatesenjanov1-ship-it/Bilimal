@@ -1,256 +1,333 @@
 (() => {
-  const ROUTES = [
-    { keys: ['кабинет', 'башкы', 'dashboard'], url: '/dashboard.html', label: 'Жеке кабинет' },
-    { keys: ['туйгун', 'презентация', 'студия'], url: '/sections/tuygun-ai.html', label: 'Туйгун ЖИ' },
-    { keys: ['китеп', 'ebooks'], url: '/sections/ebooks-admin.html', label: 'Электрондук китептер' },
-    { keys: ['физика', 'астрофизика'], url: '/sections/physics.html', label: 'Физика жана астрофизика' },
-    { keys: ['лаборатория', 'тажрыйба'], url: '/sections/labs.html', label: 'Лабораториялык иштер' },
-    { keys: ['такта', 'доска'], url: '/sections/board.html', label: 'Чексиз такта' },
-    { keys: ['анимация'], url: '/sections/animations.html', label: 'Анимация' }
+  if (window.__TUYGUN_GLOBAL_LOADED__) return;
+  window.__TUYGUN_GLOBAL_LOADED__ = true;
+
+  const CFG_KEY = 'tuygun_admin_cfg_v1';
+  const DEFAULT_API_BASE = '';
+
+  const CABINET_SECTIONS = [
+    { id: 'students', title: 'Окуучулар/Студенттер', url: '/sections/student-portal.html', keywords: ['окуучу', 'студент', 'тапшырма', 'öğrenci'] },
+    { id: 'teacher-tests', title: 'Мугалимдердин Тесттери', url: '/sections/tests.html', keywords: ['мугалим', 'тест', 'сынак', 'sınav'] },
+    { id: 'homeroom', title: 'Класс жетекчилер/Кураторлор үчүн', url: '/sections/curators.html', keywords: ['класс', 'жетекчи', 'куратор', 'отчет', 'sınıf'] },
+    { id: 'kindergarten', title: 'Бала бакчага админ', url: '/sections/admin-library.html', keywords: ['бала бакча', 'бакча', 'китепкана', 'anaokulu'] },
+    { id: 'ebooks', title: 'Электрондук китептер', url: '/sections/ebooks-admin.html', keywords: ['китеп', 'электрондук китеп', 'санарип', 'kitap'] },
+    { id: 'kyrgyz', title: 'Кыргыз тили мугалими үчүн', url: '/sections/kyrgyz-teacher.html', keywords: ['кыргыз тили', 'тил'] },
+    { id: 'market', title: 'Мугалим Market', url: '/sections/teacher-market.html', keywords: ['market', 'маркет', 'дүкөн'] },
+    { id: 'lesson-plans-ai', title: 'ЖИ менен сабактын планын түзүү', url: '/sections/lesson-plans-vip.html', keywords: ['сабактын планы', 'план', 'конспект', 'ders planı'] },
+    { id: 'physics', title: 'Физика жана астрофизика', url: '/sections/physics-astrophysics-admin.html', keywords: ['физика', 'астрофизика', 'fizik'] },
+    { id: 'labs', title: 'Лабораториялык иштер', url: '/sections/lab-works-vip.html', keywords: ['лаборатория', 'лаб', 'тажрыйба', 'laboratuvar'] },
+    { id: 'infinite-board', title: 'Чексиз такта', url: '/sections/unlimited-board.html', keywords: ['чек сиз такта', 'такта', 'тахта', 'доска', 'tahta'] },
+    { id: 'animation', title: 'Анимация', url: '/sections/animation-vip.html', keywords: ['анимация', 'ролик', 'видео'] },
+    { id: 'tuygun-ai', title: 'Туйгун ЖИ', url: '/sections/tuygun-ai.html', keywords: ['туйгун', 'жи', 'жардамчы'] },
+    { id: 'dashboard', title: 'Жеке кабинет', url: '/dashboard.html', keywords: ['кабинет', 'башкы', 'dashboard'] }
   ];
 
-  const WAKE_WORDS = ['туйгун', 'туйкун', 'тойгун', 'тугун', 'дуйгун'];
-  const channel = 'BroadcastChannel' in window ? new BroadcastChannel('tuygun_voice') : null;
-  const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+  window.TUYGUN_CABINET_SECTIONS = CABINET_SECTIONS;
+
+  function getCfg() {
+    try { return JSON.parse(localStorage.getItem(CFG_KEY) || '{}'); }
+    catch (_) { return {}; }
+  }
+
+  function getApiBase() {
+    const cfg = getCfg();
+    return (cfg.apiBase || window.__TUYGUN_PUBLIC_API_BASE__ || DEFAULT_API_BASE || '').trim().replace(/\/+$/, '');
+  }
+
+  function sanitizeSpeech(text) {
+    return String(text || '')
+      .replace(/BiliMal\s*VIP/gi, 'Билимал')
+      .replace(/\bVIP\b/gi, '')
+      .replace(/\*\*|__|`/g, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+
+  function isDeleteIntent(text) {
+    return /(өчүр|жоюу|жок кыл|удалит|delete|remove|drop|sil)\b/i.test(String(text || ''));
+  }
+
+  function matchSection(raw) {
+    const s = String(raw || '').toLowerCase();
+    for (const sec of CABINET_SECTIONS) {
+      if (s.includes(sec.title.toLowerCase())) return sec;
+      if (sec.keywords.some(k => s.includes(k))) return sec;
+    }
+    return null;
+  }
 
   let recognition = null;
-  let awake = sessionStorage.getItem('tuygun_awake') === '1';
-  let listening = false;
-  let lastFocusedInput = null;
-  let currentAudio = null;
+  let listeningWanted = false;
+  let isSpeaking = false;
+  let fallbackLang = '';
+  let modalEl = null;
+  let chatBoxEl = null;
 
-  document.addEventListener('focusin', (e) => {
-    if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) {
-      lastFocusedInput = e.target;
-    }
-  });
-
-  function notifyListeners(state) {
-    window.dispatchEvent(new CustomEvent('tuygun:voice-state', { detail: { awake: state, listening } }));
+  function getFallbackOrder(selected) {
+    if (selected === 'ky-KG') return ['ky-KG', 'kk-KZ', 'tr-TR', 'ru-RU'];
+    if (selected === 'kk-KZ') return ['kk-KZ', 'tr-TR', 'ru-RU'];
+    if (selected === 'tr-TR') return ['tr-TR', 'kk-KZ', 'ru-RU'];
+    return [selected];
   }
 
-  function pickMaleVoice() {
-    if (!('speechSynthesis' in window)) return null;
-    const voices = window.speechSynthesis.getVoices() || [];
-    const prefs = ['ky', 'kk', 'tr', 'ru', 'en'];
-    for (const p of prefs) {
-      const male = voices.find(
-        (v) => v.lang.toLowerCase().startsWith(p) && /male|man|erkek|dmitry|maxim|david|mark|daniel/i.test(v.name)
-      );
-      if (male) return male;
+  function speak(text) {
+    const clean = sanitizeSpeech(text);
+    if (!clean || !('speechSynthesis' in window)) return;
+    isSpeaking = true;
+    stopRecognition();
+    try {
+      window.speechSynthesis.cancel();
+      const u = new SpeechSynthesisUtterance(clean);
+      const voices = window.speechSynthesis.getVoices() || [];
+      const v = voices.find(x => /^(tr|kk|ru|en)/i.test(x.lang || ''));
+      if (v) { u.voice = v; u.lang = v.lang; }
+      u.rate = 0.96;
+      u.onend = u.onerror = () => {
+        isSpeaking = false;
+        if (listeningWanted) setTimeout(() => startRecognition(), 300);
+      };
+      window.speechSynthesis.speak(u);
+    } catch (_) {
+      isSpeaking = false;
     }
-    for (const p of prefs) {
-      const any = voices.find((v) => v.lang.toLowerCase().startsWith(p));
-      if (any) return any;
-    }
-    return voices[0] || null;
   }
 
-  async function speak(text, lang = 'ky-KG', profile = 'tuygun_male') {
-    const clean = String(text || '').trim();
-    if (!clean || profile === 'silent') return;
-
-    if (typeof window.TUYGUN_TTS_HOOK === 'function') {
-      try {
-        const res = await window.TUYGUN_TTS_HOOK(clean, { lang, profile });
-        if (res === true) return;
-        if (res && typeof res === 'object') {
-          if (currentAudio) {
-            currentAudio.pause();
-            currentAudio.src = '';
-          }
-          const src = res.audioUrl || (res.audioBase64 ? `data:${res.mimeType || 'audio/mpeg'};base64,${res.audioBase64}` : '');
-          if (src) {
-            currentAudio = new Audio(src);
-            await currentAudio.play();
-            return;
-          }
-        }
-      } catch (_) {}
-    }
-
-    if (!('speechSynthesis' in window)) return;
-    window.speechSynthesis.cancel();
-    const u = new SpeechSynthesisUtterance(clean);
-    const voice = pickMaleVoice();
-    if (voice) u.voice = voice;
-    u.lang = voice?.lang || lang;
-    u.pitch = 0.76;
-    u.rate = 0.95;
-    window.speechSynthesis.speak(u);
-  }
-
-  window.tuygunSpeak = speak;
-
-  function setAwake(state, announce = false) {
-    awake = Boolean(state);
-    sessionStorage.setItem('tuygun_awake', awake ? '1' : '0');
-    channel?.postMessage({ type: 'awake', state: awake });
-    notifyListeners(awake);
-    if (announce && awake) speak('Угуп жатам, буйрук бериңиз.');
-  }
-
-  function findTargetInput(spoken) {
-    if (spoken.includes('тема') || spoken.includes('аталыш')) {
-      return document.querySelector('[data-voice-field="topic"], input[placeholder*="тема" i], #topicInput, input[type="text"]');
-    }
-    if (spoken.includes('текст') || spoken.includes('маалымат')) {
-      return document.querySelector('[data-voice-field="narration"], textarea');
-    }
-    return lastFocusedInput || document.querySelector('textarea, input[type="text"]');
-  }
-
-  function handleWriteCommand(rawText) {
-    const match = rawText.match(/(?:деп\s*жаз|жаз(?:ып\s*кой)?|напиши)\s+(.+)$/i);
-    if (!match) return false;
-    const content = match[1].trim();
-    const el = findTargetInput(rawText.toLowerCase());
-    if (!el) {
-      speak('Жазуучу талаа табылган жок.');
-      return true;
-    }
-    el.focus();
-    el.value = content;
-    el.dispatchEvent(new Event('input', { bubbles: true }));
-    el.dispatchEvent(new Event('change', { bubbles: true }));
-    speak('Жаздым.');
-    return true;
-  }
-
-  function handleOpenCommand(text) {
-    if (!/(ач|өт|кир|открой)/i.test(text)) return false;
-    if (window.location.pathname.endsWith('/tuygun-ai.html') && /видео|монтаж/i.test(text)) {
-      if (typeof window.switchTab === 'function') {
-        window.switchTab('video');
-        speak('Видео монтаждоо бөлүмүн ачтым.');
-        return true;
-      }
-    }
-    const hit = ROUTES.find((r) => r.keys.some((k) => text.includes(k)));
-    if (!hit) return false;
-    if (window.location.pathname === hit.url) {
-      speak(`${hit.label} ачык турат.`);
-      return true;
-    }
-    speak(`${hit.label} ачылып жатат.`);
-    sessionStorage.setItem('tuygun_awake', '1');
-    window.location.href = hit.url;
-    return true;
-  }
-
-  function handleClickCommand(text) {
-    if (!/(бас|түз|кош|оку|башта|токтот)/i.test(text)) return false;
-    const buttons = [...document.querySelectorAll('button, a.btn')];
-    const target = buttons.find((btn) => {
-      const label = (btn.innerText || '').toLowerCase();
-      return (text.includes('түз') && label.includes('түз')) ||
-             (text.includes('кош') && label.includes('кош')) ||
-             (text.includes('оку') && label.includes('оку')) ||
-             (text.includes('башта') && label.includes('баштоо')) ||
-             (text.includes('токтот') && label.includes('токтотуу'));
-    });
-    if (target) {
-      target.click();
-      speak('Аткардым.');
-      return true;
-    }
-    return false;
+  function appendMsg(role, text) {
+    if (!chatBoxEl) return;
+    const div = document.createElement('div');
+    div.style.cssText = `padding:9px 11px;border-radius:10px;font-size:12.5px;line-height:1.45;max-width:90%;white-space:pre-wrap;${
+      role === 'user'
+        ? 'align-self:flex-end;background:#163d66;color:#fff;'
+        : 'align-self:flex-start;background:#0d1f38;color:#dbeafe;border:1px solid rgba(93,146,214,.25);'
+    }`;
+    div.textContent = text;
+    chatBoxEl.appendChild(div);
+    chatBoxEl.scrollTop = chatBoxEl.scrollHeight;
   }
 
   async function askAI(prompt) {
-    const hook = window.TUYGUN_AI_HOOK || window.TUYGUN_ASK_AI;
-    if (typeof hook === 'function') {
-      try {
-        const reply = await hook(prompt, { lang: 'ky' });
-        if (reply) speak(reply);
-        return reply;
-      } catch (_) {
-        const errMsg = 'Серверден жооп алууда ката кетти.';
-        speak(errMsg);
-        return errMsg;
+    const cfg = getCfg();
+    const apiBase = getApiBase();
+    const secList = CABINET_SECTIONS.map(s => `${s.title} (${s.url})`).join('\n');
+    const sys = `Сен Туйгун ЖИ — BiliMal кабинетинин жардамчысысың. Эч нерсени өчүрбө. Бөлүмдөр:\n${secList}`;
+
+    if (apiBase) {
+      const r = await fetch(`${apiBase}/api/tuygun/chat`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ message: prompt, language: 'ky', vipAccess: true, allowDelete: false })
+      });
+      if (r.ok) {
+        const d = await r.json();
+        if (d.reply || d.text) return String(d.reply || d.text).trim();
       }
     }
-    const fallback = 'Сурооңузду кабыл алдым, бирок ЖИ жооп каналы туташтырыла элек.';
-    speak(fallback);
-    return fallback;
+
+    if (cfg.geminiKey) {
+      for (const model of ['gemini-2.5-flash', 'gemini-2.5-flash-lite']) {
+        const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(cfg.geminiKey.trim())}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            system_instruction: { parts: [{ text: sys }] },
+            contents: [{ role: 'user', parts: [{ text: prompt }] }]
+          })
+        });
+        if (r.ok) {
+          const d = await r.json();
+          const out = (d.candidates?.[0]?.content?.parts || []).map(p => p.text || '').join('').trim();
+          if (out) return out;
+        }
+      }
+    }
+
+    if (cfg.openaiKey) {
+      const r = await fetch('https://api.openai.com/v1/chat/completions', {
+        method: 'POST',
+        headers: { 'Authorization': `Bearer ${cfg.openaiKey.trim()}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          model: 'gpt-4o-mini',
+          messages: [{ role: 'system', content: sys }, { role: 'user', content: prompt }]
+        })
+      });
+      if (r.ok) {
+        const d = await r.json();
+        const out = (d.choices?.[0]?.message?.content || '').trim();
+        if (out) return out;
+      }
+    }
+
+    return 'ИИ ачкычы же сервер URL орнотула элек. Бирок бөлүмдөрдү ачып бере алам (мисалы: «Физика бөлүмүн ач»).';
   }
 
-  function processTranscript(raw) {
-    const clean = String(raw || '').trim();
-    if (!clean) return;
-    window.dispatchEvent(new CustomEvent('tuygun:transcript', { detail: { text: clean } }));
+  async function handleTextCommand(raw) {
+    const text = String(raw || '').trim();
+    if (!text) return;
+    openModal();
+    appendMsg('user', text);
 
-    const lower = clean.toLowerCase();
-    const hasWake = WAKE_WORDS.some((w) => lower.includes(w));
-
-    if (hasWake && lower.split(/\s+/).length <= 2) {
-      setAwake(true, true);
+    if (isDeleteIntent(text)) {
+      const reply = 'Кечиресиз, мен эч кандай бөлүмдү же маалыматты өчүрө албайм.';
+      appendMsg('bot', reply);
+      speak(reply);
       return;
     }
-    if (!awake && !hasWake) return;
 
-    setAwake(true, false);
-    if (handleOpenCommand(lower)) return;
-    if (handleWriteCommand(clean)) return;
-    if (handleClickCommand(lower)) return;
-    askAI(clean);
-  }
-
-  window.startTuygunVoice = function startTuygunVoice(lang = 'ky-KG') {
-    if (!SpeechRec) {
-      console.warn('Бул браузер Web Speech API колдобойт.');
-      notifyListeners(false);
+    const sec = matchSection(text);
+    if (sec && /(ач|кир|өт|көрсөт|aç|git|открой)/i.test(text)) {
+      const reply = `${sec.title} бөлүмүн ачып жатам.`;
+      appendMsg('bot', reply);
+      speak(reply);
+      sessionStorage.setItem('tuygun_awake', '1');
+      setTimeout(() => { window.location.href = sec.url; }, 450);
       return;
     }
-    if (listening) {
-      setAwake(true, false);
-      return;
-    }
-    recognition = new SpeechRec();
-    recognition.lang = lang;
-    recognition.continuous = true;
-    recognition.interimResults = false;
 
-    recognition.onresult = (event) => {
-      const last = event.results[event.results.length - 1];
-      if (last?.isFinal) processTranscript(last[0].transcript);
-    };
-    recognition.onerror = (event) => {
-      if (event?.error === 'not-allowed' || event?.error === 'service-not-allowed') {
-        listening = false;
-        setAwake(false, false);
-      }
-    };
-    recognition.onend = () => {
-      if (listening) {
-        try { recognition.start(); } catch (_) {}
-      }
-    };
-    listening = true;
     try {
-      recognition.start();
-      setAwake(true, true);
-    } catch (_) {
-      listening = false;
-      setAwake(false, false);
+      const reply = await askAI(text);
+      appendMsg('bot', reply);
+      speak(reply);
+    } catch (e) {
+      appendMsg('bot', `Ката: ${e?.message || 'байланыш жок'}`);
     }
+  }
+
+  function createRecognition() {
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SR) return null;
+    const rec = new SR();
+    rec.continuous = false;
+    rec.interimResults = true;
+    const selected = localStorage.getItem('tuygun_stt_lang') || 'tr-TR';
+    rec.lang = fallbackLang || selected;
+
+    rec.onresult = (ev) => {
+      if (isSpeaking) return;
+      let finalTxt = '';
+      for (let i = ev.resultIndex; i < ev.results.length; i++) {
+        if (ev.results[i].isFinal) finalTxt += ' ' + (ev.results[i][0]?.transcript || '');
+      }
+      if (finalTxt.trim()) handleTextCommand(finalTxt.trim());
+    };
+
+    rec.onerror = (e) => {
+      if (e?.error === 'not-allowed' || e?.error === 'service-not-allowed') {
+        listeningWanted = false;
+        syncBadge(false);
+        return;
+      }
+      const chain = getFallbackOrder(selected);
+      const idx = chain.indexOf(rec.lang);
+      if (idx >= 0 && idx + 1 < chain.length) {
+        fallbackLang = chain[idx + 1];
+        recognition = null;
+        setTimeout(() => startRecognition(), 250);
+      }
+    };
+
+    rec.onend = () => {
+      if (listeningWanted && !isSpeaking) setTimeout(() => startRecognition(), 350);
+    };
+    return rec;
+  }
+
+  function startRecognition() {
+    if (isSpeaking) return;
+    if (!recognition) recognition = createRecognition();
+    if (!recognition) return;
+    try { recognition.start(); } catch (_) {}
+  }
+
+  function stopRecognition() {
+    if (!recognition) return;
+    try { recognition.abort(); } catch (_) {}
+  }
+
+  function syncBadge(active) {
+    const dot = document.getElementById('tuygunVoiceDot');
+    const lbl = document.getElementById('tuygunVoiceLabel');
+    if (dot) dot.style.background = active ? '#5be0b0' : '#91a4bf';
+    if (lbl) lbl.textContent = active ? 'Туйгун: УГУП ЖАТАТ' : 'Туйгун: OFF';
+  }
+
+  function openModal() {
+    if (modalEl) modalEl.style.display = 'flex';
+  }
+
+  function ensureFloatingWidget() {
+    if (window.location.pathname.endsWith('/tuygun-ai.html')) return;
+    if (!document.getElementById('tuygunVoiceWidget')) {
+      const wrap = document.createElement('div');
+      wrap.id = 'tuygunVoiceWidget';
+      wrap.style.cssText = 'position:fixed;right:18px;bottom:18px;z-index:9999;display:flex;gap:8px;align-items:center;';
+      wrap.innerHTML = `
+        <button id="tuygunChatOpenBtn" type="button" style="padding:11px 14px;border-radius:999px;border:1px solid #fbbf24;background:#13233d;color:#fbbf24;font-weight:700;cursor:pointer;">Чат</button>
+        <button id="tuygunVoiceBtn" type="button" style="display:inline-flex;align-items:center;gap:8px;padding:12px 16px;border-radius:999px;border:1px solid #58d9ff;background:linear-gradient(135deg,#0c2846,#144d78);color:#eef6ff;font-weight:700;cursor:pointer;">
+          <span id="tuygunVoiceDot" style="width:10px;height:10px;border-radius:50%;background:#91a4bf;display:inline-block;"></span>
+          <span id="tuygunVoiceLabel">Туйгун: OFF</span>
+        </button>`;
+      document.body.appendChild(wrap);
+      document.getElementById('tuygunVoiceBtn').onclick = () => {
+        if (sessionStorage.getItem('tuygun_awake') === '1') window.stopTuygunVoice();
+        else window.startTuygunVoice(localStorage.getItem('tuygun_stt_lang') || 'tr-TR');
+      };
+      document.getElementById('tuygunChatOpenBtn').onclick = () => openModal();
+    }
+
+    if (!modalEl) {
+      modalEl = document.createElement('div');
+      modalEl.style.cssText = 'position:fixed;right:18px;bottom:76px;width:340px;max-width:calc(100vw - 36px);background:#0c172b;border:1px solid rgba(93,146,214,.35);border-radius:14px;padding:12px;z-index:9999;display:none;flex-direction:column;gap:8px;box-shadow:0 18px 45px rgba(0,0,0,.55);';
+      modalEl.innerHTML = `
+        <div style="display:flex;justify-content:space-between;align-items:center;color:#fbbf24;font-weight:800;font-size:13px;">
+          <span>Туйгун ЖИ</span>
+          <button id="tuygunModalClose" type="button" style="background:none;border:0;color:#94a3b8;font-size:18px;cursor:pointer;">×</button>
+        </div>
+        <div id="tuygunModalChat" style="height:220px;overflow-y:auto;display:flex;flex-direction:column;gap:6px;background:#071122;padding:8px;border-radius:10px;"></div>
+        <div style="display:flex;gap:6px;">
+          <input id="tuygunModalInput" type="text" placeholder="Буйрук же суроо..." style="flex:1;padding:8px 10px;border-radius:8px;border:1px solid rgba(93,146,214,.3);background:#091324;color:#fff;font-size:12.5px;">
+          <button id="tuygunModalSend" type="button" style="padding:8px 12px;border-radius:8px;border:0;background:#f59e0b;color:#08101e;font-weight:800;cursor:pointer;">➤</button>
+        </div>`;
+      document.body.appendChild(modalEl);
+      chatBoxEl = document.getElementById('tuygunModalChat');
+      document.getElementById('tuygunModalClose').onclick = () => { modalEl.style.display = 'none'; };
+      const send = () => {
+        const inp = document.getElementById('tuygunModalInput');
+        const v = inp.value;
+        inp.value = '';
+        handleTextCommand(v);
+      };
+      document.getElementById('tuygunModalSend').onclick = send;
+      document.getElementById('tuygunModalInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') send(); });
+    }
+  }
+
+  window.startTuygunVoice = function startTuygunVoice(lang) {
+    if (lang) {
+      localStorage.setItem('tuygun_stt_lang', lang);
+      fallbackLang = '';
+      recognition = null;
+    }
+    sessionStorage.setItem('tuygun_awake', '1');
+    listeningWanted = true;
+    syncBadge(true);
+    startRecognition();
   };
 
   window.stopTuygunVoice = function stopTuygunVoice() {
-    listening = false;
-    setAwake(false, false);
-    try { recognition?.stop(); } catch (_) {}
-    if (currentAudio) {
-      currentAudio.pause();
-      currentAudio.src = '';
-      currentAudio = null;
-    }
+    sessionStorage.setItem('tuygun_awake', '0');
+    listeningWanted = false;
+    stopRecognition();
+    if ('speechSynthesis' in window) { try { window.speechSynthesis.cancel(); } catch (_) {} }
+    syncBadge(false);
   };
 
-  channel?.addEventListener('message', (ev) => {
-    if (ev.data?.type === 'awake') {
-      awake = Boolean(ev.data.state);
-      notifyListeners(awake);
+  window.addEventListener('DOMContentLoaded', () => {
+    ensureFloatingWidget();
+    const awake = sessionStorage.getItem('tuygun_awake') === '1';
+    syncBadge(awake);
+    if (awake && !window.location.pathname.endsWith('/tuygun-ai.html')) {
+      listeningWanted = true;
+      startRecognition();
     }
   });
 })();
