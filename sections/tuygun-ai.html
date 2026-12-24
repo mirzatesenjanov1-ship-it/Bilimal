@@ -9,7 +9,7 @@
   <style>
     :root{
       --bg:#060c18;--card:#0c172b;--card-soft:#091324;--line:rgba(93,146,214,.22);
-      --text:#eef6ff;--muted:#91a7c4;--cyan:#38bdf8;--gold:#fbbf24;--amber:#f59e0b;--ok:#34d399;
+      --text:#eef6ff;--muted:#91a7c4;--cyan:#38bdf8;--gold:#fbbf24;--amber:#f59e0b;--ok:#34d399;--danger:#f87171;
     }
     *{box-sizing:border-box;margin:0;padding:0;font-family:Inter,system-ui,sans-serif}
     body{min-height:100vh;background:radial-gradient(ellipse at 50% -15%,#14284a 0%,#070e1d 55%,#040812 100%);color:var(--text);padding:18px}
@@ -20,7 +20,7 @@
     .brand h1{font-size:19px;font-weight:800}
     .brand p{font-size:12px;color:var(--muted);margin-top:2px}
     .top-actions{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
-    .pill{border-radius:999px;padding:8px 13px;font-size:12px;font-weight:700;border:1px solid rgba(251,191,36,.45);background:rgba(69,43,8,.55);color:var(--gold);cursor:pointer}
+    .pill{border-radius:999px;padding:8px 13px;font-size:12px;font-weight:700;border:1px solid rgba(251,191,36,.45);background:rgba(69,43,8,.55);color:var(--gold)}
     .btn{border:1px solid var(--line);background:#12233d;color:var(--text);border-radius:10px;padding:9px 14px;font-size:13px;font-weight:700;cursor:pointer;display:inline-flex;align-items:center;gap:7px;text-decoration:none;transition:.18s}
     .btn:hover{border-color:var(--cyan);transform:translateY(-1px)}
     .btn.amber{background:linear-gradient(135deg,#d97706,#f59e0b);border-color:#fcd34d;color:#08101e}
@@ -42,7 +42,7 @@
     .msg.bot{align-self:flex-start;background:#0d1f38;border:1px solid var(--line);color:#dbeafe}
     .msg small{display:block;font-size:10px;color:var(--muted);margin-bottom:3px;font-weight:700}
     .input-row{display:flex;gap:8px;flex-wrap:wrap}
-    input[type="text"],input[type="password"],input[type="number"],input[type="url"],select,textarea{width:100%;background:var(--card-soft);color:var(--text);border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:13px;outline:none}
+    input[type="text"],input[type="email"],input[type="password"],input[type="number"],input[type="url"],select,textarea{width:100%;background:var(--card-soft);color:var(--text);border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:13px;outline:none}
     input:focus,select:focus,textarea:focus{border-color:var(--cyan)}
     .input-row input{flex:1;min-width:180px}
     label{display:block;font-size:12px;color:var(--muted);margin:10px 0 5px;font-weight:600}
@@ -57,6 +57,8 @@
     .btn-row{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
     .status-note{margin-top:10px;font-size:12px;color:var(--muted)}
     .warn-box{background:rgba(245,158,11,.1);border:1px solid rgba(245,158,11,.35);color:#fde68a;padding:11px 13px;border-radius:10px;font-size:12px;line-height:1.5;margin-bottom:12px}
+    .err-text{color:var(--danger);font-size:12px;margin-top:8px}
+    .ok-text{color:var(--ok);font-size:12px;margin-top:8px}
     @media(max-width:920px){.grid-2{grid-template-columns:1fr}.row-2{grid-template-columns:1fr}}
   </style>
 </head>
@@ -71,7 +73,7 @@
         </div>
       </div>
       <div class="top-actions">
-        <button class="pill" id="roleBadge" type="button" onclick="promptAdminEmail()" title="Админ почтаны текшерүү">Колдонуучу</button>
+        <span class="pill" id="roleBadge">Текшерилүүдө...</span>
         <button class="btn" id="voiceBtn" type="button" onclick="toggleTuygunVoice()">
           <i class="fa-solid fa-microphone"></i>
           <span id="voiceBtnText">Туйгун үнү: OFF</span>
@@ -94,6 +96,7 @@
       </button>
     </div>
 
+    <!-- 1-БӨЛҮМ: ТУЙГУН ЖЕКЕ ЖАРДАМЧЫ -->
     <section class="panel active" id="panelAssistant">
       <div class="grid-2">
         <div class="card">
@@ -141,6 +144,7 @@
       </div>
     </section>
 
+    <!-- 2-БӨЛҮМ: ТУЙГУН МЕНЕН ВИДЕО МОНТАЖДОО -->
     <section class="panel" id="panelVideo">
       <div class="grid-2">
         <div class="card">
@@ -186,11 +190,29 @@
       </div>
     </section>
 
+    <!-- 3-БӨЛҮМ: АДМИН (FIREBASE AUTH + REALTIME DATABASE) -->
     <section class="panel" id="panelAdmin">
-      <div class="card" style="max-width:760px">
+      <!-- 3A: Коопсуздук үчүн почта + пароль менен кайра ырастоо -->
+      <div class="card" id="adminAuthGate" style="max-width:460px">
+        <div class="card-title"><i class="fa-solid fa-lock"></i> Админ панелге кирүү</div>
+        <div class="warn-box">
+          Коопсуздук үчүн Firebase'деги электрондук почтаңызды жана паролуңузду жазып кириңиз. Пароль коддо сакталбайт — Firebase Authentication тарабынан текшерилет.
+        </div>
+        <label for="adminLoginEmail">Электрондук почта</label>
+        <input id="adminLoginEmail" type="email" placeholder="mirzatestebesov51@gmail.com">
+        <label for="adminLoginPassword">Пароль</label>
+        <input id="adminLoginPassword" type="password" placeholder="••••••••" onkeydown="if(event.key==='Enter')verifyAdminLogin()">
+        <div class="btn-row">
+          <button class="btn ok" type="button" onclick="verifyAdminLogin()"><i class="fa-solid fa-right-to-bracket"></i> Кирүү</button>
+        </div>
+        <div id="adminLoginMsg" class="err-text"></div>
+      </div>
+
+      <!-- 3B: Ырасталгандан кийин ачыла турган API ачкычтар панели -->
+      <div class="card" id="adminKeysCard" style="max-width:760px;display:none">
         <div class="card-title"><i class="fa-solid fa-shield-halved"></i> Админ жөндөөлөрү (API ачкычтар &amp; Сервер)</div>
         <div class="warn-box">
-          Бул бөлүм <strong>mirzatestebesov51@gmail.com</strong> почтасына гана көрүнөт. Башка колдонуучулар «1. Жардамчы» жана «2. Видео монтаждоо» бөлүмдөрүн гана колдоно алат.
+          Бул бөлүм <strong>mirzatestebesov51@gmail.com</strong> аккаунтуна гана ачык. Сакталган жөндөөлөр Firebase Realtime Database (<code>/tuygun_config</code>) ичинде сакталат.
         </div>
 
         <label for="adminApiBase">Бэкенд сервер дареги (Render URL — болсо)</label>
@@ -214,60 +236,129 @@
         </div>
 
         <div class="btn-row">
-          <button class="btn ok" type="button" onclick="saveAdminKeys()"><i class="fa-solid fa-floppy-disk"></i> Сактоо</button>
+          <button class="btn ok" type="button" onclick="saveAdminKeys()"><i class="fa-solid fa-floppy-disk"></i> Firebase'ге сактоо</button>
           <button class="btn ghost" type="button" onclick="toggleKeyVisibility()"><i class="fa-regular fa-eye"></i> Көрсөтүү / Жашыруу</button>
-          <button class="btn ghost" type="button" onclick="clearAdminKeys()"><i class="fa-solid fa-trash"></i> Тазалоо</button>
+          <button class="btn ghost" type="button" onclick="lockAdminPanel()"><i class="fa-solid fa-lock"></i> Блоктоо</button>
         </div>
-        <div class="status-note" id="adminSaveStatus">Ачкычтар азырынча сактала элек.</div>
+        <div class="status-note" id="adminSaveStatus"></div>
       </div>
     </section>
   </div>
 
+  <!-- Firebase Compat SDK (Auth + Realtime Database) -->
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
   <script src="/assets/js/tuygun-voice.js"></script>
+
   <script>
     const ADMIN_EMAIL = 'mirzatestebesov51@gmail.com';
     const CFG_KEY = 'tuygun_admin_cfg_v1';
-    const AUTH_EMAIL_KEY = 'tuygun_verified_email_v1';
+
+    // МААНИЛҮҮ: бул жерге dashboard.html ичиндеги firebaseConfig'иңизди толук коюңуз
+    const FIREBASE_CONFIG = {
+      apiKey: "БУЛ_ЖЕРГЕ_FIREBASE_API_KEY",
+      authDomain: "kyz-kuumay-game.firebaseapp.com",
+      databaseURL: "https://kyz-kuumay-game-default-rtdb.firebaseio.com",
+      projectId: "kyz-kuumay-game"
+    };
+
+    let fbAuth = null;
+    let fbDb = null;
+    let currentUser = null;
+    let adminUnlocked = false;
     let audioCtx = null;
 
-    function extractEmailFromValue(raw) {
-      if (!raw) return '';
-      if (typeof raw === 'string') {
-        const trimmed = raw.trim();
-        if (trimmed.includes('@') && !trimmed.startsWith('{')) return trimmed.toLowerCase();
-        try {
-          const parsed = JSON.parse(trimmed);
-          return extractEmailFromValue(parsed);
-        } catch (_) {
-          return '';
+    function initFirebase() {
+      if (!window.firebase) return;
+      if (!firebase.apps.length) {
+        firebase.initializeApp(FIREBASE_CONFIG);
+      }
+      fbAuth = firebase.auth();
+      fbDb = firebase.database();
+
+      // Сессияны браузерде сактоо — dashboard.html -> tuygun-ai.html өткөндө автоматтык ачылат
+      fbAuth.setPersistence(firebase.auth.Auth.Persistence.LOCAL).catch(() => {});
+
+      fbAuth.onAuthStateChanged(async (user) => {
+        currentUser = user || null;
+        const email = (user?.email || '').trim().toLowerCase();
+        const isAdmin = email === ADMIN_EMAIL.toLowerCase();
+
+        document.getElementById('tabAdmin').style.display = isAdmin ? 'flex' : 'none';
+        document.getElementById('roleBadge').textContent = isAdmin
+          ? 'VIP · Админ'
+          : (email ? email : 'Конок');
+
+        if (isAdmin) {
+          document.getElementById('adminLoginEmail').value = email;
+          await loadConfigFromFirebase();
+        } else {
+          adminUnlocked = false;
+          document.getElementById('adminAuthGate').style.display = 'block';
+          document.getElementById('adminKeysCard').style.display = 'none';
+          if (document.getElementById('panelAdmin').classList.contains('active')) {
+            switchTab('assistant');
+          }
         }
-      }
-      if (typeof raw === 'object') {
-        return String(raw.email || raw.user_email || raw.user?.email || '').trim().toLowerCase();
-      }
-      return '';
+        updateBridgeStatus();
+      });
     }
 
-    function detectCurrentEmail() {
-      const keys = [
-        'user_email', 'email', 'bilimal_user_email', 'bilimal_email',
-        'current_user_email', 'bilimal_user', 'currentUser', 'user',
-        'firebase_user', 'mugalim_user', AUTH_EMAIL_KEY
-      ];
-      if (typeof window.CURRENT_USER_EMAIL === 'string' && window.CURRENT_USER_EMAIL.includes('@')) {
-        return window.CURRENT_USER_EMAIL.trim().toLowerCase();
+    async function verifyAdminLogin() {
+      const email = document.getElementById('adminLoginEmail').value.trim().toLowerCase();
+      const pass = document.getElementById('adminLoginPassword').value;
+      const msgEl = document.getElementById('adminLoginMsg');
+      msgEl.textContent = '';
+
+      if (email !== ADMIN_EMAIL.toLowerCase()) {
+        msgEl.textContent = 'Бул почтага админ укугу берилген эмес.';
+        return;
       }
-      for (const store of [sessionStorage, localStorage]) {
-        for (const k of keys) {
-          const found = extractEmailFromValue(store.getItem(k));
-          if (found.includes('@')) return found;
-        }
+      if (!pass) {
+        msgEl.textContent = 'Паролду киргизиңиз.';
+        return;
       }
-      return '';
+      if (!fbAuth) {
+        msgEl.textContent = 'Firebase туташкан жок (FIREBASE_CONFIG текшериңиз).';
+        return;
+      }
+
+      try {
+        await fbAuth.signInWithEmailAndPassword(email, pass);
+        adminUnlocked = true;
+        document.getElementById('adminLoginPassword').value = '';
+        document.getElementById('adminAuthGate').style.display = 'none';
+        document.getElementById('adminKeysCard').style.display = 'block';
+        await loadConfigFromFirebase();
+        hydrateAdminInputs();
+      } catch (err) {
+        msgEl.textContent = 'Почта же пароль туура эмес.';
+      }
     }
 
-    function isAdminUser() {
-      return detectCurrentEmail() === ADMIN_EMAIL.toLowerCase();
+    function lockAdminPanel() {
+      adminUnlocked = false;
+      document.getElementById('adminAuthGate').style.display = 'block';
+      document.getElementById('adminKeysCard').style.display = 'none';
+      document.getElementById('adminSaveStatus').textContent = '';
+    }
+
+    function getCfg() {
+      try { return JSON.parse(localStorage.getItem(CFG_KEY) || '{}'); }
+      catch (_) { return {}; }
+    }
+
+    async function loadConfigFromFirebase() {
+      if (!fbDb) return;
+      try {
+        const snap = await fbDb.ref('tuygun_config').once('value');
+        const val = snap.val();
+        if (val && typeof val === 'object') {
+          localStorage.setItem(CFG_KEY, JSON.stringify(val));
+          updateBridgeStatus();
+        }
+      } catch (_) {}
     }
 
     function hydrateAdminInputs() {
@@ -279,39 +370,34 @@
       document.getElementById('adminElevenVoice').value = cfg.elevenVoice || '';
     }
 
-    function applyAdminVisibility() {
-      const email = detectCurrentEmail();
-      const admin = isAdminUser();
-      document.getElementById('tabAdmin').style.display = admin ? 'flex' : 'none';
-      document.getElementById('roleBadge').textContent = admin ? 'VIP · Админ' : (email ? 'Колдонуучу' : 'Конок');
-      if (admin) {
-        hydrateAdminInputs();
-      } else if (document.getElementById('panelAdmin').classList.contains('active')) {
-        switchTab('assistant');
+    async function saveAdminKeys() {
+      if (!adminUnlocked || (currentUser?.email || '').toLowerCase() !== ADMIN_EMAIL.toLowerCase()) return;
+      const cfg = {
+        apiBase: document.getElementById('adminApiBase').value.trim().replace(/\/+$/, ''),
+        geminiKey: document.getElementById('adminGeminiKey').value.trim(),
+        openaiKey: document.getElementById('adminOpenaiKey').value.trim(),
+        elevenKey: document.getElementById('adminElevenKey').value.trim(),
+        elevenVoice: document.getElementById('adminElevenVoice').value.trim(),
+        updatedAt: new Date().toISOString()
+      };
+      localStorage.setItem(CFG_KEY, JSON.stringify(cfg));
+      const statusEl = document.getElementById('adminSaveStatus');
+      try {
+        if (fbDb) {
+          await fbDb.ref('tuygun_config').set(cfg);
+        }
+        statusEl.textContent = 'Жөндөөлөр Firebase Realtime Database ичинде сакталды.';
+      } catch (e) {
+        statusEl.textContent = 'Локалдык сакталды, бирок Firebase эрежелери (rules) уруксат берген жок.';
       }
+      updateBridgeStatus();
     }
 
-    function promptAdminEmail() {
-      if (isAdminUser()) {
-        switchTab('admin');
-        return;
-      }
-      const entered = window.prompt('Админ панелди ачуу үчүн электрондук почтаңызды киргизиңиз:');
-      if (!entered) return;
-      const clean = entered.trim().toLowerCase();
-      if (clean === ADMIN_EMAIL.toLowerCase()) {
-        sessionStorage.setItem(AUTH_EMAIL_KEY, clean);
-        localStorage.setItem(AUTH_EMAIL_KEY, clean);
-        applyAdminVisibility();
-        switchTab('admin');
-      } else {
-        window.alert('Бул почтага админ укугу берилген эмес.');
-      }
-    }
-
-    function getCfg() {
-      try { return JSON.parse(localStorage.getItem(CFG_KEY) || '{}'); }
-      catch (_) { return {}; }
+    function toggleKeyVisibility() {
+      ['adminGeminiKey', 'adminOpenaiKey', 'adminElevenKey'].forEach(id => {
+        const el = document.getElementById(id);
+        el.type = el.type === 'password' ? 'text' : 'password';
+      });
     }
 
     function updateBridgeStatus() {
@@ -324,37 +410,6 @@
       } else {
         el.textContent = 'Статус: Локалдык режим (ИИ ачкычы орнотула элек)';
       }
-    }
-
-    function saveAdminKeys() {
-      if (!isAdminUser()) return;
-      const cfg = {
-        apiBase: document.getElementById('adminApiBase').value.trim().replace(/\/+$/, ''),
-        geminiKey: document.getElementById('adminGeminiKey').value.trim(),
-        openaiKey: document.getElementById('adminOpenaiKey').value.trim(),
-        elevenKey: document.getElementById('adminElevenKey').value.trim(),
-        elevenVoice: document.getElementById('adminElevenVoice').value.trim()
-      };
-      localStorage.setItem(CFG_KEY, JSON.stringify(cfg));
-      document.getElementById('adminSaveStatus').textContent = 'Жөндөөлөр ийгиликтүү сакталды.';
-      updateBridgeStatus();
-    }
-
-    function clearAdminKeys() {
-      if (!isAdminUser()) return;
-      localStorage.removeItem(CFG_KEY);
-      ['adminApiBase', 'adminGeminiKey', 'adminOpenaiKey', 'adminElevenKey', 'adminElevenVoice']
-        .forEach(id => document.getElementById(id).value = '');
-      document.getElementById('adminSaveStatus').textContent = 'Бардык ачкычтар тазаланды.';
-      updateBridgeStatus();
-    }
-
-    function toggleKeyVisibility() {
-      if (!isAdminUser()) return;
-      ['adminGeminiKey', 'adminOpenaiKey', 'adminElevenKey'].forEach(id => {
-        const el = document.getElementById(id);
-        el.type = el.type === 'password' ? 'text' : 'password';
-      });
     }
 
     window.TUYGUN_AI_HOOK = async function TUYGUN_AI_HOOK(prompt, meta = {}) {
@@ -372,7 +427,6 @@
         const data = await res.json();
         return String(data.reply || data.text || '').trim();
       }
-
       if (provider === 'openai' && cfg.openaiKey) {
         const res = await fetch('https://api.openai.com/v1/chat/completions', {
           method: 'POST',
@@ -387,7 +441,6 @@
         const data = await res.json();
         return (data.choices?.[0]?.message?.content || '').trim();
       }
-
       if (cfg.geminiKey) {
         const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(cfg.geminiKey)}`, {
           method: 'POST',
@@ -403,7 +456,6 @@
         const parts = data.candidates?.[0]?.content?.parts || [];
         return parts.map(p => p.text || '').join('').trim();
       }
-
       return null;
     };
 
@@ -416,10 +468,7 @@
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ text, lang: meta.lang || 'ky-KG', profile: meta.profile || 'tuygun_male' })
           });
-          if (res.ok) {
-            const blob = await res.blob();
-            return { audioUrl: URL.createObjectURL(blob) };
-          }
+          if (res.ok) return { audioUrl: URL.createObjectURL(await res.blob()) };
         } catch (_) {}
       }
       if (cfg.elevenKey && cfg.elevenVoice) {
@@ -433,17 +482,15 @@
               voice_settings: { stability: 0.55, similarity_boost: 0.8 }
             })
           });
-          if (res.ok) {
-            const blob = await res.blob();
-            return { audioUrl: URL.createObjectURL(blob) };
-          }
+          if (res.ok) return { audioUrl: URL.createObjectURL(await res.blob()) };
         } catch (_) {}
       }
       return false;
     };
 
     window.switchTab = function switchTab(name) {
-      if (name === 'admin' && !isAdminUser()) name = 'assistant';
+      const isAdmin = (currentUser?.email || '').toLowerCase() === ADMIN_EMAIL.toLowerCase();
+      if (name === 'admin' && !isAdmin) name = 'assistant';
       ['assistant', 'video', 'admin'].forEach(key => {
         const cap = key.charAt(0).toUpperCase() + key.slice(1);
         document.getElementById(`tab${cap}`).classList.toggle('active', key === name);
@@ -512,11 +559,6 @@
         const reply = 'Видео монтаждоо бөлүмүн ачтым.';
         addMessage(reply, 'bot'); speakText(reply); return;
       }
-      if (/админ|ачкыч/i.test(lower) && isAdminUser()) {
-        switchTab('admin');
-        const reply = 'Админ ачкычтар бөлүмүн ачтым.';
-        addMessage(reply, 'bot'); speakText(reply); return;
-      }
       if (/жардамчы/i.test(lower)) {
         switchTab('assistant');
         const reply = 'Жеке жардамчы бөлүмүнө өттүм.';
@@ -542,15 +584,10 @@
       try {
         const reply = await window.TUYGUN_AI_HOOK(text, { lang: 'ky' });
         updateBridgeStatus();
-        if (reply) {
-          addMessage(reply, 'bot');
-          speakText(reply);
-          return;
-        }
-      } catch (e) {
+        if (reply) { addMessage(reply, 'bot'); speakText(reply); return; }
+      } catch (_) {
         document.getElementById('aiBridgeStatus').textContent = 'Статус: ИИ жооп берген жок';
-        addMessage('ИИден жооп алууда ката кетти.', 'bot');
-        return;
+        addMessage('ИИден жооп алууда ката кетти.', 'bot'); return;
       }
 
       const fallback = 'Азырынча ИИ ачкычы орнотула элек.';
@@ -558,10 +595,7 @@
       speakText(fallback);
     }
 
-    window.TUYGUN_ASK_AI = async (prompt) => {
-      await handleCommand(prompt);
-      return '';
-    };
+    window.TUYGUN_ASK_AI = async (prompt) => { await handleCommand(prompt); return ''; };
 
     function sendAssistantMessage() {
       const input = document.getElementById('assistantInput');
@@ -577,14 +611,8 @@
 
     function toggleTuygunVoice() {
       const active = sessionStorage.getItem('tuygun_awake') === '1';
-      if (active) {
-        window.stopTuygunVoice?.();
-        setVoiceUI(false);
-      } else {
-        playFalconChirp(0.09);
-        window.startTuygunVoice?.('ky-KG');
-        setVoiceUI(true);
-      }
+      if (active) { window.stopTuygunVoice?.(); setVoiceUI(false); }
+      else { playFalconChirp(0.09); window.startTuygunVoice?.('ky-KG'); setVoiceUI(true); }
     }
 
     const videoEl = document.getElementById('videoPlayer');
@@ -625,10 +653,7 @@
       if (txt) speakText(txt);
     }
 
-    function playVideoWithVoice() {
-      jumpToStart();
-      speakVoiceover();
-    }
+    function playVideoWithVoice() { jumpToStart(); speakVoiceover(); }
 
     function saveEditProject() {
       const project = {
@@ -647,22 +672,16 @@
     }
 
     window.addEventListener('tuygun:voice-state', (ev) => setVoiceUI(ev.detail?.awake));
-    window.addEventListener('tuygun:transcript', (ev) => {
-      const t = ev.detail?.text;
-      if (t) addMessage(t, 'user');
-    });
+    window.addEventListener('tuygun:transcript', (ev) => { if (ev.detail?.text) addMessage(ev.detail.text, 'user'); });
 
     window.addEventListener('DOMContentLoaded', () => {
       if ('speechSynthesis' in window) window.speechSynthesis.getVoices();
-      applyAdminVisibility();
       const savedProvider = localStorage.getItem('tuygun_ai_provider');
       if (savedProvider) document.getElementById('aiProviderSelect').value = savedProvider;
-      updateBridgeStatus();
+      initFirebase();
       const wasAwake = sessionStorage.getItem('tuygun_awake') === '1';
       setVoiceUI(wasAwake);
-      if (wasAwake) {
-        try { window.startTuygunVoice?.('ky-KG'); } catch (_) {}
-      }
+      if (wasAwake) { try { window.startTuygunVoice?.('ky-KG'); } catch (_) {} }
     });
   </script>
 </body>
