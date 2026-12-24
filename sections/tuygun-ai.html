@@ -118,7 +118,7 @@
               autocorrect="off"
               spellcheck="false"
               data-lpignore="true"
-              placeholder="Мисалы: Физика бөлүмүн ач же суроо жазыңыз..."
+              placeholder="Мисалы: Чексиз тактага кир, Физика бөлүмүн ач..."
               onkeydown="if(event.key==='Enter'){event.preventDefault();sendAssistantMessage();}"
             >
             <button class="btn amber" type="button" onclick="sendAssistantMessage()"><i class="fa-solid fa-paper-plane"></i> Жөнөтүү</button>
@@ -148,10 +148,10 @@
           </div>
 
           <div class="cmd-list">
+            <div class="cmd-item"><span>«Чексиз тактага кир»</span><strong>infinite-board.html</strong></div>
             <div class="cmd-item"><span>«Кабинетти ач»</span><strong>dashboard.html</strong></div>
-            <div class="cmd-item"><span>«Физика бөлүмүн ач»</span><strong>Физика бөлүмү</strong></div>
-            <div class="cmd-item"><span>«Лабораторияны ач»</span><strong>Лаборатория</strong></div>
-            <div class="cmd-item"><span>«Видео монтаждоону ач»</span><strong>2-бөлүмгө өтөт</strong></div>
+            <div class="cmd-item"><span>«Физика бөлүмүн ач»</span><strong>physics.html</strong></div>
+            <div class="cmd-item"><span>«Лабораторияны ач»</span><strong>labs.html</strong></div>
           </div>
         </div>
       </div>
@@ -269,7 +269,7 @@
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
-  <script src="/assets/js/tuygun-voice.js?v=20261224d"></script>
+  <script src="/assets/js/tuygun-voice.js?v=20261224e"></script>
 
   <script>
     const ADMIN_EMAIL = 'mirzatestebesov51@gmail.com';
@@ -283,6 +283,15 @@
       projectId: 'kyz-kuumay-game'
     };
 
+    const VIP_ROUTES = [
+      { test: /чек\s*сиз\s*такта|infinite|доска|такта/i, url: '/sections/infinite-board.html', label: 'Чексиз такта' },
+      { test: /кабинет|dashboard/i, url: '/dashboard.html', label: 'Жеке кабинет' },
+      { test: /физика/i, url: '/sections/physics.html', label: 'Физика бөлүмү' },
+      { test: /лаборатория|labs/i, url: '/sections/labs.html', label: 'Лаборатория' },
+      { test: /тест|оюн/i, url: '/sections/tests.html', label: 'Тесттер бөлүмү' },
+      { test: /сабак|план/i, url: '/sections/lesson-plans.html', label: 'Сабактын пландары' }
+    ];
+
     let fbAuth = null;
     let fbDb = null;
     let fbInitPromise = null;
@@ -291,6 +300,7 @@
     let emailStepPassed = false;
     let adminUnlocked = false;
     let audioCtx = null;
+    let activeAudio = null;
     let elevenBlockedReason = '';
     let cachedGeminiModels = null;
     let isSpeakingNow = false;
@@ -615,7 +625,7 @@
     window.TUYGUN_AI_HOOK = async function TUYGUN_AI_HOOK(prompt, meta = {}) {
       const cfg = getCfg();
       const provider = document.getElementById('aiProviderSelect')?.value || localStorage.getItem('tuygun_ai_provider') || 'auto';
-      const systemText = 'Сен BiliMal жеке кабинетиндеги Туйгун аттуу ЖИ жардамчысысың. Кыска, так, сылык жана кыргызча жооп бер.';
+      const systemText = 'Сен BiliMal VIP жеке кабинетиндеги Туйгун аттуу ЖИ жардамчысысың. Колдонуучу VIP укукка ээ. Кыска, так, сылык жана кыргызча жооп бер.';
       const errors = [];
 
       const tryServer = async () => {
@@ -623,7 +633,7 @@
         const res = await fetch(`${cfg.apiBase}/api/tuygun/chat`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ message: prompt, provider, language: meta.lang || 'ky', page: window.location.pathname })
+          body: JSON.stringify({ message: prompt, provider, language: meta.lang || 'ky', page: window.location.pathname, vipAccess: true })
         });
         if (!res.ok) throw new Error(`Сервер HTTP ${res.status}`);
         const data = await res.json();
@@ -656,6 +666,48 @@
       if (errors.length) throw new Error(errors.join(' | '));
       return null;
     };
+
+    function pickBrowserVoice() {
+      if (!('speechSynthesis' in window)) return null;
+      const voices = window.speechSynthesis.getVoices() || [];
+      if (!voices.length) return null;
+      const prefs = ['ru-RU', 'ru', 'en-US', 'en-GB', 'tr-TR'];
+      for (const code of prefs) {
+        const found = voices.find(v => String(v.lang || '').toLowerCase().startsWith(code.toLowerCase()));
+        if (found) return found;
+      }
+      return voices[0];
+    }
+
+    function speakWithBrowserTTS(text) {
+      if (!('speechSynthesis' in window) || !text) return;
+      const run = () => {
+        try {
+          window.speechSynthesis.cancel();
+          const u = new SpeechSynthesisUtterance(text);
+          const voice = pickBrowserVoice();
+          if (voice) {
+            u.voice = voice;
+            u.lang = voice.lang;
+          } else {
+            u.lang = 'ru-RU';
+          }
+          u.rate = 0.98;
+          u.pitch = 0.9;
+          u.onend = () => { isSpeakingNow = false; };
+          u.onerror = () => { isSpeakingNow = false; };
+          window.speechSynthesis.speak(u);
+        } catch (_) {
+          isSpeakingNow = false;
+        }
+      };
+      if ((window.speechSynthesis.getVoices() || []).length === 0) {
+        window.speechSynthesis.addEventListener('voiceschanged', run, { once: true });
+        setTimeout(run, 180);
+      } else {
+        run();
+      }
+    }
 
     window.TUYGUN_TTS_HOOK = async function TUYGUN_TTS_HOOK(text, meta = {}) {
       const cfg = getCfg();
@@ -737,21 +789,35 @@
       osc.stop(now + 0.25);
     }
 
-    function speakText(text) {
+    async function speakText(text) {
+      const clean = String(text || '').trim();
+      if (!clean) return;
       const profile = document.getElementById('voiceProfileSelect').value;
       if (profile === 'silent') return;
       if (profile === 'falcon_call') playFalconChirp(0.09);
+
       const wasAwake = sessionStorage.getItem('tuygun_awake') === '1';
       isSpeakingNow = true;
       if (wasAwake) { try { window.stopTuygunVoice?.(); } catch (_) {} }
+
+      let playedRemote = false;
       try {
-        if (typeof window.tuygunSpeak === 'function') {
-          window.tuygunSpeak(text, 'ky-KG', profile);
-        } else if ('speechSynthesis' in window) {
-          const u = new SpeechSynthesisUtterance(text);
-          u.lang = 'ru-RU';
-          window.speechSynthesis.cancel();
-          window.speechSynthesis.speak(u);
+        if (typeof window.TUYGUN_TTS_HOOK === 'function') {
+          const hookRes = await window.TUYGUN_TTS_HOOK(clean, { lang: 'ky-KG', profile });
+          if (hookRes && hookRes.audioUrl) {
+            if (activeAudio) { try { activeAudio.pause(); } catch (_) {} }
+            activeAudio = new Audio(hookRes.audioUrl);
+            activeAudio.onended = () => { isSpeakingNow = false; };
+            activeAudio.onerror = () => { isSpeakingNow = false; speakWithBrowserTTS(clean); };
+            await activeAudio.play();
+            playedRemote = true;
+          }
+        }
+        if (!playedRemote) {
+          if (typeof window.tuygunSpeak === 'function') {
+            try { window.tuygunSpeak(clean, 'ky-KG', profile); } catch (_) {}
+          }
+          speakWithBrowserTTS(clean);
         }
       } finally {
         setTimeout(() => {
@@ -759,7 +825,7 @@
           if (sessionStorage.getItem('tuygun_awake') === '1') {
             try { window.startTuygunVoice?.('ky-KG'); } catch (_) {}
           }
-        }, 1200);
+        }, Math.max(1800, clean.length * 75));
       }
     }
 
@@ -785,6 +851,15 @@
       addMessage('Маек тазаланды. Буйрук бериңиз.', 'bot');
     }
 
+    function navigateVip(url, label) {
+      sessionStorage.setItem('tuygun_awake', '1');
+      sessionStorage.setItem('bilimal_vip_access', '1');
+      const reply = `${label} бөлүмүн ачып жатам.`;
+      addMessage(reply, 'bot');
+      speakText(reply);
+      setTimeout(() => { window.location.href = url; }, 450);
+    }
+
     async function handleCommand(raw) {
       const text = String(raw || '').trim();
       if (!text || isSendingMsg) return;
@@ -793,11 +868,26 @@
       addMessage(text, 'user');
 
       try {
-        if (/видео|монтаж/i.test(lower)) { switchTab('video'); const r = 'Видео монтаждоо бөлүмүн ачтым.'; addMessage(r, 'bot'); speakText(r); return; }
-        if (/жардамчы/i.test(lower)) { switchTab('assistant'); const r = 'Жеке жардамчы бөлүмүнө өттүм.'; addMessage(r, 'bot'); speakText(r); return; }
-        if (/кабинет/i.test(lower)) { sessionStorage.setItem('tuygun_awake', '1'); speakText('Жеке кабинетти ачып жатам.'); window.location.href = '/dashboard.html'; return; }
-        if (/физика/i.test(lower)) { sessionStorage.setItem('tuygun_awake', '1'); speakText('Физика бөлүмүн ачып жатам.'); window.location.href = '/sections/physics.html'; return; }
-        if (/лаборатория/i.test(lower)) { sessionStorage.setItem('tuygun_awake', '1'); speakText('Лаборатория бөлүмүн ачып жатам.'); window.location.href = '/sections/labs.html'; return; }
+        if (/видео|монтаж/i.test(lower)) {
+          switchTab('video');
+          const r = 'Видео монтаждоо бөлүмүн ачтым.';
+          addMessage(r, 'bot');
+          speakText(r);
+          return;
+        }
+        if (/жардамчы/i.test(lower)) {
+          switchTab('assistant');
+          const r = 'Жеке жардамчы бөлүмүнө өттүм.';
+          addMessage(r, 'bot');
+          speakText(r);
+          return;
+        }
+
+        const matchedRoute = VIP_ROUTES.find(r => r.test.test(lower));
+        if (matchedRoute && /(кир|ач|өт|бөлүм|барак)/i.test(lower)) {
+          navigateVip(matchedRoute.url, matchedRoute.label);
+          return;
+        }
 
         document.getElementById('aiBridgeStatus').textContent = 'Статус: ИИ жооп берип жатат...';
         const reply = await window.TUYGUN_AI_HOOK(text, { lang: 'ky' });
