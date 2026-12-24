@@ -233,7 +233,7 @@
       <div class="card" id="adminKeysCard" style="max-width:760px;display:none">
         <div class="card-title"><i class="fa-solid fa-shield-halved"></i> Админ жөндөөлөрү (API ачкычтар &amp; Сервер)</div>
         <div class="warn-box">
-          Сакталган жөндөөлөр Firebase Realtime Database (<code>/tuygun_config</code>) ичинде сакталат. Gemini үчүн <code>AIza...</code>, OpenAI үчүн <code>sk-...</code>, ElevenLabs үчүн жарактуу <code>sk_...</code> ачкыч керек.
+          Сакталган жөндөөлөр Firebase Realtime Database (<code>/tuygun_config</code>) ичинде сакталат.
         </div>
 
         <label for="adminApiBase">Бэкенд сервер дареги (Render URL — болсо)</label>
@@ -269,7 +269,7 @@
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
-  <script src="/assets/js/tuygun-voice.js?v=20261224"></script>
+  <script src="/assets/js/tuygun-voice.js?v=20261224b"></script>
 
   <script>
     const ADMIN_EMAIL = 'mirzatestebesov51@gmail.com';
@@ -292,6 +292,7 @@
     let adminUnlocked = false;
     let audioCtx = null;
     let elevenDisabledForSession = false;
+    let cachedGeminiModels = null;
     let isSpeakingNow = false;
     let isSendingMsg = false;
 
@@ -465,6 +466,7 @@
           const merged = { ...getCfg(), ...val };
           localStorage.setItem(CFG_KEY, JSON.stringify(merged));
           elevenDisabledForSession = false;
+          cachedGeminiModels = null;
           updateBridgeStatus();
         }
       } catch (_) {}
@@ -491,6 +493,7 @@
       };
       localStorage.setItem(CFG_KEY, JSON.stringify(cfg));
       elevenDisabledForSession = false;
+      cachedGeminiModels = null;
       const statusEl = document.getElementById('adminSaveStatus');
       try {
         if (fbDb) {
@@ -519,18 +522,36 @@
       const cfg = getCfg();
       const el = document.getElementById('aiBridgeStatus');
       const mode = document.getElementById('aiProviderSelect')?.value || 'auto';
-      const geminiOk = /^AIza[A-Za-z0-9_-]{20,}$/.test(cfg.geminiKey || '');
-      const openaiOk = /^sk-[A-Za-z0-9_-]{15,}$/.test(cfg.openaiKey || '');
+      const hasGemini = Boolean((cfg.geminiKey || '').trim());
+      const hasOpenai = Boolean((cfg.openaiKey || '').trim());
       if (cfg.apiBase) el.textContent = `Статус: Сервер туташкан (${cfg.apiBase})`;
-      else if (geminiOk || openaiOk) el.textContent = `Статус: ${mode.toUpperCase()} ачкычы даяр${elevenDisabledForSession ? ' · ElevenLabs 401 (браузер үнү активдүү)' : ''}`;
-      else el.textContent = 'Статус: Ачкычтын форматын текшериңиз (Gemini: AIza..., OpenAI: sk-...)';
+      else if (hasGemini || hasOpenai) el.textContent = `Статус: ${mode.toUpperCase()} ачкычы бар${elevenDisabledForSession ? ' · ElevenLabs өчүрүлдү (браузер үнү)' : ''}`;
+      else el.textContent = 'Статус: ИИ ачкычы орнотула элек';
+    }
+
+    async function discoverGeminiModels(apiKey) {
+      if (Array.isArray(cachedGeminiModels) && cachedGeminiModels.length) return cachedGeminiModels;
+      const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(apiKey)}`);
+      if (!res.ok) return ['gemini-2.5-flash', 'gemini-2.5-flash-lite'];
+      const data = await res.json();
+      const list = (data.models || [])
+        .filter(m => Array.isArray(m.supportedGenerationMethods) && m.supportedGenerationMethods.includes('generateContent'))
+        .map(m => String(m.name || '').replace(/^models\//, ''))
+        .filter(Boolean);
+      const preferred = [
+        ...list.filter(n => /gemini-2\.5-flash/i.test(n)),
+        ...list.filter(n => /gemini-.*flash/i.test(n) && !/gemini-2\.0-flash/i.test(n)),
+        ...list.filter(n => !/gemini-2\.0-flash/i.test(n))
+      ];
+      cachedGeminiModels = preferred.length ? preferred.slice(0, 4) : ['gemini-2.5-flash', 'gemini-2.5-flash-lite'];
+      return cachedGeminiModels;
     }
 
     async function callGemini(prompt, systemText, apiKey) {
-      const models = ['gemini-2.5-flash', 'gemini-2.0-flash'];
+      const models = await discoverGeminiModels(apiKey);
       let lastErr = '';
       for (const model of models) {
-        const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`, {
+        const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -545,9 +566,10 @@
           if (text) return text;
         } else {
           lastErr = `Gemini ${model} HTTP ${res.status}`;
+          if (res.status === 401 || res.status === 403 || res.status === 429) break;
         }
       }
-      throw new Error(lastErr || 'Gemini бош жооп кайтарды');
+      throw new Error(lastErr || 'Gemini жооп кайтарбады');
     }
 
     async function callOpenAI(prompt, systemText, apiKey) {
@@ -560,6 +582,7 @@
           temperature: 0.6
         })
       });
+      if (res.status === 429) throw new Error('OpenAI HTTP 429 (квота/лимит бүткөн)');
       if (!res.ok) throw new Error(`OpenAI HTTP ${res.status}`);
       const data = await res.json();
       return (data.choices?.[0]?.message?.content || '').trim();
@@ -634,7 +657,7 @@
               voice_settings: { stability: 0.55, similarity_boost: 0.8 }
             })
           });
-          if (res.status === 401 || res.status === 403) {
+          if (res.status === 400 || res.status === 401 || res.status === 403) {
             elevenDisabledForSession = true;
             updateBridgeStatus();
             return false;
@@ -749,7 +772,7 @@
           addMessage(reply, 'bot');
           speakText(reply);
         } else {
-          addMessage('ИИ ачкычы орнотула элек. 3-бөлүмдөн жарактуу Gemini (AIza...) же OpenAI (sk-...) ачкычын сактаңыз.', 'err');
+          addMessage('ИИ ачкычы орнотула элек.', 'err');
         }
       } catch (err) {
         document.getElementById('aiBridgeStatus').textContent = 'Статус: ИИ жооп берген жок';
