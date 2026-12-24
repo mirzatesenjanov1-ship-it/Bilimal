@@ -83,10 +83,10 @@
       <div class="top-actions">
         <button class="pill" id="roleBadge" type="button" onclick="openAdminGate()">VIP · Админ</button>
         <select class="mini-select" id="sttLangSelect" title="Үн таануу тили" onchange="onSttLangChange(this.value)">
-          <option value="tr-TR" selected>Угуу: Түрк (TR)</option>
+          <option value="ru-RU" selected>Угуу: Орус (RU — так)</option>
           <option value="kk-KZ">Угуу: Казак (KK)</option>
           <option value="ky-KG">Угуу: Кыргыз (KY → авто)</option>
-          <option value="ru-RU">Угуу: Орус (RU)</option>
+          <option value="tr-TR">Угуу: Түрк (TR)</option>
           <option value="en-US">Угуу: Англис (EN)</option>
         </select>
         <button class="btn" id="pttBtn" type="button"
@@ -130,11 +130,13 @@
           <div class="input-row">
             <input
               id="assistantInput"
-              name="tuygun_prompt"
+              name="tuygun_prompt_field"
               type="text"
-              autocomplete="off"
+              autocomplete="new-password"
               autocorrect="off"
               spellcheck="false"
+              readonly
+              onfocus="this.removeAttribute('readonly');"
               data-lpignore="true"
               placeholder="Мисалы: Электрондук китептерди ач, Сабактын планын түз..."
               onkeydown="if(event.key==='Enter'){event.preventDefault();sendAssistantMessage();}"
@@ -272,7 +274,7 @@
   <script>
     const ADMIN_EMAIL = 'mirzatestebesov51@gmail.com';
     const CFG_KEY = 'tuygun_admin_cfg_v1';
-    const FB_CFG_STORAGE_KEY = 'bilimal_firebase_config_v1';
+    const GEMINI_MODELS_CACHE_KEY = 'tuygun_gemini_models_cache_v1';
     const DEFAULT_API_BASE = '';
 
     const DEFAULT_FIREBASE_CONFIG = {
@@ -332,16 +334,29 @@
       return /^gemini-/.test(n) && !/(tts|audio|live|native|image|imagen|veo|embedding|aqa)/i.test(n);
     }
     function isDeleteIntent(text) { return /(өчүр|жоюу|жок кыл|удалит|delete|remove|drop|sil)\b/i.test(String(text || '')); }
-    function sanitizeSpeechText(text) {
-      return String(text || '')
+
+    function cleanForDisplayAndSpeech(raw) {
+      return String(raw || '')
         .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
         .replace(/https?:\/\/\S+/gi, '')
         .replace(/BiliMal\s*VIP/gi, 'Билимал')
         .replace(/\bVIP\b/gi, '')
+        .replace(/[*#_`~]+/g, '')
         .replace(/[^\p{L}\p{N}\s.,!?:;-]/gu, ' ')
-        .replace(/\*\*|__|`/g, '')
+        .replace(/\s*—\s*/g, ', ')
         .replace(/\s+/g, ' ')
         .trim();
+    }
+
+    function summarizeForVoice(text) {
+      const clean = cleanForDisplayAndSpeech(text);
+      if (!clean) return '';
+      const sentences = clean.split(/(?<=[.!?])\s+/).filter(Boolean);
+      return sentences.slice(0, 2).join(' ').slice(0, 240);
+    }
+
+    function sanitizeSpeechText(text) {
+      return summarizeForVoice(text);
     }
 
     function normalizeVoiceCommand(raw) {
@@ -656,6 +671,13 @@
       if (cachedGeminiModels) return cachedGeminiModels;
       const defaults = ['gemini-2.5-flash', 'gemini-2.5-flash-lite', 'gemini-2.0-flash'];
       try {
+        const stored = JSON.parse(localStorage.getItem(GEMINI_MODELS_CACHE_KEY) || 'null');
+        if (Array.isArray(stored) && stored.length) {
+          cachedGeminiModels = stored;
+          return cachedGeminiModels;
+        }
+      } catch (_) {}
+      try {
         const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(apiKey)}`);
         if (!res.ok) return defaults;
         const data = await res.json();
@@ -664,6 +686,7 @@
           .map(m => String(m.name || '').replace(/^models\//, ''))
           .filter(isTextGeminiModel);
         cachedGeminiModels = list.length ? list.slice(0, 3) : defaults;
+        try { localStorage.setItem(GEMINI_MODELS_CACHE_KEY, JSON.stringify(cachedGeminiModels)); } catch (_) {}
         return cachedGeminiModels;
       } catch (_) { return defaults; }
     }
@@ -678,11 +701,11 @@
         const body = JSON.stringify({
           system_instruction: { parts: [{ text: systemText }] },
           contents: [{ role: 'user', parts: [{ text: prompt }] }],
-          generationConfig: { temperature: 0.55, maxOutputTokens: 650 }
+          generationConfig: { temperature: 0.5, maxOutputTokens: 350 }
         });
         let res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body });
         if (res.status === 429 || res.status === 503) {
-          await sleep(1200);
+          await sleep(900);
           res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body });
         }
         if (res.ok) {
@@ -704,7 +727,8 @@
         body: JSON.stringify({
           model: 'gpt-4o-mini',
           messages: [{ role: 'system', content: systemText }, { role: 'user', content: prompt }],
-          temperature: 0.55
+          temperature: 0.5,
+          max_tokens: 350
         })
       });
       if (!res.ok) throw new Error(`OpenAI HTTP ${res.status}`);
@@ -715,7 +739,7 @@
     window.TUYGUN_AI_HOOK = async function TUYGUN_AI_HOOK(prompt, meta = {}) {
       const cfg = getCfg();
       const apiBase = getEffectiveApiBase();
-      const systemText = 'Сен BiliMal VIP жеке кабинетиндеги Туйгун ЖИ жардамчысысың. Эч нерсени өчүрбө. Бөлүмдөр:\n' + buildSectionsContext();
+      const systemText = 'Сен BiliMal VIP жеке кабинетиндеги Туйгун ЖИ жардамчысысың. Жоопторуң кыска, так, табигый кыргыз тилинде болсун; ашыкча ** же markdown тизме колдонбо. Эч нерсени өчүрбө. Бөлүмдөр:\n' + buildSectionsContext();
       if (apiBase) {
         try {
           const res = await fetch(`${apiBase}/api/tuygun/chat`, {
@@ -746,8 +770,9 @@
       if (!('speechSynthesis' in window)) return null;
       const voices = window.speechSynthesis.getVoices() || [];
       return (
-        voices.find(v => /^(ky|kk|tr|en)/i.test(v.lang || '')) ||
-        voices.find(v => !/^ru/i.test(v.lang || '')) ||
+        voices.find(v => /^(ky|kk)/i.test(v.lang || '')) ||
+        voices.find(v => /ru/i.test(v.lang || '') && /irina|svetlana|dmitry|google|microsoft|yandex|alice/i.test(v.name || '')) ||
+        voices.find(v => /^ru/i.test(v.lang || '')) ||
         voices[0] ||
         null
       );
@@ -760,7 +785,7 @@
         const u = new SpeechSynthesisUtterance(text);
         const voice = pickBrowserVoice();
         if (voice) { u.voice = voice; u.lang = voice.lang; }
-        u.rate = 0.96;
+        u.rate = 0.98;
         u.onend = u.onerror = () => { isSpeakingNow = false; if (nativeListeningWanted) startNativeRecognitionIfWanted(); };
         window.speechSynthesis.speak(u);
       } catch (_) { isSpeakingNow = false; }
@@ -816,7 +841,7 @@
     }
 
     async function speakText(text) {
-      const clean = sanitizeSpeechText(text);
+      const clean = summarizeForVoice(text);
       if (!clean) return;
       playFalconChirp(0.06);
       isSpeakingNow = true;
@@ -835,12 +860,13 @@
     }
 
     function appendFormattedText(container, text) {
+      const cleaned = String(text || '').replace(/\*\*([^*]+)\*\*/g, '$1').replace(/__([^_]+)__/g, '$1');
       const re = /\[([^\]]+)\]\((\/sections\/[^\s)]+|\/dashboard\.html)\)/g;
       let lastIndex = 0;
       let match;
-      while ((match = re.exec(text)) !== null) {
+      while ((match = re.exec(cleaned)) !== null) {
         if (match.index > lastIndex) {
-          container.appendChild(document.createTextNode(text.slice(lastIndex, match.index)));
+          container.appendChild(document.createTextNode(cleaned.slice(lastIndex, match.index)));
         }
         const a = document.createElement('a');
         a.href = match[2];
@@ -855,8 +881,8 @@
         container.appendChild(a);
         lastIndex = match.index + match[0].length;
       }
-      if (lastIndex < text.length) {
-        container.appendChild(document.createTextNode(text.slice(lastIndex)));
+      if (lastIndex < cleaned.length) {
+        container.appendChild(document.createTextNode(cleaned.slice(lastIndex)));
       }
     }
 
@@ -920,9 +946,9 @@
     }
 
     function getFallbackLangOrder(selected) {
-      if (selected === 'ky-KG') return ['ky-KG', 'kk-KZ', 'tr-TR', 'ru-RU'];
-      if (selected === 'kk-KZ') return ['kk-KZ', 'tr-TR', 'ru-RU'];
-      if (selected === 'tr-TR') return ['tr-TR', 'kk-KZ', 'ru-RU'];
+      if (selected === 'ky-KG') return ['ky-KG', 'kk-KZ', 'ru-RU', 'tr-TR'];
+      if (selected === 'kk-KZ') return ['kk-KZ', 'ru-RU', 'tr-TR'];
+      if (selected === 'tr-TR') return ['tr-TR', 'ru-RU', 'kk-KZ'];
       return [selected];
     }
 
@@ -938,7 +964,7 @@
       const rec = new SR();
       rec.continuous = false;
       rec.interimResults = true;
-      const selected = document.getElementById('sttLangSelect')?.value || 'tr-TR';
+      const selected = document.getElementById('sttLangSelect')?.value || 'ru-RU';
       rec.lang = sttFallbackLang || selected;
       rec.onresult = (event) => {
         if (isSpeakingNow) return;
