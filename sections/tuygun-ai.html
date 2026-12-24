@@ -22,12 +22,13 @@
     .brand p{font-size:12px;color:var(--muted);margin-top:2px}
     .top-actions{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
     .pill{border-radius:999px;padding:8px 13px;font-size:12px;font-weight:700;border:1px solid rgba(251,191,36,.45);background:rgba(69,43,8,.55);color:var(--gold);cursor:pointer}
-    .btn{border:1px solid var(--line);background:#12233d;color:var(--text);border-radius:10px;padding:9px 14px;font-size:13px;font-weight:700;cursor:pointer;display:inline-flex;align-items:center;gap:7px;text-decoration:none;transition:.18s}
+    .btn{border:1px solid var(--line);background:#12233d;color:var(--text);border-radius:10px;padding:9px 14px;font-size:13px;font-weight:700;cursor:pointer;display:inline-flex;align-items:center;gap:7px;text-decoration:none;transition:.18s;user-select:none}
     .btn:hover{border-color:var(--cyan);transform:translateY(-1px)}
     .btn.amber{background:linear-gradient(135deg,#d97706,#f59e0b);border-color:#fcd34d;color:#08101e}
     .btn.ok{background:linear-gradient(135deg,#059669,#10b981);border-color:#6ee7b7;color:#041a13}
     .btn.ghost{background:#0b172b}
     .btn.voice-on{border-color:var(--ok);box-shadow:0 0 0 2px rgba(52,211,153,.22)}
+    .btn.ptt-active{background:linear-gradient(135deg,#b45309,#f59e0b);color:#08101e;border-color:#fde68a}
     .tabs{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:16px}
     .tab-btn{flex:1;min-width:200px;padding:13px 16px;border-radius:14px;border:1px solid var(--line);background:var(--card-soft);color:var(--muted);font-size:14px;font-weight:800;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:9px;transition:.18s;position:relative;z-index:2}
     .tab-btn.active{background:linear-gradient(135deg,#0f2a4f,#133963);border-color:var(--cyan);color:#fff;box-shadow:0 8px 26px rgba(0,0,0,.35)}
@@ -47,6 +48,7 @@
     input[type="text"],input[type="email"],input[type="password"],input[type="number"],input[type="url"],select,textarea{width:100%;background:var(--card-soft);color:var(--text);border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:13px;outline:none}
     input:focus,select:focus,textarea:focus{border-color:var(--cyan)}
     .input-row input{flex:1;min-width:180px}
+    .mini-select{width:auto;min-width:125px;padding:8px 10px;font-size:12px}
     label{display:block;font-size:12px;color:var(--muted);margin:10px 0 5px;font-weight:600}
     .section-list{display:flex;flex-direction:column;gap:7px;max-height:380px;overflow-y:auto;padding-right:2px}
     .sec-btn{width:100%;text-align:left;background:#091529;border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:12px;color:#dbeafe;display:flex;align-items:center;justify-content:space-between;gap:10px;cursor:pointer;transition:.15s}
@@ -79,6 +81,16 @@
       </div>
       <div class="top-actions">
         <button class="pill" id="roleBadge" type="button" onclick="openAdminGate()">VIP · Админ</button>
+        <select class="mini-select" id="sttLangSelect" title="Үн таануу тили" onchange="localStorage.setItem('tuygun_stt_lang', this.value)">
+          <option value="ru-RU" selected>Угуу: RU (кыргызга жакын)</option>
+          <option value="en-US">Угуу: EN</option>
+          <option value="ky-KG">Угуу: KY</option>
+        </select>
+        <button class="btn" id="pttBtn" type="button"
+          onmousedown="startPushToTalk()" onmouseup="stopPushToTalk()" onmouseleave="stopPushToTalk()"
+          ontouchstart="event.preventDefault();startPushToTalk()" ontouchend="event.preventDefault();stopPushToTalk()">
+          <i class="fa-solid fa-hand"></i> Бас-сүйлө
+        </button>
         <button class="btn" id="voiceBtn" type="button" onclick="toggleTuygunVoice()">
           <i class="fa-solid fa-microphone"></i>
           <span id="voiceBtnText">Туйгун үнү: OFF</span>
@@ -109,7 +121,7 @@
           <div class="chat-box" id="chatBox">
             <div class="msg bot">
               <small>Туйгун ЖИ</small>
-              Салам! Мен Туйгун — жеке кабинет жардамчысымын. Бардык бөлүмдөрдү билем, жаңы түзүлгөн бөлүмдөрдү да көрөм, ача алам жана башкара алам (бирок эч нерсени өчүрбөйм).
+              Салам! Мен Туйгун — жеке кабинет жардамчысымын. Бардык бөлүмдөрдү билем, жаңы түзүлгөн бөлүмдөрдү да көрөм, ача алам жана башкара алам (бирок эч нерсени өчүрбөйм). Так угуу үчүн «Бас-сүйлө» баскычын кармап сүйлөңүз.
             </div>
           </div>
           <div class="input-row">
@@ -217,10 +229,10 @@
       <div class="card" id="adminKeysCard" style="max-width:760px;display:none">
         <div class="card-title"><i class="fa-solid fa-shield-halved"></i> Админ жөндөөлөрү (API ачкычтар &amp; Сервер)</div>
         <div class="warn-box">
-          Сакталган жөндөөлөр Firebase Realtime Database (<code>/tuygun_config</code>) ичинде сакталат.
+          Сакталган жөндөөлөр Firebase Realtime Database (<code>/tuygun_config</code>) ичинде сакталат. Башка VIP колдонуучуларга ачкычсыз иштетүү үчүн <code>/tuygun_config_public</code> ичинде сервер URL (<code>apiBase</code>) сакталышы мүмкүн.
         </div>
 
-        <label for="adminApiBase">Бэкенд сервер дареги (Render URL — болсо)</label>
+        <label for="adminApiBase">Бэкенд сервер дареги (Render URL — бардык VIP колдонуучуларга)</label>
         <input id="adminApiBase" type="url" placeholder="https://tuygun-backend.onrender.com">
 
         <label for="adminGeminiKey">Gemini API ачкычы (Google AI Studio)</label>
@@ -258,6 +270,7 @@
     const ADMIN_EMAIL = 'mirzatestebesov51@gmail.com';
     const CFG_KEY = 'tuygun_admin_cfg_v1';
     const FB_CFG_STORAGE_KEY = 'bilimal_firebase_config_v1';
+    const DEFAULT_API_BASE = ''; // Мисалы: 'https://your-backend.onrender.com'
 
     const DEFAULT_FIREBASE_CONFIG = {
       apiKey: '',
@@ -282,6 +295,7 @@
     ];
 
     let allSections = [...BASE_VIP_SECTIONS];
+    let publicApiBase = '';
     let fbAuth = null;
     let fbDb = null;
     let fbInitPromise = null;
@@ -299,6 +313,8 @@
 
     let nativeRecognition = null;
     let nativeListeningWanted = false;
+    let isPttHolding = false;
+    let pttDraftText = '';
     let lastVoiceTranscript = '';
     let lastVoiceAt = 0;
 
@@ -333,6 +349,23 @@
         .replace(/\*\*|__|`/g, '')
         .replace(/\s+/g, ' ')
         .trim();
+    }
+
+    function normalizeVoiceCommand(raw) {
+      const t = String(raw || '').toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, ' ').replace(/\s+/g, ' ').trim();
+      const map = [
+        [/^(физик|физикаа|визика|физиканы)/, 'физика бөлүмүн ач'],
+        [/^(такта|чек ?сиз|доска|бесконеч)/, 'чексиз тактага кир'],
+        [/^(китеп|электрондук|книг)/, 'электрондук китептерди ач'],
+        [/^(план|конспект|сабак)/, 'жи менен сабактын планын түзүү бөлүмүн ач'],
+        [/^(кабинет|дашборд|башкы)/, 'жеке кабинетти ач'],
+        [/^(лаборатор|лаб)/, 'лаборатория бөлүмүн ач'],
+        [/^(тест|сынак)/, 'мугалимдердин тесттери бөлүмүн ач']
+      ];
+      for (const [re, replacement] of map) {
+        if (re.test(t)) return replacement;
+      }
+      return t;
     }
 
     function isNoiseTranscript(text) {
@@ -383,6 +416,16 @@
         } catch (_) {}
       }
       return isValidConfig(DEFAULT_FIREBASE_CONFIG) ? DEFAULT_FIREBASE_CONFIG : null;
+    }
+
+    function getCfg() {
+      try { return JSON.parse(localStorage.getItem(CFG_KEY) || '{}'); }
+      catch (_) { return {}; }
+    }
+
+    function getEffectiveApiBase() {
+      const cfg = getCfg();
+      return (cfg.apiBase || publicApiBase || DEFAULT_API_BASE || '').trim().replace(/\/+$/, '');
     }
 
     function mergeDynamicSections(extraList) {
@@ -513,6 +556,7 @@
           fbDb = firebase.database(app);
           await fbAuth.setPersistence(firebase.auth.Auth.Persistence.LOCAL).catch(() => {});
           attachAuthListener();
+          await loadPublicApiBase();
           await loadConfigFromFirebase();
           await syncCabinetSections(false);
           return true;
@@ -523,6 +567,15 @@
         }
       })();
       return fbInitPromise;
+    }
+
+    async function loadPublicApiBase() {
+      if (!fbDb) return;
+      try {
+        const snap = await fbDb.ref('tuygun_config_public/apiBase').once('value');
+        const val = String(snap.val() || '').trim().replace(/\/+$/, '');
+        if (val) publicApiBase = val;
+      } catch (_) {}
     }
 
     function resetAdminInputs() {
@@ -598,11 +651,6 @@
 
     function lockAdminPanel() { silentReturnToPrevTab(); }
 
-    function getCfg() {
-      try { return JSON.parse(localStorage.getItem(CFG_KEY) || '{}'); }
-      catch (_) { return {}; }
-    }
-
     async function loadConfigFromFirebase() {
       if (!fbDb) return;
       try {
@@ -621,7 +669,7 @@
 
     function hydrateAdminInputs() {
       const cfg = getCfg();
-      document.getElementById('adminApiBase').value = cfg.apiBase || '';
+      document.getElementById('adminApiBase').value = cfg.apiBase || publicApiBase || '';
       document.getElementById('adminGeminiKey').value = cfg.geminiKey || '';
       document.getElementById('adminOpenaiKey').value = cfg.openaiKey || '';
       document.getElementById('adminElevenKey').value = cfg.elevenKey || '';
@@ -630,8 +678,9 @@
 
     async function saveAdminKeys() {
       if (!adminUnlocked || normalizeEmail(currentUser?.email) !== normalizeEmail(ADMIN_EMAIL)) return;
+      const apiBase = document.getElementById('adminApiBase').value.trim().replace(/\/+$/, '');
       const cfg = {
-        apiBase: document.getElementById('adminApiBase').value.trim().replace(/\/+$/, ''),
+        apiBase,
         geminiKey: document.getElementById('adminGeminiKey').value.trim(),
         openaiKey: document.getElementById('adminOpenaiKey').value.trim(),
         elevenKey: document.getElementById('adminElevenKey').value.trim(),
@@ -639,6 +688,7 @@
         updatedAt: new Date().toISOString()
       };
       localStorage.setItem(CFG_KEY, JSON.stringify(cfg));
+      publicApiBase = apiBase;
       elevenBlockedReason = '';
       cachedGeminiModels = null;
       quotaCooldownUntil = 0;
@@ -646,10 +696,8 @@
       try {
         if (fbDb) {
           await fbDb.ref('tuygun_config').set(cfg);
-          const check = await fbDb.ref('tuygun_config').once('value');
-          statusEl.textContent = check.exists()
-            ? 'Жөндөөлөр Firebase Realtime Database ичинде сакталды жана текшерилди.'
-            : 'Жөндөөлөр локалдык сакталды.';
+          if (apiBase) await fbDb.ref('tuygun_config_public').set({ apiBase, enabled: true }).catch(() => {});
+          statusEl.textContent = 'Жөндөөлөр Firebase ичинде сакталды.';
         } else {
           statusEl.textContent = 'Локалдык сакталды.';
         }
@@ -669,18 +717,18 @@
     function updateBridgeStatus() {
       const cfg = getCfg();
       const el = document.getElementById('aiBridgeStatus');
-      const hasGemini = Boolean((cfg.geminiKey || '').trim());
-      const hasOpenai = Boolean((cfg.openaiKey || '').trim());
+      const apiBase = getEffectiveApiBase();
+      const hasLocalKey = Boolean((cfg.geminiKey || '').trim() || (cfg.openaiKey || '').trim());
       const elevenValid = looksLikeElevenApiKey(cfg.elevenKey) && Boolean((cfg.elevenVoice || '').trim());
 
-      let base = 'Статус: ИИ ачкычы орнотула элек';
-      if (cfg.apiBase) base = `Статус: Сервер туташкан (${cfg.apiBase})`;
-      else if (hasGemini || hasOpenai) base = 'Статус: AUTO ачкычы бар';
+      let aiLabel = 'ИИ ачкычы орнотула элек';
+      if (apiBase) aiLabel = 'Сервер ИИ активдүү (VIP)';
+      else if (hasLocalKey) aiLabel = 'AUTO ачкычы бар';
 
-      const voiceMode = cfg.apiBase ? 'Сервер / Браузер' : (elevenValid && !elevenBlockedReason ? 'ElevenLabs' : 'Браузер (TTS)');
+      const voiceMode = apiBase ? 'Сервер / Браузер' : (elevenValid && !elevenBlockedReason ? 'ElevenLabs' : 'Браузер (TTS)');
       const cooldownSec = Math.max(0, Math.ceil((quotaCooldownUntil - Date.now()) / 1000));
       const cdText = cooldownSec > 0 ? ` · Квота күтүү: ${cooldownSec}с` : '';
-      el.textContent = `${base} · Үн: ${voiceMode} · Бөлүмдөр: ${allSections.length}${cdText}`;
+      el.textContent = `Статус: ${aiLabel} · Үн: ${voiceMode} · Бөлүмдөр: ${allSections.length}${cdText}`;
     }
 
     function buildSectionsContext() {
@@ -766,14 +814,15 @@
     window.TUYGUN_AI_HOOK = async function TUYGUN_AI_HOOK(prompt, meta = {}) {
       await syncCabinetSections(false);
       const cfg = getCfg();
+      const apiBase = getEffectiveApiBase();
       const systemText =
         'Сен BiliMal VIP жеке кабинетиндеги Туйгун ЖИ жардамчысысың. Колдонуучу VIP укукка ээ жана бардык бөлүмдөргө кире алат. ' +
         'Эреже: ЭЧ КАЧАН эч нерсени өчүрүүгө/жоюуга уруксат жок. Калган баарын (ачуу, түшүндүрүү, план түзүү, багыттоо) аткар. ' +
         'Кабинеттеги бөлүмдөр:\n' + buildSectionsContext();
 
-      if (cfg.apiBase) {
+      if (apiBase) {
         try {
-          const res = await fetch(`${cfg.apiBase}/api/tuygun/chat`, {
+          const res = await fetch(`${apiBase}/api/tuygun/chat`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ message: prompt, provider: 'auto', language: meta.lang || 'ky', page: window.location.pathname, vipAccess: true, allowDelete: false })
@@ -846,12 +895,12 @@
           else u.lang = 'ru-RU';
           u.rate = 0.96;
           u.pitch = 0.95;
-          u.onend = () => { isSpeakingNow = false; startNativeRecognitionIfWanted(); };
-          u.onerror = () => { isSpeakingNow = false; startNativeRecognitionIfWanted(); };
+          u.onend = () => { isSpeakingNow = false; if (nativeListeningWanted) startNativeRecognitionIfWanted(); };
+          u.onerror = () => { isSpeakingNow = false; if (nativeListeningWanted) startNativeRecognitionIfWanted(); };
           window.speechSynthesis.speak(u);
         } catch (_) {
           isSpeakingNow = false;
-          startNativeRecognitionIfWanted();
+          if (nativeListeningWanted) startNativeRecognitionIfWanted();
         }
       };
       if ((window.speechSynthesis.getVoices() || []).length === 0) {
@@ -864,9 +913,10 @@
 
     window.TUYGUN_TTS_HOOK = async function TUYGUN_TTS_HOOK(text, meta = {}) {
       const cfg = getCfg();
-      if (cfg.apiBase) {
+      const apiBase = getEffectiveApiBase();
+      if (apiBase) {
         try {
-          const res = await fetch(`${cfg.apiBase}/api/tuygun/tts`, {
+          const res = await fetch(`${apiBase}/api/tuygun/tts`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ text, lang: meta.lang || 'ky-KG', profile: meta.profile || 'tuygun_male' })
@@ -946,21 +996,19 @@
         if (hookRes && hookRes.audioUrl) {
           if (activeAudio) { try { activeAudio.pause(); } catch (_) {} }
           activeAudio = new Audio(hookRes.audioUrl);
-          activeAudio.onended = () => { isSpeakingNow = false; startNativeRecognitionIfWanted(); };
+          activeAudio.onended = () => { isSpeakingNow = false; if (nativeListeningWanted) startNativeRecognitionIfWanted(); };
           activeAudio.onerror = () => { isSpeakingNow = false; speakWithBrowserTTS(clean); };
           await activeAudio.play();
           playedRemote = true;
         }
-        if (!playedRemote) {
-          speakWithBrowserTTS(clean);
-        }
+        if (!playedRemote) speakWithBrowserTTS(clean);
       } catch (_) {
         speakWithBrowserTTS(clean);
       } finally {
         setTimeout(() => {
           if (isSpeakingNow && (!activeAudio || activeAudio.paused || activeAudio.ended)) {
             isSpeakingNow = false;
-            startNativeRecognitionIfWanted();
+            if (nativeListeningWanted) startNativeRecognitionIfWanted();
           }
         }, Math.max(2500, clean.length * 80));
       }
@@ -1001,11 +1049,12 @@
     }
 
     async function handleCommand(raw) {
-      const text = String(raw || '').trim();
-      if (!text || isSendingMsg) return;
+      const original = String(raw || '').trim();
+      if (!original || isSendingMsg) return;
       isSendingMsg = true;
-      const lower = text.toLowerCase();
-      addMessage(text, 'user');
+      const normalized = normalizeVoiceCommand(original);
+      const lower = normalized.toLowerCase();
+      addMessage(original, 'user');
 
       try {
         if (isDeleteIntent(lower)) {
@@ -1036,13 +1085,13 @@
         }
 
         document.getElementById('aiBridgeStatus').textContent = 'Статус: ИИ жооп берип жатат...';
-        const reply = await window.TUYGUN_AI_HOOK(text, { lang: 'ky' });
+        const reply = await window.TUYGUN_AI_HOOK(normalized, { lang: 'ky' });
         updateBridgeStatus();
         if (reply) {
           addMessage(reply, 'bot');
           speakText(reply);
         } else {
-          addMessage('ИИ ачкычы орнотула элек.', 'err');
+          addMessage('ИИ ачкычы орнотула элек. Админ бөлүмүндө ачкыч же сервер URL коюңуз.', 'err');
         }
       } catch (err) {
         updateBridgeStatus();
@@ -1068,7 +1117,7 @@
     function setVoiceUI(active) {
       document.getElementById('voiceBtn').classList.toggle('voice-on', Boolean(active));
       document.getElementById('voiceBtnText').textContent = active ? 'Туйгун үнү: ON' : 'Туйгун үнү: OFF';
-      document.getElementById('voiceLiveStatus').textContent = active ? 'Угуп жатам... Так сүйлөңүз.' : '';
+      document.getElementById('voiceLiveStatus').textContent = active ? 'Авто-угуу күйүк — же «Бас-сүйлө» баскычын кармаңыз.' : '';
     }
 
     function createNativeRecognition() {
@@ -1077,9 +1126,11 @@
       const rec = new SR();
       rec.continuous = false;
       rec.interimResults = true;
-      rec.lang = 'ru-RU';
+      rec.lang = document.getElementById('sttLangSelect')?.value || 'ru-RU';
       rec.onstart = () => {
-        if (!isSpeakingNow) document.getElementById('voiceLiveStatus').textContent = 'Микрофон активдүү — сүйлөңүз...';
+        if (!isSpeakingNow) {
+          document.getElementById('voiceLiveStatus').textContent = isPttHolding ? 'Сүйлөп жатасыз... кое берсеңиз жөнөтүлөт' : 'Микрофон активдүү — сүйлөңүз...';
+        }
       };
       rec.onresult = (event) => {
         if (isSpeakingNow) return;
@@ -1091,22 +1142,36 @@
           else interimText += ' ' + t;
         }
         const live = (finalText || interimText).trim();
-        if (live) document.getElementById('voiceLiveStatus').textContent = `Угулду: «${live}»`;
-        const cleanFinal = finalText.trim();
-        const now = Date.now();
-        if (cleanFinal && !isNoiseTranscript(cleanFinal) && (cleanFinal !== lastVoiceTranscript || now - lastVoiceAt > 2500)) {
-          lastVoiceTranscript = cleanFinal;
-          lastVoiceAt = now;
-          handleCommand(cleanFinal);
+        if (live) {
+          pttDraftText = live;
+          document.getElementById('voiceLiveStatus').textContent = `Угулду: «${live}»`;
+        }
+        if (!isPttHolding) {
+          const cleanFinal = finalText.trim();
+          const now = Date.now();
+          if (cleanFinal && !isNoiseTranscript(cleanFinal) && (cleanFinal !== lastVoiceTranscript || now - lastVoiceAt > 2500)) {
+            lastVoiceTranscript = cleanFinal;
+            lastVoiceAt = now;
+            handleCommand(cleanFinal);
+          }
         }
       };
       rec.onerror = (e) => {
         if (e?.error === 'not-allowed' || e?.error === 'service-not-allowed') {
           nativeListeningWanted = false;
+          isPttHolding = false;
           document.getElementById('voiceLiveStatus').textContent = 'Микрофон уруксаты берилген эмес.';
         }
       };
       rec.onend = () => {
+        if (isPttHolding) {
+          const txt = pttDraftText.trim();
+          pttDraftText = '';
+          isPttHolding = false;
+          document.getElementById('pttBtn').classList.remove('ptt-active');
+          if (txt && !isNoiseTranscript(txt)) handleCommand(txt);
+          return;
+        }
         if (nativeListeningWanted && !isSpeakingNow) {
           setTimeout(() => startNativeRecognitionIfWanted(), 350);
         }
@@ -1115,15 +1180,36 @@
     }
 
     function startNativeRecognitionIfWanted() {
-      if (!nativeListeningWanted || isSpeakingNow) return;
+      if (isSpeakingNow) return;
+      if (!nativeListeningWanted && !isPttHolding) return;
       if (!nativeRecognition) nativeRecognition = createNativeRecognition();
       if (!nativeRecognition) return;
+      nativeRecognition.lang = document.getElementById('sttLangSelect')?.value || 'ru-RU';
       try { nativeRecognition.start(); } catch (_) {}
     }
 
     function stopNativeRecognition() {
       if (!nativeRecognition) return;
       try { nativeRecognition.abort(); } catch (_) {}
+    }
+
+    function startPushToTalk() {
+      if (isSpeakingNow) return;
+      isPttHolding = true;
+      pttDraftText = '';
+      document.getElementById('pttBtn').classList.add('ptt-active');
+      playFalconChirp(0.07);
+      startNativeRecognitionIfWanted();
+    }
+
+    function stopPushToTalk() {
+      if (!isPttHolding) return;
+      document.getElementById('pttBtn').classList.remove('ptt-active');
+      const txt = pttDraftText.trim();
+      pttDraftText = '';
+      isPttHolding = false;
+      stopNativeRecognition();
+      if (txt && !isNoiseTranscript(txt)) handleCommand(txt);
     }
 
     function toggleTuygunVoice() {
@@ -1201,6 +1287,8 @@
 
     window.addEventListener('DOMContentLoaded', async () => {
       renderSectionsList();
+      const savedLang = localStorage.getItem('tuygun_stt_lang');
+      if (savedLang) document.getElementById('sttLangSelect').value = savedLang;
       if ('speechSynthesis' in window) window.speechSynthesis.getVoices();
       await initFirebase();
       await syncCabinetSections(true);
