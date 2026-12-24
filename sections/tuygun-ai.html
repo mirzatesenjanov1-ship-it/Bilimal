@@ -109,7 +109,7 @@
           <div class="chat-box" id="chatBox">
             <div class="msg bot">
               <small>Туйгун ЖИ</small>
-              Салам! Мен Туйгун — BiliMal VIP кабинетинин жардамчысымын. Бардык бөлүмдөрдү билем, жаңы түзүлгөн бөлүмдөрдү да көрөм, ача алам жана башкара алам (бирок эч нерсени өчүрбөйм).
+              Салам! Мен Туйгун — жеке кабинет жардамчысымын. Бардык бөлүмдөрдү билем, жаңы түзүлгөн бөлүмдөрдү да көрөм, ача алам жана башкара алам (бирок эч нерсени өчүрбөйм).
             </div>
           </div>
           <div class="input-row">
@@ -253,7 +253,6 @@
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
-  <script src="/assets/js/tuygun-voice.js?v=20261224f"></script>
 
   <script>
     const ADMIN_EMAIL = 'mirzatestebesov51@gmail.com';
@@ -294,6 +293,7 @@
     let activeAudio = null;
     let elevenBlockedReason = '';
     let cachedGeminiModels = null;
+    let quotaCooldownUntil = 0;
     let isSpeakingNow = false;
     let isSendingMsg = false;
 
@@ -324,6 +324,25 @@
 
     function isDeleteIntent(text) {
       return /(өчүр|жоюу|жок кыл|тазала бөлүм|удалит|delete|remove|drop)\b/i.test(String(text || ''));
+    }
+
+    function sanitizeSpeechText(text) {
+      return String(text || '')
+        .replace(/BiliMal\s*VIP/gi, 'Билимал')
+        .replace(/\bVIP\b/gi, '')
+        .replace(/\*\*|__|`/g, '')
+        .replace(/\s+/g, ' ')
+        .trim();
+    }
+
+    function isNoiseTranscript(text) {
+      const t = String(text || '').trim().toLowerCase();
+      if (!t || t.length < 3) return true;
+      const words = t.split(/\s+/);
+      if (words.length === 1 && !/^(физика|кабинет|такта|китеп|тест|план|лаборатория|видео|салам|жардам)$/i.test(t) && t.length < 5) {
+        return true;
+      }
+      return false;
     }
 
     function extractConfigFromHtml(html) {
@@ -412,9 +431,7 @@
     }
 
     async function syncCabinetSections(fetchDashboard = false) {
-      const localItems = readLocalDynamicSections();
-      mergeDynamicSections(localItems);
-
+      mergeDynamicSections(readLocalDynamicSections());
       if (fbDb) {
         for (const path of ['tuygun_sections', 'bilimal_sections', 'dashboard_sections']) {
           try {
@@ -426,7 +443,6 @@
           } catch (_) {}
         }
       }
-
       if (fetchDashboard) {
         try {
           const res = await fetch('/dashboard.html', { cache: 'no-store' });
@@ -434,7 +450,7 @@
             const html = await res.text();
             const doc = new DOMParser().parseFromString(html, 'text/html');
             const found = [];
-            doc.querySelectorAll('a[href], [data-href], [onclick]').forEach(el => {
+            doc.querySelectorAll('a[href], [data-href]').forEach(el => {
               const title = (el.textContent || '').replace(/\s+/g, ' ').trim();
               if (!title || title.length > 70) return;
               const href = el.getAttribute('href') || el.getAttribute('data-href') || '';
@@ -597,6 +613,7 @@
           localStorage.setItem(CFG_KEY, JSON.stringify(merged));
           elevenBlockedReason = '';
           cachedGeminiModels = null;
+          quotaCooldownUntil = 0;
           updateBridgeStatus();
         }
       } catch (_) {}
@@ -624,6 +641,7 @@
       localStorage.setItem(CFG_KEY, JSON.stringify(cfg));
       elevenBlockedReason = '';
       cachedGeminiModels = null;
+      quotaCooldownUntil = 0;
       const statusEl = document.getElementById('adminSaveStatus');
       try {
         if (fbDb) {
@@ -660,7 +678,9 @@
       else if (hasGemini || hasOpenai) base = 'Статус: AUTO ачкычы бар';
 
       const voiceMode = cfg.apiBase ? 'Сервер / Браузер' : (elevenValid && !elevenBlockedReason ? 'ElevenLabs' : 'Браузер (TTS)');
-      el.textContent = `${base} · Үн: ${voiceMode} · Бөлүмдөр: ${allSections.length}`;
+      const cooldownSec = Math.max(0, Math.ceil((quotaCooldownUntil - Date.now()) / 1000));
+      const cdText = cooldownSec > 0 ? ` · Квота күтүү: ${cooldownSec}с` : '';
+      el.textContent = `${base} · Үн: ${voiceMode} · Бөлүмдөр: ${allSections.length}${cdText}`;
     }
 
     function buildSectionsContext() {
@@ -683,36 +703,44 @@
           ...list.filter(n => !defaults.includes(n) && /flash/i.test(n)),
           ...list.filter(n => !defaults.includes(n) && !/flash/i.test(n))
         ];
-        cachedGeminiModels = ranked.length ? ranked.slice(0, 4) : defaults;
+        cachedGeminiModels = ranked.length ? ranked.slice(0, 3) : defaults;
         return cachedGeminiModels;
       } catch (_) {
         return defaults;
       }
     }
 
+    const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+
     async function callGemini(prompt, systemText, apiKey) {
       const models = await discoverGeminiModels(apiKey);
       let lastErr = '';
+      let all429 = true;
       for (const model of models) {
-        const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            system_instruction: { parts: [{ text: systemText }] },
-            contents: [{ role: 'user', parts: [{ text: prompt }] }],
-            generationConfig: { temperature: 0.6, maxOutputTokens: 700 }
-          })
+        const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+        const body = JSON.stringify({
+          system_instruction: { parts: [{ text: systemText }] },
+          contents: [{ role: 'user', parts: [{ text: prompt }] }],
+          generationConfig: { temperature: 0.55, maxOutputTokens: 650 }
         });
+        let res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body });
+        if (res.status === 429) {
+          await sleep(1200);
+          res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body });
+        }
         if (res.ok) {
           const data = await res.json();
           const text = (data.candidates?.[0]?.content?.parts || []).map(p => p.text || '').join('').trim();
           if (text) return text;
         } else {
+          if (res.status !== 429) all429 = false;
           lastErr = `Gemini ${model} HTTP ${res.status}`;
-          if (res.status === 401 || res.status === 403 || res.status === 429) break;
+          if (res.status === 401 || res.status === 403) break;
         }
       }
-      throw new Error(lastErr || 'Gemini жооп кайтарбады');
+      const err = new Error(lastErr || 'Gemini жооп кайтарбады');
+      err.isQuota = all429;
+      throw err;
     }
 
     async function callOpenAI(prompt, systemText, apiKey) {
@@ -722,10 +750,14 @@
         body: JSON.stringify({
           model: 'gpt-4o-mini',
           messages: [{ role: 'system', content: systemText }, { role: 'user', content: prompt }],
-          temperature: 0.6
+          temperature: 0.55
         })
       });
-      if (res.status === 429) throw new Error('OpenAI HTTP 429 (квота/лимит бүткөн)');
+      if (res.status === 429) {
+        const err = new Error('OpenAI HTTP 429 (квота/лимит бүткөн)');
+        err.isQuota = true;
+        throw err;
+      }
       if (!res.ok) throw new Error(`OpenAI HTTP ${res.status}`);
       const data = await res.json();
       return (data.choices?.[0]?.message?.content || '').trim();
@@ -734,39 +766,60 @@
     window.TUYGUN_AI_HOOK = async function TUYGUN_AI_HOOK(prompt, meta = {}) {
       await syncCabinetSections(false);
       const cfg = getCfg();
-      const provider = localStorage.getItem('tuygun_ai_provider') || 'auto';
       const systemText =
         'Сен BiliMal VIP жеке кабинетиндеги Туйгун ЖИ жардамчысысың. Колдонуучу VIP укукка ээ жана бардык бөлүмдөргө кире алат. ' +
-        'Эреже: ЭЧ КАЧАН эч нерсени өчүрүүгө/жоюуга уруксат жок; өчүрүү суралса, баш тарт. Калган баарын (ачуу, түшүндүрүү, план түзүү, багыттоо) аткар. ' +
+        'Эреже: ЭЧ КАЧАН эч нерсени өчүрүүгө/жоюуга уруксат жок. Калган баарын (ачуу, түшүндүрүү, план түзүү, багыттоо) аткар. ' +
         'Кабинеттеги бөлүмдөр:\n' + buildSectionsContext();
 
-      const errors = [];
-      const tryServer = async () => {
-        if (!cfg.apiBase) return null;
-        const res = await fetch(`${cfg.apiBase}/api/tuygun/chat`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ message: prompt, provider, language: meta.lang || 'ky', page: window.location.pathname, vipAccess: true, allowDelete: false })
-        });
-        if (!res.ok) throw new Error(`Сервер HTTP ${res.status}`);
-        const data = await res.json();
-        return String(data.reply || data.text || '').trim();
-      };
-      const tryGemini = async () => cfg.geminiKey ? callGemini(prompt, systemText, cfg.geminiKey.trim()) : null;
-      const tryOpenAI = async () => cfg.openaiKey ? callOpenAI(prompt, systemText, cfg.openaiKey.trim()) : null;
-
-      const order = provider === 'gemini' ? [tryGemini, tryOpenAI, tryServer]
-        : provider === 'openai' ? [tryOpenAI, tryGemini, tryServer]
-        : [tryGemini, tryOpenAI, tryServer];
-
-      for (const fn of order) {
+      if (cfg.apiBase) {
         try {
-          const out = await fn();
+          const res = await fetch(`${cfg.apiBase}/api/tuygun/chat`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ message: prompt, provider: 'auto', language: meta.lang || 'ky', page: window.location.pathname, vipAccess: true, allowDelete: false })
+          });
+          if (res.ok) {
+            const data = await res.json();
+            const out = String(data.reply || data.text || '').trim();
+            if (out) return out;
+          }
+        } catch (_) {}
+      }
+
+      if (Date.now() < quotaCooldownUntil) {
+        const sec = Math.ceil((quotaCooldownUntil - Date.now()) / 1000);
+        return `Азыр API квотасы убактылуу чектелди (${sec} сек). Бирок мен бөлүмдөрдү ачып бере алам — мисалы: «Физика бөлүмүн ач» же «Чексиз тактага кир» деп айтыңыз.`;
+      }
+
+      const errors = [];
+      let quotaHits = 0;
+
+      if (cfg.geminiKey) {
+        try {
+          const out = await callGemini(prompt, systemText, cfg.geminiKey.trim());
           if (out) return out;
         } catch (e) {
-          errors.push(e?.message || 'ката');
+          if (e?.isQuota) quotaHits++;
+          errors.push(e?.message || 'Gemini ката');
         }
       }
+
+      if (cfg.openaiKey) {
+        try {
+          const out = await callOpenAI(prompt, systemText, cfg.openaiKey.trim());
+          if (out) return out;
+        } catch (e) {
+          if (e?.isQuota) quotaHits++;
+          errors.push(e?.message || 'OpenAI ката');
+        }
+      }
+
+      if (quotaHits > 0 && quotaHits >= (cfg.geminiKey ? 1 : 0) + (cfg.openaiKey ? 1 : 0)) {
+        quotaCooldownUntil = Date.now() + 60000;
+        updateBridgeStatus();
+        return 'Gemini жана OpenAI квотасы убактылуу бүттү. 1 мүнөттөн кийин кайра сураңыз же кайсы бөлүмгө кирүү керектигин айтыңыз.';
+      }
+
       if (errors.length) throw new Error(errors.join(' | '));
       return null;
     };
@@ -775,7 +828,7 @@
       if (!('speechSynthesis' in window)) return null;
       const voices = window.speechSynthesis.getVoices() || [];
       if (!voices.length) return null;
-      for (const code of ['ru-RU', 'ru', 'en-US', 'en-GB', 'tr-TR']) {
+      for (const code of ['ru-RU', 'ru', 'en-US', 'en-GB']) {
         const found = voices.find(v => String(v.lang || '').toLowerCase().startsWith(code.toLowerCase()));
         if (found) return found;
       }
@@ -783,7 +836,7 @@
     }
 
     function speakWithBrowserTTS(text) {
-      if (!('speechSynthesis' in window) || !text) return;
+      if (!('speechSynthesis' in window) || !text) { isSpeakingNow = false; return; }
       const run = () => {
         try {
           window.speechSynthesis.cancel();
@@ -791,8 +844,8 @@
           const voice = pickBrowserVoice();
           if (voice) { u.voice = voice; u.lang = voice.lang; }
           else u.lang = 'ru-RU';
-          u.rate = 0.98;
-          u.pitch = 0.92;
+          u.rate = 0.96;
+          u.pitch = 0.95;
           u.onend = () => { isSpeakingNow = false; startNativeRecognitionIfWanted(); };
           u.onerror = () => { isSpeakingNow = false; startNativeRecognitionIfWanted(); };
           window.speechSynthesis.speak(u);
@@ -859,7 +912,7 @@
       }
     };
 
-    function playFalconChirp(level = 0.08) {
+    function playFalconChirp(level = 0.06) {
       const AC = window.AudioContext || window.webkitAudioContext;
       if (!AC) return;
       if (!audioCtx) audioCtx = new AC();
@@ -868,29 +921,28 @@
       const osc = audioCtx.createOscillator();
       const gain = audioCtx.createGain();
       osc.type = 'triangle';
-      osc.frequency.setValueAtTime(1650, now);
-      osc.frequency.exponentialRampToValueAtTime(2550, now + 0.07);
-      osc.frequency.exponentialRampToValueAtTime(1220, now + 0.22);
+      osc.frequency.setValueAtTime(1550, now);
+      osc.frequency.exponentialRampToValueAtTime(2200, now + 0.06);
+      osc.frequency.exponentialRampToValueAtTime(1250, now + 0.18);
       gain.gain.setValueAtTime(0.0001, now);
-      gain.gain.linearRampToValueAtTime(level, now + 0.03);
-      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.24);
+      gain.gain.linearRampToValueAtTime(level, now + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.2);
       osc.connect(gain);
       gain.connect(audioCtx.destination);
       osc.start(now);
-      osc.stop(now + 0.25);
+      osc.stop(now + 0.21);
     }
 
     async function speakText(text) {
-      const clean = String(text || '').trim();
+      const clean = sanitizeSpeechText(text);
       if (!clean) return;
-      playFalconChirp(0.07);
+      playFalconChirp(0.06);
       isSpeakingNow = true;
       stopNativeRecognition();
-      try { window.stopTuygunVoice?.(); } catch (_) {}
 
       let playedRemote = false;
       try {
-        const hookRes = await window.TUYGUN_TTS_HOOK(clean, { lang: 'ky-KG', profile: 'falcon_call' });
+        const hookRes = await window.TUYGUN_TTS_HOOK(clean, { lang: 'ky-KG', profile: 'tuygun_male' });
         if (hookRes && hookRes.audioUrl) {
           if (activeAudio) { try { activeAudio.pause(); } catch (_) {} }
           activeAudio = new Audio(hookRes.audioUrl);
@@ -900,16 +952,17 @@
           playedRemote = true;
         }
         if (!playedRemote) {
-          if (typeof window.tuygunSpeak === 'function') {
-            try { window.tuygunSpeak(clean, 'ky-KG', 'falcon_call'); } catch (_) {}
-          }
           speakWithBrowserTTS(clean);
         }
+      } catch (_) {
+        speakWithBrowserTTS(clean);
       } finally {
         setTimeout(() => {
-          isSpeakingNow = false;
-          startNativeRecognitionIfWanted();
-        }, Math.max(1800, clean.length * 75));
+          if (isSpeakingNow && (!activeAudio || activeAudio.paused || activeAudio.ended)) {
+            isSpeakingNow = false;
+            startNativeRecognitionIfWanted();
+          }
+        }, Math.max(2500, clean.length * 80));
       }
     }
 
@@ -936,7 +989,7 @@
       const reply = `${label} бөлүмүн ачып жатам.`;
       addMessage(reply, 'bot');
       speakText(reply);
-      setTimeout(() => { window.location.href = url; }, 450);
+      setTimeout(() => { window.location.href = url; }, 500);
     }
 
     function findMatchingSection(lower) {
@@ -1015,18 +1068,18 @@
     function setVoiceUI(active) {
       document.getElementById('voiceBtn').classList.toggle('voice-on', Boolean(active));
       document.getElementById('voiceBtnText').textContent = active ? 'Туйгун үнү: ON' : 'Туйгун үнү: OFF';
-      document.getElementById('voiceLiveStatus').textContent = active ? 'Угуп жатам... Сүйлөп көрүңүз.' : '';
+      document.getElementById('voiceLiveStatus').textContent = active ? 'Угуп жатам... Так сүйлөңүз.' : '';
     }
 
     function createNativeRecognition() {
       const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
       if (!SR) return null;
       const rec = new SR();
-      rec.continuous = true;
+      rec.continuous = false;
       rec.interimResults = true;
       rec.lang = 'ru-RU';
       rec.onstart = () => {
-        document.getElementById('voiceLiveStatus').textContent = 'Микрофон активдүү — сүйлөңүз...';
+        if (!isSpeakingNow) document.getElementById('voiceLiveStatus').textContent = 'Микрофон активдүү — сүйлөңүз...';
       };
       rec.onresult = (event) => {
         if (isSpeakingNow) return;
@@ -1041,7 +1094,7 @@
         if (live) document.getElementById('voiceLiveStatus').textContent = `Угулду: «${live}»`;
         const cleanFinal = finalText.trim();
         const now = Date.now();
-        if (cleanFinal && (cleanFinal !== lastVoiceTranscript || now - lastVoiceAt > 2200)) {
+        if (cleanFinal && !isNoiseTranscript(cleanFinal) && (cleanFinal !== lastVoiceTranscript || now - lastVoiceAt > 2500)) {
           lastVoiceTranscript = cleanFinal;
           lastVoiceAt = now;
           handleCommand(cleanFinal);
@@ -1055,7 +1108,7 @@
       };
       rec.onend = () => {
         if (nativeListeningWanted && !isSpeakingNow) {
-          setTimeout(() => startNativeRecognitionIfWanted(), 250);
+          setTimeout(() => startNativeRecognitionIfWanted(), 350);
         }
       };
       return rec;
@@ -1070,7 +1123,7 @@
 
     function stopNativeRecognition() {
       if (!nativeRecognition) return;
-      try { nativeRecognition.stop(); } catch (_) {}
+      try { nativeRecognition.abort(); } catch (_) {}
     }
 
     function toggleTuygunVoice() {
@@ -1079,13 +1132,12 @@
         sessionStorage.setItem('tuygun_awake', '0');
         nativeListeningWanted = false;
         stopNativeRecognition();
-        try { window.stopTuygunVoice?.(); } catch (_) {}
+        if ('speechSynthesis' in window) { try { window.speechSynthesis.cancel(); } catch (_) {} }
         setVoiceUI(false);
       } else {
         sessionStorage.setItem('tuygun_awake', '1');
         nativeListeningWanted = true;
-        playFalconChirp(0.09);
-        try { window.startTuygunVoice?.('ky-KG'); } catch (_) {}
+        playFalconChirp(0.08);
         startNativeRecognitionIfWanted();
         setVoiceUI(true);
       }
@@ -1143,17 +1195,6 @@
       a.click();
     }
 
-    window.addEventListener('tuygun:voice-state', (ev) => setVoiceUI(ev.detail?.awake));
-    window.addEventListener('tuygun:transcript', (ev) => {
-      const txt = String(ev.detail?.text || '').trim();
-      if (!txt || isSpeakingNow) return;
-      const now = Date.now();
-      if (txt === lastVoiceTranscript && now - lastVoiceAt < 2200) return;
-      lastVoiceTranscript = txt;
-      lastVoiceAt = now;
-      document.getElementById('voiceLiveStatus').textContent = `Угулду: «${txt}»`;
-      handleCommand(txt);
-    });
     window.addEventListener('storage', (ev) => {
       if (ev.key && /section|dashboard/i.test(ev.key)) syncCabinetSections(false);
     });
@@ -1168,7 +1209,6 @@
       setVoiceUI(wasAwake);
       if (wasAwake) {
         nativeListeningWanted = true;
-        try { window.startTuygunVoice?.('ky-KG'); } catch (_) {}
         startNativeRecognitionIfWanted();
       }
     });
