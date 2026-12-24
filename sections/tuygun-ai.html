@@ -44,6 +44,7 @@
     .msg.bot{align-self:flex-start;background:#0d1f38;border:1px solid var(--line);color:#dbeafe}
     .msg.err{align-self:flex-start;background:rgba(248,113,113,.12);border:1px solid rgba(248,113,113,.45);color:#fecaca}
     .msg small{display:block;font-size:10px;color:var(--muted);margin-bottom:3px;font-weight:700}
+    .msg a.chat-section-link{color:var(--cyan);text-decoration:underline;font-weight:700}
     .input-row{display:flex;gap:8px;flex-wrap:wrap}
     input[type="text"],input[type="email"],input[type="password"],input[type="number"],input[type="url"],select,textarea{width:100%;background:var(--card-soft);color:var(--text);border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:13px;outline:none}
     input:focus,select:focus,textarea:focus{border-color:var(--cyan)}
@@ -332,7 +333,15 @@
     }
     function isDeleteIntent(text) { return /(өчүр|жоюу|жок кыл|удалит|delete|remove|drop|sil)\b/i.test(String(text || '')); }
     function sanitizeSpeechText(text) {
-      return String(text || '').replace(/BiliMal\s*VIP/gi, 'Билимал').replace(/\bVIP\b/gi, '').replace(/\*\*|__|`/g, '').replace(/\s+/g, ' ').trim();
+      return String(text || '')
+        .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
+        .replace(/https?:\/\/\S+/gi, '')
+        .replace(/BiliMal\s*VIP/gi, 'Билимал')
+        .replace(/\bVIP\b/gi, '')
+        .replace(/[^\p{L}\p{N}\s.,!?:;-]/gu, ' ')
+        .replace(/\*\*|__|`/g, '')
+        .replace(/\s+/g, ' ')
+        .trim();
     }
 
     function normalizeVoiceCommand(raw) {
@@ -607,6 +616,7 @@
       localStorage.setItem(CFG_KEY, JSON.stringify(cfg));
       publicApiBase = apiBase;
       if (apiBase) window.__TUYGUN_PUBLIC_API_BASE__ = apiBase;
+      elevenBlockedReason = '';
       const statusEl = document.getElementById('adminSaveStatus');
       try {
         if (fbDb) {
@@ -735,7 +745,12 @@
     function pickBrowserVoice() {
       if (!('speechSynthesis' in window)) return null;
       const voices = window.speechSynthesis.getVoices() || [];
-      return voices.find(v => /^(tr|kk|ru|en)/i.test(v.lang || '')) || voices[0] || null;
+      return (
+        voices.find(v => /^(ky|kk|tr|en)/i.test(v.lang || '')) ||
+        voices.find(v => !/^ru/i.test(v.lang || '')) ||
+        voices[0] ||
+        null
+      );
     }
 
     function speakWithBrowserTTS(text) {
@@ -767,6 +782,8 @@
         return false;
       } catch (_) { return false; }
     };
+
+    setInterval(() => { elevenBlockedReason = ''; }, 30000);
 
     window.switchTab = function switchTab(name) {
       if (name === 'assistant' || name === 'video') lastPublicTab = name;
@@ -817,6 +834,32 @@
       } catch (_) { speakWithBrowserTTS(clean); }
     }
 
+    function appendFormattedText(container, text) {
+      const re = /\[([^\]]+)\]\((\/sections\/[^\s)]+|\/dashboard\.html)\)/g;
+      let lastIndex = 0;
+      let match;
+      while ((match = re.exec(text)) !== null) {
+        if (match.index > lastIndex) {
+          container.appendChild(document.createTextNode(text.slice(lastIndex, match.index)));
+        }
+        const a = document.createElement('a');
+        a.href = match[2];
+        a.textContent = match[1];
+        a.className = 'chat-section-link';
+        a.onclick = (e) => {
+          e.preventDefault();
+          sessionStorage.setItem('tuygun_awake', '1');
+          sessionStorage.setItem('bilimal_vip_access', '1');
+          window.location.href = match[2];
+        };
+        container.appendChild(a);
+        lastIndex = match.index + match[0].length;
+      }
+      if (lastIndex < text.length) {
+        container.appendChild(document.createTextNode(text.slice(lastIndex)));
+      }
+    }
+
     function addMessage(text, role = 'bot') {
       const box = document.getElementById('chatBox');
       const div = document.createElement('div');
@@ -824,7 +867,7 @@
       const label = document.createElement('small');
       label.textContent = role === 'user' ? 'Сиз' : (role === 'err' ? 'Диагностика' : 'Туйгун ЖИ');
       div.appendChild(label);
-      div.appendChild(document.createTextNode(text));
+      appendFormattedText(div, String(text || ''));
       box.appendChild(div);
       box.scrollTop = box.scrollHeight;
     }
