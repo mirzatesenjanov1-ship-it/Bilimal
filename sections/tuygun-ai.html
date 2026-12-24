@@ -269,30 +269,16 @@
     const CFG_KEY = 'tuygun_admin_cfg_v1';
     const FB_CFG_STORAGE_KEY = 'bilimal_firebase_config_v1';
 
-    // dashboard.html ичиндеги firebaseConfig'иңизди бул жерге коюңуз
     const DEFAULT_FIREBASE_CONFIG = {
-      apiKey: "",
-      authDomain: "kyz-kuumay-game.firebaseapp.com",
-      databaseURL: "https://kyz-kuumay-game-default-rtdb.firebaseio.com",
-      projectId: "kyz-kuumay-game"
+      apiKey: '',
+      authDomain: 'kyz-kuumay-game.firebaseapp.com',
+      databaseURL: 'https://kyz-kuumay-game-default-rtdb.firebaseio.com',
+      projectId: 'kyz-kuumay-game'
     };
-
-    function resolveFirebaseConfig() {
-      if (window.__BILIMAL_FIREBASE_CONFIG__ && window.__BILIMAL_FIREBASE_CONFIG__.apiKey) {
-        return window.__BILIMAL_FIREBASE_CONFIG__;
-      }
-      if (DEFAULT_FIREBASE_CONFIG.apiKey) {
-        return DEFAULT_FIREBASE_CONFIG;
-      }
-      try {
-        const saved = JSON.parse(localStorage.getItem(FB_CFG_STORAGE_KEY) || 'null');
-        if (saved && saved.apiKey) return saved;
-      } catch (_) {}
-      return null;
-    }
 
     let fbAuth = null;
     let fbDb = null;
+    let fbInitPromise = null;
     let currentUser = null;
     let lastPublicTab = 'assistant';
     let emailStepPassed = false;
@@ -301,6 +287,100 @@
 
     function normalizeEmail(val) {
       return String(val || '').replace(/[\u200B-\u200D\uFEFF]/g, '').trim().toLowerCase();
+    }
+
+    function isValidConfig(cfg) {
+      return Boolean(cfg && typeof cfg.apiKey === 'string' && cfg.apiKey.trim().length > 10 && !cfg.apiKey.includes('БУЛ_ЖЕРГЕ'));
+    }
+
+    function extractConfigFromHtml(html) {
+      if (!html) return null;
+      const match = html.match(/firebaseConfig\s*=\s*\{([\s\S]*?)\}/);
+      if (!match) return null;
+      const body = match[1];
+      const pick = (key) => {
+        const m = body.match(new RegExp(`${key}\\s*:\\s*["']([^"']+)["']`));
+        return m ? m[1].trim() : '';
+      };
+      const cfg = {
+        apiKey: pick('apiKey'),
+        authDomain: pick('authDomain') || DEFAULT_FIREBASE_CONFIG.authDomain,
+        databaseURL: pick('databaseURL') || DEFAULT_FIREBASE_CONFIG.databaseURL,
+        projectId: pick('projectId') || DEFAULT_FIREBASE_CONFIG.projectId,
+        storageBucket: pick('storageBucket') || undefined,
+        messagingSenderId: pick('messagingSenderId') || undefined,
+        appId: pick('appId') || undefined
+      };
+      return isValidConfig(cfg) ? cfg : null;
+    }
+
+    async function resolveFirebaseConfig() {
+      if (isValidConfig(window.__BILIMAL_FIREBASE_CONFIG__)) {
+        return window.__BILIMAL_FIREBASE_CONFIG__;
+      }
+
+      for (const key of [FB_CFG_STORAGE_KEY, 'firebaseConfig', 'bilimal_fb_cfg']) {
+        try {
+          const parsed = JSON.parse(localStorage.getItem(key) || 'null');
+          if (isValidConfig(parsed)) return parsed;
+        } catch (_) {}
+      }
+
+      for (const path of ['/dashboard.html', '/index.html']) {
+        try {
+          const res = await fetch(path, { cache: 'no-store' });
+          if (!res.ok) continue;
+          const html = await res.text();
+          const cfg = extractConfigFromHtml(html);
+          if (cfg) {
+            try { localStorage.setItem(FB_CFG_STORAGE_KEY, JSON.stringify(cfg)); } catch (_) {}
+            return cfg;
+          }
+        } catch (_) {}
+      }
+
+      if (isValidConfig(DEFAULT_FIREBASE_CONFIG)) {
+        return DEFAULT_FIREBASE_CONFIG;
+      }
+
+      return null;
+    }
+
+    function attachAuthListener() {
+      if (!fbAuth || fbAuth.__tuygunBound) return;
+      fbAuth.__tuygunBound = true;
+      fbAuth.onAuthStateChanged(async (user) => {
+        currentUser = user || null;
+        const isAdmin = normalizeEmail(user?.email) === normalizeEmail(ADMIN_EMAIL);
+        document.getElementById('roleBadge').textContent = isAdmin ? 'VIP · Админ' : 'Колдонуучу';
+        if (isAdmin) {
+          await loadConfigFromFirebase();
+        } else {
+          adminUnlocked = false;
+        }
+        updateBridgeStatus();
+      });
+    }
+
+    async function initFirebase() {
+      if (fbInitPromise) return fbInitPromise;
+      fbInitPromise = (async () => {
+        try {
+          const cfg = await resolveFirebaseConfig();
+          if (!window.firebase || !cfg) return false;
+          const app = firebase.apps.length ? firebase.app() : firebase.initializeApp(cfg);
+          fbAuth = firebase.auth(app);
+          fbDb = firebase.database(app);
+          await fbAuth.setPersistence(firebase.auth.Auth.Persistence.LOCAL).catch(() => {});
+          attachAuthListener();
+          return true;
+        } catch (_) {
+          return false;
+        } finally {
+          fbInitPromise = null;
+        }
+      })();
+      return fbInitPromise;
     }
 
     function resetAdminInputs() {
@@ -315,33 +395,6 @@
     function silentReturnToPrevTab() {
       resetAdminInputs();
       switchTab(lastPublicTab === 'video' ? 'video' : 'assistant');
-    }
-
-    function initFirebase() {
-      try {
-        const cfg = resolveFirebaseConfig();
-        if (!window.firebase || !cfg || !cfg.apiKey) return false;
-        if (!firebase.apps.length) firebase.initializeApp(cfg);
-        fbAuth = firebase.auth();
-        fbDb = firebase.database();
-        fbAuth.setPersistence(firebase.auth.Auth.Persistence.LOCAL).catch(() => {});
-
-        fbAuth.onAuthStateChanged(async (user) => {
-          currentUser = user || null;
-          const email = normalizeEmail(user?.email);
-          const isAdmin = email === normalizeEmail(ADMIN_EMAIL);
-          document.getElementById('roleBadge').textContent = isAdmin ? 'VIP · Админ' : 'Колдонуучу';
-          if (isAdmin) {
-            await loadConfigFromFirebase();
-          } else {
-            adminUnlocked = false;
-          }
-          updateBridgeStatus();
-        });
-        return true;
-      } catch (_) {
-        return false;
-      }
     }
 
     function openAdminGate() {
@@ -388,11 +441,10 @@
         msgEl.textContent = 'Паролду жазыңыз.';
         return;
       }
-      if (!fbAuth) {
-        initFirebase();
-      }
-      if (!fbAuth) {
-        msgEl.textContent = 'DEFAULT_FIREBASE_CONFIG.apiKey толтурулган эмес.';
+
+      const ready = await initFirebase();
+      if (!ready || !fbAuth) {
+        msgEl.textContent = 'Firebase Auth конфигурациясы табылган жок (/dashboard.html текшериңиз).';
         return;
       }
 
@@ -404,8 +456,8 @@
         showKeysStep();
       } catch (err) {
         const code = err?.code || '';
-        if (code === 'auth/network-request-failed' || code === 'auth/operation-not-allowed') {
-          msgEl.textContent = `Firebase катасы (${code}): Auth жөндөөсүн текшериңиз.`;
+        if (code === 'auth/network-request-failed' || code === 'auth/operation-not-allowed' || code === 'auth/too-many-requests') {
+          msgEl.textContent = `Firebase катасы (${code}): жөндөөлөрдү текшериңиз.`;
           return;
         }
         silentReturnToPrevTab();
