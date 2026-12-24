@@ -233,7 +233,7 @@
       <div class="card" id="adminKeysCard" style="max-width:760px;display:none">
         <div class="card-title"><i class="fa-solid fa-shield-halved"></i> Админ жөндөөлөрү (API ачкычтар &amp; Сервер)</div>
         <div class="warn-box">
-          Сакталган жөндөөлөр Firebase Realtime Database (<code>/tuygun_config</code>) ичинде сакталат. ElevenLabs үчүн жарактуу API ачкыч (<code>sk_...</code> же <code>xi-...</code>) керек; жараксыз болсо автоматтык түрдө браузердин үнү иштейт.
+          Сакталган жөндөөлөр Firebase Realtime Database (<code>/tuygun_config</code>) ичинде сакталат.
         </div>
 
         <label for="adminApiBase">Бэкенд сервер дареги (Render URL — болсо)</label>
@@ -269,7 +269,7 @@
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
-  <script src="/assets/js/tuygun-voice.js?v=20261224c"></script>
+  <script src="/assets/js/tuygun-voice.js?v=20261224d"></script>
 
   <script>
     const ADMIN_EMAIL = 'mirzatestebesov51@gmail.com';
@@ -307,6 +307,13 @@
     function looksLikeElevenApiKey(val) {
       const k = String(val || '').trim();
       return /^(sk_|xi-)[A-Za-z0-9_-]{16,}$/.test(k);
+    }
+
+    function isTextGeminiModel(name) {
+      const n = String(name || '').toLowerCase();
+      if (!n) return false;
+      if (/(tts|audio|live|native|image|imagen|veo|embedding|aqa|prevlew|preview-tts)/i.test(n)) return false;
+      return /^gemini-/.test(n);
     }
 
     function extractConfigFromHtml(html) {
@@ -535,34 +542,32 @@
       if (cfg.apiBase) base = `Статус: Сервер туташкан (${cfg.apiBase})`;
       else if (hasGemini || hasOpenai) base = `Статус: ${mode.toUpperCase()} ачкычы бар`;
 
-      if (cfg.apiBase) {
-        el.textContent = `${base} · Үн: Сервер / Браузер`;
-      } else if (elevenValid && !elevenBlockedReason) {
-        el.textContent = `${base} · Үн: ElevenLabs`;
-      } else {
-        el.textContent = `${base} · Үн: Браузер (TTS)`;
-      }
+      if (cfg.apiBase) el.textContent = `${base} · Үн: Сервер / Браузер`;
+      else if (elevenValid && !elevenBlockedReason) el.textContent = `${base} · Үн: ElevenLabs`;
+      else el.textContent = `${base} · Үн: Браузер (TTS)`;
     }
 
     async function discoverGeminiModels(apiKey) {
       if (Array.isArray(cachedGeminiModels) && cachedGeminiModels.length) return cachedGeminiModels;
+      const defaults = ['gemini-2.5-flash', 'gemini-2.5-flash-lite', 'gemini-2.0-flash'];
       try {
         const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(apiKey)}`);
-        if (!res.ok) return ['gemini-2.5-flash', 'gemini-2.5-flash-lite'];
+        if (!res.ok) return defaults;
         const data = await res.json();
         const list = (data.models || [])
           .filter(m => Array.isArray(m.supportedGenerationMethods) && m.supportedGenerationMethods.includes('generateContent'))
           .map(m => String(m.name || '').replace(/^models\//, ''))
-          .filter(Boolean);
-        const preferred = [
-          ...list.filter(n => /gemini-2\.5-flash/i.test(n)),
-          ...list.filter(n => /gemini-.*flash/i.test(n) && !/gemini-2\.0-flash/i.test(n)),
-          ...list.filter(n => !/gemini-2\.0-flash/i.test(n))
+          .filter(isTextGeminiModel);
+
+        const ranked = [
+          ...defaults.filter(d => list.includes(d)),
+          ...list.filter(n => !defaults.includes(n) && /flash/i.test(n)),
+          ...list.filter(n => !defaults.includes(n) && !/flash/i.test(n))
         ];
-        cachedGeminiModels = preferred.length ? preferred.slice(0, 3) : ['gemini-2.5-flash', 'gemini-2.5-flash-lite'];
+        cachedGeminiModels = ranked.length ? ranked.slice(0, 4) : defaults;
         return cachedGeminiModels;
       } catch (_) {
-        return ['gemini-2.5-flash', 'gemini-2.5-flash-lite'];
+        return defaults;
       }
     }
 
@@ -585,7 +590,7 @@
           if (text) return text;
         } else {
           lastErr = `Gemini ${model} HTTP ${res.status}`;
-          if (res.status === 400 || res.status === 401 || res.status === 403 || res.status === 429) break;
+          if (res.status === 401 || res.status === 403 || res.status === 429) break;
         }
       }
       throw new Error(lastErr || 'Gemini жооп кайтарбады');
