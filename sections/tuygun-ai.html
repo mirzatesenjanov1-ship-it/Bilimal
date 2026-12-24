@@ -41,6 +41,7 @@
     .msg{padding:10px 13px;border-radius:12px;font-size:13px;line-height:1.5;max-width:88%;white-space:pre-wrap}
     .msg.user{align-self:flex-end;background:#163d66;border:1px solid rgba(56,189,248,.35);color:#fff}
     .msg.bot{align-self:flex-start;background:#0d1f38;border:1px solid var(--line);color:#dbeafe}
+    .msg.err{align-self:flex-start;background:rgba(248,113,113,.12);border:1px solid rgba(248,113,113,.45);color:#fecaca}
     .msg small{display:block;font-size:10px;color:var(--muted);margin-bottom:3px;font-weight:700}
     .input-row{display:flex;gap:8px;flex-wrap:wrap}
     input[type="text"],input[type="email"],input[type="password"],input[type="number"],input[type="url"],select,textarea{width:100%;background:var(--card-soft);color:var(--text);border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:13px;outline:none}
@@ -109,7 +110,17 @@
             </div>
           </div>
           <div class="input-row">
-            <input id="assistantInput" data-voice-field="topic" type="text" placeholder="Мисалы: Физика бөлүмүн ач же суроо жазыңыз..." onkeydown="if(event.key==='Enter')sendAssistantMessage()">
+            <input
+              id="assistantInput"
+              name="tuygun_prompt"
+              type="text"
+              autocomplete="off"
+              autocorrect="off"
+              spellcheck="false"
+              data-lpignore="true"
+              placeholder="Мисалы: Физика бөлүмүн ач же суроо жазыңыз..."
+              onkeydown="if(event.key==='Enter'){event.preventDefault();sendAssistantMessage();}"
+            >
             <button class="btn amber" type="button" onclick="sendAssistantMessage()"><i class="fa-solid fa-paper-plane"></i> Жөнөтүү</button>
           </div>
           <div class="status-note" id="aiBridgeStatus">Статус: Текшерилүүдө...</div>
@@ -118,8 +129,9 @@
         <div class="card">
           <div class="card-title"><i class="fa-solid fa-sliders"></i> ИИ тандоо &amp; үн жөндөөлөрү</div>
           <label for="aiProviderSelect">Кайсы ИИ жооп берсин?</label>
-          <select id="aiProviderSelect" onchange="localStorage.setItem('tuygun_ai_provider', this.value)">
-            <option value="gemini" selected>Gemini (негизги)</option>
+          <select id="aiProviderSelect" onchange="localStorage.setItem('tuygun_ai_provider', this.value); updateBridgeStatus();">
+            <option value="auto" selected>Авто (Gemini → OpenAI → Сервер)</option>
+            <option value="gemini">Gemini (негизги)</option>
             <option value="openai">OpenAI (резерв / кошумча)</option>
           </select>
 
@@ -182,7 +194,7 @@
           <label for="subtitleInput">Экрандагы текст / субтитр</label>
           <input id="subtitleInput" type="text" placeholder="Мисалы: Сабактын темасы..." oninput="updateSubtitlePreview()">
           <label for="voiceoverInput">Туйгундун үн коштоо тексти (TTS)</label>
-          <textarea id="voiceoverInput" data-voice-field="narration" rows="3" placeholder="Бул текст видео ойногондо Туйгундун үнү менен окулат..."></textarea>
+          <textarea id="voiceoverInput" rows="3" placeholder="Бул текст видео ойногондо Туйгундун үнү менен окулат..."></textarea>
           <div class="btn-row">
             <button class="btn amber" type="button" onclick="speakVoiceover()"><i class="fa-solid fa-microphone-lines"></i> Текстти үн менен угуу</button>
             <button class="btn ghost" type="button" onclick="saveEditProject()"><i class="fa-solid fa-floppy-disk"></i> Долбоорду сактоо (JSON)</button>
@@ -191,15 +203,12 @@
       </div>
     </section>
 
-    <!-- 3-БӨЛҮМ: АДМИН (2 КАДАМДУУ КИРҮҮ) -->
+    <!-- 3-БӨЛҮМ: АДМИН -->
     <section class="panel" id="panelAdmin">
-      <!-- 1-кадам: Электрондук почта -->
       <div class="card" id="stepEmailCard" style="max-width:460px">
         <span class="step-badge">1-КАДАМ · ПОЧТА</span>
         <div class="card-title"><i class="fa-solid fa-envelope"></i> Кирүү</div>
-        <div class="warn-box">
-          Катталган электрондук почтаңызды киргизиңиз.
-        </div>
+        <div class="warn-box">Катталган электрондук почтаңызды киргизиңиз.</div>
         <label for="adminEmailInput">Электрондук почта</label>
         <input id="adminEmailInput" type="email" autocomplete="off" placeholder="Электрондук почта" onkeydown="if(event.key==='Enter')submitAdminEmail()">
         <div class="btn-row">
@@ -209,7 +218,6 @@
         <div id="emailStepMsg" class="err-text"></div>
       </div>
 
-      <!-- 2-кадам: Пароль (Firebase Auth) -->
       <div class="card" id="stepPasswordCard" style="max-width:460px;display:none">
         <span class="step-badge">2-КАДАМ · ПАРОЛЬ</span>
         <div class="card-title"><i class="fa-solid fa-lock"></i> Пароль</div>
@@ -222,11 +230,10 @@
         <div id="passwordStepMsg" class="err-text"></div>
       </div>
 
-      <!-- API ачкычтар панели -->
       <div class="card" id="adminKeysCard" style="max-width:760px;display:none">
         <div class="card-title"><i class="fa-solid fa-shield-halved"></i> Админ жөндөөлөрү (API ачкычтар &amp; Сервер)</div>
         <div class="warn-box">
-          Сакталган жөндөөлөр Firebase Realtime Database (<code>/tuygun_config</code>) ичинде сакталат.
+          Сакталган жөндөөлөр Firebase Realtime Database (<code>/tuygun_config</code>) ичинде сакталат. Gemini үчүн <code>AIza...</code>, OpenAI үчүн <code>sk-...</code>, ElevenLabs үчүн жарактуу <code>sk_...</code> ачкыч керек.
         </div>
 
         <label for="adminApiBase">Бэкенд сервер дареги (Render URL — болсо)</label>
@@ -262,7 +269,7 @@
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
-  <script src="/assets/js/tuygun-voice.js"></script>
+  <script src="/assets/js/tuygun-voice.js?v=20261224"></script>
 
   <script>
     const ADMIN_EMAIL = 'mirzatestebesov51@gmail.com';
@@ -284,6 +291,9 @@
     let emailStepPassed = false;
     let adminUnlocked = false;
     let audioCtx = null;
+    let elevenDisabledForSession = false;
+    let isSpeakingNow = false;
+    let isSendingMsg = false;
 
     function normalizeEmail(val) {
       return String(val || '').replace(/[\u200B-\u200D\uFEFF]/g, '').trim().toLowerCase();
@@ -306,44 +316,31 @@
         apiKey: pick('apiKey'),
         authDomain: pick('authDomain') || DEFAULT_FIREBASE_CONFIG.authDomain,
         databaseURL: pick('databaseURL') || DEFAULT_FIREBASE_CONFIG.databaseURL,
-        projectId: pick('projectId') || DEFAULT_FIREBASE_CONFIG.projectId,
-        storageBucket: pick('storageBucket') || undefined,
-        messagingSenderId: pick('messagingSenderId') || undefined,
-        appId: pick('appId') || undefined
+        projectId: pick('projectId') || DEFAULT_FIREBASE_CONFIG.projectId
       };
       return isValidConfig(cfg) ? cfg : null;
     }
 
     async function resolveFirebaseConfig() {
-      if (isValidConfig(window.__BILIMAL_FIREBASE_CONFIG__)) {
-        return window.__BILIMAL_FIREBASE_CONFIG__;
-      }
-
+      if (isValidConfig(window.__BILIMAL_FIREBASE_CONFIG__)) return window.__BILIMAL_FIREBASE_CONFIG__;
       for (const key of [FB_CFG_STORAGE_KEY, 'firebaseConfig', 'bilimal_fb_cfg']) {
         try {
           const parsed = JSON.parse(localStorage.getItem(key) || 'null');
           if (isValidConfig(parsed)) return parsed;
         } catch (_) {}
       }
-
       for (const path of ['/dashboard.html', '/index.html']) {
         try {
           const res = await fetch(path, { cache: 'no-store' });
           if (!res.ok) continue;
-          const html = await res.text();
-          const cfg = extractConfigFromHtml(html);
+          const cfg = extractConfigFromHtml(await res.text());
           if (cfg) {
             try { localStorage.setItem(FB_CFG_STORAGE_KEY, JSON.stringify(cfg)); } catch (_) {}
             return cfg;
           }
         } catch (_) {}
       }
-
-      if (isValidConfig(DEFAULT_FIREBASE_CONFIG)) {
-        return DEFAULT_FIREBASE_CONFIG;
-      }
-
-      return null;
+      return isValidConfig(DEFAULT_FIREBASE_CONFIG) ? DEFAULT_FIREBASE_CONFIG : null;
     }
 
     function attachAuthListener() {
@@ -353,11 +350,8 @@
         currentUser = user || null;
         const isAdmin = normalizeEmail(user?.email) === normalizeEmail(ADMIN_EMAIL);
         document.getElementById('roleBadge').textContent = isAdmin ? 'VIP · Админ' : 'Колдонуучу';
-        if (isAdmin) {
-          await loadConfigFromFirebase();
-        } else {
-          adminUnlocked = false;
-        }
+        if (isAdmin) await loadConfigFromFirebase();
+        else adminUnlocked = false;
         updateBridgeStatus();
       });
     }
@@ -373,6 +367,7 @@
           fbDb = firebase.database(app);
           await fbAuth.setPersistence(firebase.auth.Auth.Persistence.LOCAL).catch(() => {});
           attachAuthListener();
+          await loadConfigFromFirebase();
           return true;
         } catch (_) {
           return false;
@@ -397,9 +392,7 @@
       switchTab(lastPublicTab === 'video' ? 'video' : 'assistant');
     }
 
-    function openAdminGate() {
-      switchTab('admin');
-    }
+    function openAdminGate() { switchTab('admin'); }
 
     function showEmailStep() {
       document.getElementById('stepEmailCard').style.display = 'block';
@@ -411,10 +404,7 @@
 
     function submitAdminEmail() {
       const email = normalizeEmail(document.getElementById('adminEmailInput').value);
-      if (email !== normalizeEmail(ADMIN_EMAIL)) {
-        silentReturnToPrevTab();
-        return;
-      }
+      if (email !== normalizeEmail(ADMIN_EMAIL)) { silentReturnToPrevTab(); return; }
       emailStepPassed = true;
       showPasswordStep();
     }
@@ -432,22 +422,10 @@
       const pass = document.getElementById('adminPasswordInput').value;
       const msgEl = document.getElementById('passwordStepMsg');
       msgEl.textContent = '';
-
-      if (!emailStepPassed) {
-        silentReturnToPrevTab();
-        return;
-      }
-      if (!pass) {
-        msgEl.textContent = 'Паролду жазыңыз.';
-        return;
-      }
-
+      if (!emailStepPassed) { silentReturnToPrevTab(); return; }
+      if (!pass) { msgEl.textContent = 'Паролду жазыңыз.'; return; }
       const ready = await initFirebase();
-      if (!ready || !fbAuth) {
-        msgEl.textContent = 'Firebase Auth конфигурациясы табылган жок (/dashboard.html текшериңиз).';
-        return;
-      }
-
+      if (!ready || !fbAuth) { msgEl.textContent = 'Firebase Auth конфигурациясы табылган жок.'; return; }
       try {
         await fbAuth.signInWithEmailAndPassword(ADMIN_EMAIL, pass);
         adminUnlocked = true;
@@ -456,7 +434,7 @@
         showKeysStep();
       } catch (err) {
         const code = err?.code || '';
-        if (code === 'auth/network-request-failed' || code === 'auth/operation-not-allowed' || code === 'auth/too-many-requests') {
+        if (['auth/network-request-failed', 'auth/operation-not-allowed', 'auth/too-many-requests'].includes(code)) {
           msgEl.textContent = `Firebase катасы (${code}): жөндөөлөрдү текшериңиз.`;
           return;
         }
@@ -471,9 +449,7 @@
       hydrateAdminInputs();
     }
 
-    function lockAdminPanel() {
-      silentReturnToPrevTab();
-    }
+    function lockAdminPanel() { silentReturnToPrevTab(); }
 
     function getCfg() {
       try { return JSON.parse(localStorage.getItem(CFG_KEY) || '{}'); }
@@ -486,7 +462,9 @@
         const snap = await fbDb.ref('tuygun_config').once('value');
         const val = snap.val();
         if (val && typeof val === 'object') {
-          localStorage.setItem(CFG_KEY, JSON.stringify(val));
+          const merged = { ...getCfg(), ...val };
+          localStorage.setItem(CFG_KEY, JSON.stringify(merged));
+          elevenDisabledForSession = false;
           updateBridgeStatus();
         }
       } catch (_) {}
@@ -512,12 +490,20 @@
         updatedAt: new Date().toISOString()
       };
       localStorage.setItem(CFG_KEY, JSON.stringify(cfg));
+      elevenDisabledForSession = false;
       const statusEl = document.getElementById('adminSaveStatus');
       try {
-        if (fbDb) await fbDb.ref('tuygun_config').set(cfg);
-        statusEl.textContent = 'Жөндөөлөр Firebase Realtime Database ичинде сакталды.';
-      } catch (_) {
-        statusEl.textContent = 'Локалдык сакталды, бирок Firebase эрежелерин текшериңиз.';
+        if (fbDb) {
+          await fbDb.ref('tuygun_config').set(cfg);
+          const check = await fbDb.ref('tuygun_config').once('value');
+          statusEl.textContent = check.exists()
+            ? 'Жөндөөлөр Firebase Realtime Database ичинде сакталды жана текшерилди.'
+            : 'Жөндөөлөр локалдык сакталды.';
+        } else {
+          statusEl.textContent = 'Локалдык сакталды.';
+        }
+      } catch (e) {
+        statusEl.textContent = `Локалдык сакталды, Firebase эрежеси: ${e?.code || 'ката'}`;
       }
       updateBridgeStatus();
     }
@@ -532,59 +518,100 @@
     function updateBridgeStatus() {
       const cfg = getCfg();
       const el = document.getElementById('aiBridgeStatus');
+      const mode = document.getElementById('aiProviderSelect')?.value || 'auto';
+      const geminiOk = /^AIza[A-Za-z0-9_-]{20,}$/.test(cfg.geminiKey || '');
+      const openaiOk = /^sk-[A-Za-z0-9_-]{15,}$/.test(cfg.openaiKey || '');
       if (cfg.apiBase) el.textContent = `Статус: Сервер туташкан (${cfg.apiBase})`;
-      else if (cfg.geminiKey || cfg.openaiKey) el.textContent = 'Статус: ИИ ачкычы туташкан';
-      else el.textContent = 'Статус: Локалдык режим (ИИ ачкычы орнотула элек)';
+      else if (geminiOk || openaiOk) el.textContent = `Статус: ${mode.toUpperCase()} ачкычы даяр${elevenDisabledForSession ? ' · ElevenLabs 401 (браузер үнү активдүү)' : ''}`;
+      else el.textContent = 'Статус: Ачкычтын форматын текшериңиз (Gemini: AIza..., OpenAI: sk-...)';
     }
 
-    window.TUYGUN_AI_HOOK = async function TUYGUN_AI_HOOK(prompt, meta = {}) {
-      const cfg = getCfg();
-      const provider = document.getElementById('aiProviderSelect')?.value || localStorage.getItem('tuygun_ai_provider') || 'gemini';
-      const systemText = 'Сен BiliMal жеке кабинетиндеги Туйгун аттуу ЖИ жардамчысысың. Кыска, так, сылык жана кыргызча жооп бер.';
-
-      if (cfg.apiBase) {
-        const res = await fetch(`${cfg.apiBase}/api/tuygun/chat`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ message: prompt, provider, language: meta.lang || 'ky', page: window.location.pathname })
-        });
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const data = await res.json();
-        return String(data.reply || data.text || '').trim();
-      }
-      if (provider === 'openai' && cfg.openaiKey) {
-        const res = await fetch('https://api.openai.com/v1/chat/completions', {
-          method: 'POST',
-          headers: { 'Authorization': `Bearer ${cfg.openaiKey}`, 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            model: 'gpt-4o-mini',
-            messages: [{ role: 'system', content: systemText }, { role: 'user', content: prompt }],
-            temperature: 0.6
-          })
-        });
-        if (!res.ok) throw new Error(`OpenAI HTTP ${res.status}`);
-        const data = await res.json();
-        return (data.choices?.[0]?.message?.content || '').trim();
-      }
-      if (cfg.geminiKey) {
-        const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(cfg.geminiKey)}`, {
+    async function callGemini(prompt, systemText, apiKey) {
+      const models = ['gemini-2.5-flash', 'gemini-2.0-flash'];
+      let lastErr = '';
+      for (const model of models) {
+        const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             system_instruction: { parts: [{ text: systemText }] },
             contents: [{ role: 'user', parts: [{ text: prompt }] }],
-            generationConfig: { temperature: 0.6, maxOutputTokens: 450 }
+            generationConfig: { temperature: 0.6, maxOutputTokens: 600 }
           })
         });
-        if (!res.ok) throw new Error(`Gemini HTTP ${res.status}`);
-        const data = await res.json();
-        const parts = data.candidates?.[0]?.content?.parts || [];
-        return parts.map(p => p.text || '').join('').trim();
+        if (res.ok) {
+          const data = await res.json();
+          const text = (data.candidates?.[0]?.content?.parts || []).map(p => p.text || '').join('').trim();
+          if (text) return text;
+        } else {
+          lastErr = `Gemini ${model} HTTP ${res.status}`;
+        }
       }
+      throw new Error(lastErr || 'Gemini бош жооп кайтарды');
+    }
+
+    async function callOpenAI(prompt, systemText, apiKey) {
+      const res = await fetch('https://api.openai.com/v1/chat/completions', {
+        method: 'POST',
+        headers: { 'Authorization': `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          model: 'gpt-4o-mini',
+          messages: [{ role: 'system', content: systemText }, { role: 'user', content: prompt }],
+          temperature: 0.6
+        })
+      });
+      if (!res.ok) throw new Error(`OpenAI HTTP ${res.status}`);
+      const data = await res.json();
+      return (data.choices?.[0]?.message?.content || '').trim();
+    }
+
+    window.TUYGUN_AI_HOOK = async function TUYGUN_AI_HOOK(prompt, meta = {}) {
+      const cfg = getCfg();
+      const provider = document.getElementById('aiProviderSelect')?.value || localStorage.getItem('tuygun_ai_provider') || 'auto';
+      const systemText = 'Сен BiliMal жеке кабинетиндеги Туйгун аттуу ЖИ жардамчысысың. Кыска, так, сылык жана кыргызча жооп бер.';
+      const errors = [];
+
+      const tryServer = async () => {
+        if (!cfg.apiBase) return null;
+        const res = await fetch(`${cfg.apiBase}/api/tuygun/chat`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ message: prompt, provider, language: meta.lang || 'ky', page: window.location.pathname })
+        });
+        if (!res.ok) throw new Error(`Сервер HTTP ${res.status}`);
+        const data = await res.json();
+        return String(data.reply || data.text || '').trim();
+      };
+
+      const tryGemini = async () => {
+        if (!cfg.geminiKey) return null;
+        return await callGemini(prompt, systemText, cfg.geminiKey.trim());
+      };
+
+      const tryOpenAI = async () => {
+        if (!cfg.openaiKey) return null;
+        return await callOpenAI(prompt, systemText, cfg.openaiKey.trim());
+      };
+
+      const order = provider === 'gemini' ? [tryGemini, tryOpenAI, tryServer]
+        : provider === 'openai' ? [tryOpenAI, tryGemini, tryServer]
+        : [tryGemini, tryOpenAI, tryServer];
+
+      for (const fn of order) {
+        try {
+          const out = await fn();
+          if (out) return out;
+        } catch (e) {
+          errors.push(e?.message || 'ката');
+        }
+      }
+
+      if (errors.length) throw new Error(errors.join(' | '));
       return null;
     };
 
     window.TUYGUN_TTS_HOOK = async function TUYGUN_TTS_HOOK(text, meta = {}) {
+      if (elevenDisabledForSession) return false;
       const cfg = getCfg();
       if (cfg.apiBase) {
         try {
@@ -598,15 +625,20 @@
       }
       if (cfg.elevenKey && cfg.elevenVoice) {
         try {
-          const res = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(cfg.elevenVoice)}`, {
+          const res = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(cfg.elevenVoice.trim())}`, {
             method: 'POST',
-            headers: { 'xi-api-key': cfg.elevenKey, 'Content-Type': 'application/json' },
+            headers: { 'xi-api-key': cfg.elevenKey.trim(), 'Content-Type': 'application/json' },
             body: JSON.stringify({
               text,
               model_id: 'eleven_multilingual_v2',
               voice_settings: { stability: 0.55, similarity_boost: 0.8 }
             })
           });
+          if (res.status === 401 || res.status === 403) {
+            elevenDisabledForSession = true;
+            updateBridgeStatus();
+            return false;
+          }
           if (res.ok) return { audioUrl: URL.createObjectURL(await res.blob()) };
         } catch (_) {}
       }
@@ -614,9 +646,7 @@
     };
 
     window.switchTab = function switchTab(name) {
-      if (name === 'assistant' || name === 'video') {
-        lastPublicTab = name;
-      }
+      if (name === 'assistant' || name === 'video') lastPublicTab = name;
       ['assistant', 'video', 'admin'].forEach(key => {
         const cap = key.charAt(0).toUpperCase() + key.slice(1);
         document.getElementById(`tab${cap}`).classList.toggle('active', key === name);
@@ -654,7 +684,26 @@
       const profile = document.getElementById('voiceProfileSelect').value;
       if (profile === 'silent') return;
       if (profile === 'falcon_call') playFalconChirp(0.09);
-      window.tuygunSpeak?.(text, 'ky-KG', profile);
+      const wasAwake = sessionStorage.getItem('tuygun_awake') === '1';
+      isSpeakingNow = true;
+      if (wasAwake) { try { window.stopTuygunVoice?.(); } catch (_) {} }
+      try {
+        if (typeof window.tuygunSpeak === 'function') {
+          window.tuygunSpeak(text, 'ky-KG', profile);
+        } else if ('speechSynthesis' in window) {
+          const u = new SpeechSynthesisUtterance(text);
+          u.lang = 'ru-RU';
+          window.speechSynthesis.cancel();
+          window.speechSynthesis.speak(u);
+        }
+      } finally {
+        setTimeout(() => {
+          isSpeakingNow = false;
+          if (sessionStorage.getItem('tuygun_awake') === '1') {
+            try { window.startTuygunVoice?.('ky-KG'); } catch (_) {}
+          }
+        }, 1200);
+      }
     }
 
     function testVoice() {
@@ -667,7 +716,7 @@
       const div = document.createElement('div');
       div.className = 'msg ' + role;
       const label = document.createElement('small');
-      label.textContent = role === 'user' ? 'Сиз' : 'Туйгун ЖИ';
+      label.textContent = role === 'user' ? 'Сиз' : (role === 'err' ? 'Диагностика' : 'Туйгун ЖИ');
       div.appendChild(label);
       div.appendChild(document.createTextNode(text));
       box.appendChild(div);
@@ -681,31 +730,40 @@
 
     async function handleCommand(raw) {
       const text = String(raw || '').trim();
-      if (!text) return;
+      if (!text || isSendingMsg) return;
+      isSendingMsg = true;
       const lower = text.toLowerCase();
       addMessage(text, 'user');
 
-      if (/видео|монтаж/i.test(lower)) { switchTab('video'); const r = 'Видео монтаждоо бөлүмүн ачтым.'; addMessage(r, 'bot'); speakText(r); return; }
-      if (/жардамчы/i.test(lower)) { switchTab('assistant'); const r = 'Жеке жардамчы бөлүмүнө өттүм.'; addMessage(r, 'bot'); speakText(r); return; }
-      if (/кабинет/i.test(lower)) { sessionStorage.setItem('tuygun_awake', '1'); speakText('Жеке кабинетти ачып жатам.'); window.location.href = '/dashboard.html'; return; }
-      if (/физика/i.test(lower)) { sessionStorage.setItem('tuygun_awake', '1'); speakText('Физика бөлүмүн ачып жатам.'); window.location.href = '/sections/physics.html'; return; }
-      if (/лаборатория/i.test(lower)) { sessionStorage.setItem('tuygun_awake', '1'); speakText('Лаборатория бөлүмүн ачып жатам.'); window.location.href = '/sections/labs.html'; return; }
-
-      document.getElementById('aiBridgeStatus').textContent = 'Статус: ИИ жооп берип жатат...';
       try {
+        if (/видео|монтаж/i.test(lower)) { switchTab('video'); const r = 'Видео монтаждоо бөлүмүн ачтым.'; addMessage(r, 'bot'); speakText(r); return; }
+        if (/жардамчы/i.test(lower)) { switchTab('assistant'); const r = 'Жеке жардамчы бөлүмүнө өттүм.'; addMessage(r, 'bot'); speakText(r); return; }
+        if (/кабинет/i.test(lower)) { sessionStorage.setItem('tuygun_awake', '1'); speakText('Жеке кабинетти ачып жатам.'); window.location.href = '/dashboard.html'; return; }
+        if (/физика/i.test(lower)) { sessionStorage.setItem('tuygun_awake', '1'); speakText('Физика бөлүмүн ачып жатам.'); window.location.href = '/sections/physics.html'; return; }
+        if (/лаборатория/i.test(lower)) { sessionStorage.setItem('tuygun_awake', '1'); speakText('Лаборатория бөлүмүн ачып жатам.'); window.location.href = '/sections/labs.html'; return; }
+
+        document.getElementById('aiBridgeStatus').textContent = 'Статус: ИИ жооп берип жатат...';
         const reply = await window.TUYGUN_AI_HOOK(text, { lang: 'ky' });
         updateBridgeStatus();
-        if (reply) { addMessage(reply, 'bot'); speakText(reply); return; }
-      } catch (_) {
+        if (reply) {
+          addMessage(reply, 'bot');
+          speakText(reply);
+        } else {
+          addMessage('ИИ ачкычы орнотула элек. 3-бөлүмдөн жарактуу Gemini (AIza...) же OpenAI (sk-...) ачкычын сактаңыз.', 'err');
+        }
+      } catch (err) {
         document.getElementById('aiBridgeStatus').textContent = 'Статус: ИИ жооп берген жок';
-        addMessage('ИИден жооп алууда ката кетти.', 'bot'); return;
+        addMessage(`Жооп алынган жок: ${err?.message || 'ачкычты же тармакты текшериңиз'}.`, 'err');
+      } finally {
+        isSendingMsg = false;
       }
-      const fallback = 'Азырынча ИИ ачкычы орнотула элек.';
-      addMessage(fallback, 'bot');
-      speakText(fallback);
     }
 
-    window.TUYGUN_ASK_AI = async (prompt) => { await handleCommand(prompt); return ''; };
+    window.TUYGUN_ASK_AI = async (prompt) => {
+      if (isSpeakingNow) return '';
+      await handleCommand(prompt);
+      return '';
+    };
 
     function sendAssistantMessage() {
       const input = document.getElementById('assistantInput');
@@ -721,8 +779,8 @@
 
     function toggleTuygunVoice() {
       const active = sessionStorage.getItem('tuygun_awake') === '1';
-      if (active) { window.stopTuygunVoice?.(); setVoiceUI(false); }
-      else { playFalconChirp(0.09); window.startTuygunVoice?.('ky-KG'); setVoiceUI(true); }
+      if (active) { sessionStorage.setItem('tuygun_awake', '0'); window.stopTuygunVoice?.(); setVoiceUI(false); }
+      else { sessionStorage.setItem('tuygun_awake', '1'); playFalconChirp(0.09); window.startTuygunVoice?.('ky-KG'); setVoiceUI(true); }
     }
 
     const videoEl = document.getElementById('videoPlayer');
@@ -778,13 +836,17 @@
     }
 
     window.addEventListener('tuygun:voice-state', (ev) => setVoiceUI(ev.detail?.awake));
-    window.addEventListener('tuygun:transcript', (ev) => { if (ev.detail?.text) addMessage(ev.detail.text, 'user'); });
+    window.addEventListener('tuygun:transcript', (ev) => {
+      const txt = String(ev.detail?.text || '').trim();
+      if (!txt || isSpeakingNow) return;
+      handleCommand(txt);
+    });
 
-    window.addEventListener('DOMContentLoaded', () => {
+    window.addEventListener('DOMContentLoaded', async () => {
       if ('speechSynthesis' in window) window.speechSynthesis.getVoices();
       const savedProvider = localStorage.getItem('tuygun_ai_provider');
       if (savedProvider) document.getElementById('aiProviderSelect').value = savedProvider;
-      initFirebase();
+      await initFirebase();
       updateBridgeStatus();
       const wasAwake = sessionStorage.getItem('tuygun_awake') === '1';
       setVoiceUI(wasAwake);
