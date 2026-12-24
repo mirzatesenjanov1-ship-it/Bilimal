@@ -9,7 +9,7 @@
   <style>
     :root{
       --bg:#060c18;--card:#0c172b;--card-soft:#091324;--line:rgba(93,146,214,.22);
-      --text:#eef6ff;--muted:#91a7c4;--cyan:#38bdf8;--gold:#fbbf24;--amber:#f59e0b;--ok:#34d399;
+      --text:#eef6ff;--muted:#91a7c4;--cyan:#38bdf8;--gold:#fbbf24;--amber:#f59e0b;--ok:#34d399;--danger:#f87171;
     }
     *{box-sizing:border-box;margin:0;padding:0;font-family:Inter,system-ui,sans-serif}
     body{min-height:100vh;background:radial-gradient(ellipse at 50% -15%,#14284a 0%,#070e1d 55%,#040812 100%);color:var(--text);padding:18px}
@@ -57,6 +57,7 @@
     .btn-row{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
     .status-note{margin-top:10px;font-size:12px;color:var(--muted)}
     .warn-box{background:rgba(245,158,11,.1);border:1px solid rgba(245,158,11,.35);color:#fde68a;padding:11px 13px;border-radius:10px;font-size:12px;line-height:1.5;margin-bottom:12px}
+    .err-text{color:var(--danger);font-size:12px;margin-top:8px;min-height:16px}
     .step-badge{display:inline-block;font-size:11px;font-weight:700;color:var(--cyan);background:#091b33;border:1px solid rgba(56,189,248,.35);padding:3px 9px;border-radius:999px;margin-bottom:8px}
     @media(max-width:920px){.grid-2{grid-template-columns:1fr}.row-2{grid-template-columns:1fr}}
   </style>
@@ -202,7 +203,9 @@
         <input id="adminEmailInput" type="email" autocomplete="off" placeholder="Электрондук почта" onkeydown="if(event.key==='Enter')submitAdminEmail()">
         <div class="btn-row">
           <button class="btn amber" type="button" onclick="submitAdminEmail()"><i class="fa-solid fa-arrow-right"></i> Улантуу</button>
+          <button class="btn ghost" type="button" onclick="silentReturnToPrevTab()">Артка</button>
         </div>
+        <div id="emailStepMsg" class="err-text"></div>
       </div>
 
       <!-- 2-кадам: Пароль (Firebase Auth) -->
@@ -215,6 +218,7 @@
           <button class="btn ok" type="button" onclick="submitAdminPassword()"><i class="fa-solid fa-right-to-bracket"></i> Кирүү</button>
           <button class="btn ghost" type="button" onclick="silentReturnToPrevTab()">Артка</button>
         </div>
+        <div id="passwordStepMsg" class="err-text"></div>
       </div>
 
       <!-- API ачкычтар панели -->
@@ -263,7 +267,7 @@
     const ADMIN_EMAIL = 'mirzatestebesov51@gmail.com';
     const CFG_KEY = 'tuygun_admin_cfg_v1';
 
-    // dashboard.html ичиндеги firebaseConfig'иңизди бул жерге коюңуз
+    // dashboard.html ичиндеги firebaseConfig'иңизди бул жерге толук коюңуз
     const FIREBASE_CONFIG = {
       apiKey: "БУЛ_ЖЕРГЕ_FIREBASE_API_KEY",
       authDomain: "kyz-kuumay-game.firebaseapp.com",
@@ -279,9 +283,15 @@
     let adminUnlocked = false;
     let audioCtx = null;
 
+    function normalizeEmail(val) {
+      return String(val || '').replace(/[\u200B-\u200D\uFEFF]/g, '').trim().toLowerCase();
+    }
+
     function resetAdminInputs() {
       document.getElementById('adminEmailInput').value = '';
       document.getElementById('adminPasswordInput').value = '';
+      document.getElementById('emailStepMsg').textContent = '';
+      document.getElementById('passwordStepMsg').textContent = '';
       emailStepPassed = false;
       adminUnlocked = false;
     }
@@ -301,8 +311,8 @@
 
         fbAuth.onAuthStateChanged(async (user) => {
           currentUser = user || null;
-          const email = (user?.email || '').trim().toLowerCase();
-          const isAdmin = email === ADMIN_EMAIL.toLowerCase();
+          const email = normalizeEmail(user?.email);
+          const isAdmin = email === normalizeEmail(ADMIN_EMAIL);
           document.getElementById('roleBadge').textContent = isAdmin ? 'VIP · Админ' : 'Колдонуучу';
           if (isAdmin) {
             await loadConfigFromFirebase();
@@ -322,12 +332,13 @@
       document.getElementById('stepEmailCard').style.display = 'block';
       document.getElementById('stepPasswordCard').style.display = 'none';
       document.getElementById('adminKeysCard').style.display = 'none';
+      document.getElementById('emailStepMsg').textContent = '';
       document.getElementById('adminEmailInput').focus();
     }
 
     function submitAdminEmail() {
-      const email = document.getElementById('adminEmailInput').value.trim().toLowerCase();
-      if (email !== ADMIN_EMAIL.toLowerCase()) {
+      const email = normalizeEmail(document.getElementById('adminEmailInput').value);
+      if (email !== normalizeEmail(ADMIN_EMAIL)) {
         silentReturnToPrevTab();
         return;
       }
@@ -339,14 +350,26 @@
       document.getElementById('stepEmailCard').style.display = 'none';
       document.getElementById('stepPasswordCard').style.display = 'block';
       document.getElementById('adminKeysCard').style.display = 'none';
+      document.getElementById('passwordStepMsg').textContent = '';
       document.getElementById('adminPasswordInput').value = '';
       document.getElementById('adminPasswordInput').focus();
     }
 
     async function submitAdminPassword() {
       const pass = document.getElementById('adminPasswordInput').value;
-      if (!emailStepPassed || !pass || !fbAuth) {
+      const msgEl = document.getElementById('passwordStepMsg');
+      msgEl.textContent = '';
+
+      if (!emailStepPassed) {
         silentReturnToPrevTab();
+        return;
+      }
+      if (!pass) {
+        msgEl.textContent = 'Паролду жазыңыз.';
+        return;
+      }
+      if (!fbAuth) {
+        msgEl.textContent = 'Firebase Auth туташкан эмес: FIREBASE_CONFIG.apiKey текшериңиз.';
         return;
       }
 
@@ -356,7 +379,12 @@
         document.getElementById('adminPasswordInput').value = '';
         await loadConfigFromFirebase();
         showKeysStep();
-      } catch (_) {
+      } catch (err) {
+        const code = err?.code || '';
+        if (code === 'auth/network-request-failed' || code === 'auth/operation-not-allowed') {
+          msgEl.textContent = `Firebase катасы (${code}): Auth жөндөөсүн текшериңиз.`;
+          return;
+        }
         silentReturnToPrevTab();
       }
     }
@@ -399,7 +427,7 @@
     }
 
     async function saveAdminKeys() {
-      if (!adminUnlocked || (currentUser?.email || '').toLowerCase() !== ADMIN_EMAIL.toLowerCase()) return;
+      if (!adminUnlocked || normalizeEmail(currentUser?.email) !== normalizeEmail(ADMIN_EMAIL)) return;
       const cfg = {
         apiBase: document.getElementById('adminApiBase').value.trim().replace(/\/+$/, ''),
         geminiKey: document.getElementById('adminGeminiKey').value.trim(),
@@ -520,7 +548,7 @@
         document.getElementById(`panel${cap}`).classList.toggle('active', key === name);
       });
       if (name === 'admin') {
-        if (adminUnlocked && (currentUser?.email || '').toLowerCase() === ADMIN_EMAIL.toLowerCase()) showKeysStep();
+        if (adminUnlocked && normalizeEmail(currentUser?.email) === normalizeEmail(ADMIN_EMAIL)) showKeysStep();
         else if (emailStepPassed) showPasswordStep();
         else showEmailStep();
       }
