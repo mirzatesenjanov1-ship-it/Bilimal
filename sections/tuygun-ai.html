@@ -233,7 +233,7 @@
       <div class="card" id="adminKeysCard" style="max-width:760px;display:none">
         <div class="card-title"><i class="fa-solid fa-shield-halved"></i> Админ жөндөөлөрү (API ачкычтар &amp; Сервер)</div>
         <div class="warn-box">
-          Сакталган жөндөөлөр Firebase Realtime Database (<code>/tuygun_config</code>) ичинде сакталат.
+          Сакталган жөндөөлөр Firebase Realtime Database (<code>/tuygun_config</code>) ичинде сакталат. ElevenLabs үчүн жарактуу API ачкыч (<code>sk_...</code> же <code>xi-...</code>) керек; жараксыз болсо автоматтык түрдө браузердин үнү иштейт.
         </div>
 
         <label for="adminApiBase">Бэкенд сервер дареги (Render URL — болсо)</label>
@@ -269,7 +269,7 @@
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
-  <script src="/assets/js/tuygun-voice.js?v=20261224b"></script>
+  <script src="/assets/js/tuygun-voice.js?v=20261224c"></script>
 
   <script>
     const ADMIN_EMAIL = 'mirzatestebesov51@gmail.com';
@@ -291,7 +291,7 @@
     let emailStepPassed = false;
     let adminUnlocked = false;
     let audioCtx = null;
-    let elevenDisabledForSession = false;
+    let elevenBlockedReason = '';
     let cachedGeminiModels = null;
     let isSpeakingNow = false;
     let isSendingMsg = false;
@@ -302,6 +302,11 @@
 
     function isValidConfig(cfg) {
       return Boolean(cfg && typeof cfg.apiKey === 'string' && cfg.apiKey.trim().length > 10 && !cfg.apiKey.includes('БУЛ_ЖЕРГЕ'));
+    }
+
+    function looksLikeElevenApiKey(val) {
+      const k = String(val || '').trim();
+      return /^(sk_|xi-)[A-Za-z0-9_-]{16,}$/.test(k);
     }
 
     function extractConfigFromHtml(html) {
@@ -465,7 +470,7 @@
         if (val && typeof val === 'object') {
           const merged = { ...getCfg(), ...val };
           localStorage.setItem(CFG_KEY, JSON.stringify(merged));
-          elevenDisabledForSession = false;
+          elevenBlockedReason = '';
           cachedGeminiModels = null;
           updateBridgeStatus();
         }
@@ -492,7 +497,7 @@
         updatedAt: new Date().toISOString()
       };
       localStorage.setItem(CFG_KEY, JSON.stringify(cfg));
-      elevenDisabledForSession = false;
+      elevenBlockedReason = '';
       cachedGeminiModels = null;
       const statusEl = document.getElementById('adminSaveStatus');
       try {
@@ -524,27 +529,41 @@
       const mode = document.getElementById('aiProviderSelect')?.value || 'auto';
       const hasGemini = Boolean((cfg.geminiKey || '').trim());
       const hasOpenai = Boolean((cfg.openaiKey || '').trim());
-      if (cfg.apiBase) el.textContent = `Статус: Сервер туташкан (${cfg.apiBase})`;
-      else if (hasGemini || hasOpenai) el.textContent = `Статус: ${mode.toUpperCase()} ачкычы бар${elevenDisabledForSession ? ' · ElevenLabs өчүрүлдү (браузер үнү)' : ''}`;
-      else el.textContent = 'Статус: ИИ ачкычы орнотула элек';
+      const elevenValid = looksLikeElevenApiKey(cfg.elevenKey) && Boolean((cfg.elevenVoice || '').trim());
+
+      let base = 'Статус: ИИ ачкычы орнотула элек';
+      if (cfg.apiBase) base = `Статус: Сервер туташкан (${cfg.apiBase})`;
+      else if (hasGemini || hasOpenai) base = `Статус: ${mode.toUpperCase()} ачкычы бар`;
+
+      if (cfg.apiBase) {
+        el.textContent = `${base} · Үн: Сервер / Браузер`;
+      } else if (elevenValid && !elevenBlockedReason) {
+        el.textContent = `${base} · Үн: ElevenLabs`;
+      } else {
+        el.textContent = `${base} · Үн: Браузер (TTS)`;
+      }
     }
 
     async function discoverGeminiModels(apiKey) {
       if (Array.isArray(cachedGeminiModels) && cachedGeminiModels.length) return cachedGeminiModels;
-      const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(apiKey)}`);
-      if (!res.ok) return ['gemini-2.5-flash', 'gemini-2.5-flash-lite'];
-      const data = await res.json();
-      const list = (data.models || [])
-        .filter(m => Array.isArray(m.supportedGenerationMethods) && m.supportedGenerationMethods.includes('generateContent'))
-        .map(m => String(m.name || '').replace(/^models\//, ''))
-        .filter(Boolean);
-      const preferred = [
-        ...list.filter(n => /gemini-2\.5-flash/i.test(n)),
-        ...list.filter(n => /gemini-.*flash/i.test(n) && !/gemini-2\.0-flash/i.test(n)),
-        ...list.filter(n => !/gemini-2\.0-flash/i.test(n))
-      ];
-      cachedGeminiModels = preferred.length ? preferred.slice(0, 4) : ['gemini-2.5-flash', 'gemini-2.5-flash-lite'];
-      return cachedGeminiModels;
+      try {
+        const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(apiKey)}`);
+        if (!res.ok) return ['gemini-2.5-flash', 'gemini-2.5-flash-lite'];
+        const data = await res.json();
+        const list = (data.models || [])
+          .filter(m => Array.isArray(m.supportedGenerationMethods) && m.supportedGenerationMethods.includes('generateContent'))
+          .map(m => String(m.name || '').replace(/^models\//, ''))
+          .filter(Boolean);
+        const preferred = [
+          ...list.filter(n => /gemini-2\.5-flash/i.test(n)),
+          ...list.filter(n => /gemini-.*flash/i.test(n) && !/gemini-2\.0-flash/i.test(n)),
+          ...list.filter(n => !/gemini-2\.0-flash/i.test(n))
+        ];
+        cachedGeminiModels = preferred.length ? preferred.slice(0, 3) : ['gemini-2.5-flash', 'gemini-2.5-flash-lite'];
+        return cachedGeminiModels;
+      } catch (_) {
+        return ['gemini-2.5-flash', 'gemini-2.5-flash-lite'];
+      }
     }
 
     async function callGemini(prompt, systemText, apiKey) {
@@ -566,7 +585,7 @@
           if (text) return text;
         } else {
           lastErr = `Gemini ${model} HTTP ${res.status}`;
-          if (res.status === 401 || res.status === 403 || res.status === 429) break;
+          if (res.status === 400 || res.status === 401 || res.status === 403 || res.status === 429) break;
         }
       }
       throw new Error(lastErr || 'Gemini жооп кайтарбады');
@@ -634,8 +653,8 @@
     };
 
     window.TUYGUN_TTS_HOOK = async function TUYGUN_TTS_HOOK(text, meta = {}) {
-      if (elevenDisabledForSession) return false;
       const cfg = getCfg();
+
       if (cfg.apiBase) {
         try {
           const res = await fetch(`${cfg.apiBase}/api/tuygun/tts`, {
@@ -646,26 +665,36 @@
           if (res.ok) return { audioUrl: URL.createObjectURL(await res.blob()) };
         } catch (_) {}
       }
-      if (cfg.elevenKey && cfg.elevenVoice) {
-        try {
-          const res = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(cfg.elevenVoice.trim())}`, {
-            method: 'POST',
-            headers: { 'xi-api-key': cfg.elevenKey.trim(), 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              text,
-              model_id: 'eleven_multilingual_v2',
-              voice_settings: { stability: 0.55, similarity_boost: 0.8 }
-            })
-          });
-          if (res.status === 400 || res.status === 401 || res.status === 403) {
-            elevenDisabledForSession = true;
-            updateBridgeStatus();
-            return false;
-          }
-          if (res.ok) return { audioUrl: URL.createObjectURL(await res.blob()) };
-        } catch (_) {}
+
+      const key = String(cfg.elevenKey || '').trim();
+      const voiceId = String(cfg.elevenVoice || '').trim();
+      if (!looksLikeElevenApiKey(key) || !voiceId || elevenBlockedReason) {
+        return false;
       }
-      return false;
+
+      try {
+        const res = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(voiceId)}`, {
+          method: 'POST',
+          headers: { 'xi-api-key': key, 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            text,
+            model_id: 'eleven_multilingual_v2',
+            voice_settings: { stability: 0.55, similarity_boost: 0.8 }
+          })
+        });
+        if (res.ok) {
+          elevenBlockedReason = '';
+          updateBridgeStatus();
+          return { audioUrl: URL.createObjectURL(await res.blob()) };
+        }
+        elevenBlockedReason = `HTTP ${res.status}`;
+        updateBridgeStatus();
+        return false;
+      } catch (_) {
+        elevenBlockedReason = 'network';
+        updateBridgeStatus();
+        return false;
+      }
     };
 
     window.switchTab = function switchTab(name) {
