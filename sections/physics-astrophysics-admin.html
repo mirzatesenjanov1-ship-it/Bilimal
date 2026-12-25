@@ -10,11 +10,11 @@
 .drawerSection h3{margin:0 0 8px;font-size:16px;color:var(--cyan)}
 </style></head><body><main><header><div><a href="../dashboard.html">← Сайтка өтүү</a><h1>⚛️ Физика жана астрофизика</h1><span class="muted">Электрондук китепкана • PDF • Word • PowerPoint</span></div><div class="row" style="flex:0 0 auto"><button type="button" class="secondary" id="drawerOpen">☰ Меню</button><button class="secondary hide" id="loginOpen">🔐 Админ кирүү</button><button class="secondary hide" id="logout">Чыгуу</button></div></header>
 
-<section class="card hide" id="setup"><h2>⚙️ Firebase орнотуу керек</h2><p class="muted">Firestore базасын түзүп, <code>physicsLibrary</code> эрежесин сактаңыз.</p></section>
+<section class="card hide" id="setup"><h2>⚙️ Firebase орнотуу керек</h2><p class="muted">Firestore базасын түзүп, <code>physicsLibrary</code> жана <code>physicsLibraryChunks</code> эрежелерин сактаңыз.</p></section>
 
 <section class="card hide" id="loginBox"><h2>🔐 Администратор</h2><p class="muted">Бул бөлүм mirzatestebesov51@gmail.com администраторуна гана арналган.</p><form id="loginForm"><label for="email">Электрондук почта</label><input id="email" type="email" value="mirzatestebesov51@gmail.com" required autocomplete="username"><label for="password">Пароль</label><input id="password" type="password" required autocomplete="current-password" placeholder="Firebase'де түзүлгөн пароль"><div class="row" style="margin-top:14px"><button type="submit">Кирүү</button><button type="button" class="secondary" id="cancelLogin">Жабуу</button></div></form><div class="status" id="loginStatus" role="status"></div></section>
 
-<section id="admin" class="card hide"><h2>➕ Жаңы материал кошуу (GitHub Releases / түз шилтеме)</h2><form id="uploadForm"><label for="title">Материалдын аталышы</label><input id="title" maxlength="140" required placeholder="Мисалы: Толкундук кубулуштар"><label for="category">Категория</label><select id="category"><option>Физика</option><option>Астрофизика</option><option>Астрономия</option><option>Окуу китеби</option><option>Презентация</option></select><label for="fileUrl">Файлдын түз шилтемеси (.pdf, .docx, .pptx)</label><input id="fileUrl" type="url" required placeholder="https://github.com/mirzatesenjanov1-ship-it/.../releases/download/.../file.pptx"><p class="muted">Firebase Storage Blaze планы жок болгондо эң тез жол: файлды GitHub Releases'ке коюп, шилтемесин бул жерге чаптаңыз.</p><button id="uploadBtn" type="submit">⬆ Базага сактоо жана жарыялоо</button><progress id="progress" class="progress hide" value="0" max="100"></progress><div id="uploadStatus" class="status" role="status"></div></form></section>
+<section id="admin" class="card hide"><h2>➕ Жаңы материал кошуу (Базага жүктөө / Google Drive)</h2><form id="uploadForm"><label for="title">Материалдын аталышы</label><input id="title" maxlength="140" required placeholder="Мисалы: Толкундук кубулуштар"><label for="category">Категория</label><select id="category"><option>Физика</option><option>Астрофизика</option><option>Астрономия</option><option>Окуу китеби</option><option>Презентация</option></select><label for="file">Кичине файл (.pdf, .docx, .pptx — 950 КБга чейин, түз базага)</label><input id="file" type="file" accept=".pdf,.docx,.pptx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.openxmlformats-officedocument.presentationml.presentation"><label for="driveUrl">Чоң файлдын Google Drive шилтемеси (көлөмү чоң материалдарга)</label><input id="driveUrl" type="url" placeholder="https://drive.google.com/file/d/.../view?usp=sharing"><label for="driveExt">Чоң файлдын түрү (Drive шилтемеси үчүн)</label><select id="driveExt"><option value="pptx">PowerPoint (.pptx)</option><option value="pdf">PDF (.pdf)</option><option value="docx">Word (.docx)</option></select><p class="muted">Аз көлөмдүү файлды тандасаңыз базага жүктөлөт. Чоң файл болсо Google Drive'да «Все, у кого есть ссылка» кылып, шилтемесин бул жерге коюңуз.</p><button id="uploadBtn" type="submit">⬆ Базага сактоо жана жарыялоо</button><progress id="progress" class="progress hide" value="0" max="100"></progress><div id="uploadStatus" class="status" role="status"></div></form></section>
 
 <section><div class="row"><div><h2>📚 Китептер жана презентациялар</h2></div><div><input id="search" type="search" placeholder="🔎 Материал издөө" aria-label="Издөө"></div></div><p class="muted" id="loading">Китепкана жүктөлүүдө...</p><div id="books" class="grid"></div></section></main>
 
@@ -46,7 +46,7 @@
     <div id="drawerAdminSlot" class="drawerSection hide">
       <h3>Админ аракеттери</h3>
       <div class="row">
-        <button type="button" id="drawerJumpUpload">➕ Кошууга өтүү</button>
+        <button type="button" id="drawerJumpUpload">➕ Жүктөөгө өтүү</button>
         <button type="button" class="danger" id="drawerLogout">Чыгуу</button>
       </div>
     </div>
@@ -57,17 +57,21 @@
   </div>
 </aside>
 
-<div id="viewer" class="viewer hide" role="dialog" aria-modal="true" aria-label="Документ көрүү"><div class="viewerTop"><strong id="viewerTitle">Документ</strong><div class="row"><a id="officeLink" class="btn-link secondary hide" target="_blank" rel="noopener noreferrer" href="#">📽️ Microsoft 365</a><a id="downloadLink" class="btn-link" target="_blank" rel="noopener noreferrer" download href="#">⬇ Көчүрүп алуу</a><button id="closeViewer" class="secondary">✕ Жабуу</button></div></div><iframe id="frame" title="Документти көрүү" referrerpolicy="no-referrer"></iframe></div>
+<div id="viewer" class="viewer hide" role="dialog" aria-modal="true" aria-label="Документ көрүү"><div class="viewerTop"><strong id="viewerTitle">Документ</strong><div class="row"><a id="officeLink" class="btn-link secondary hide" target="_blank" rel="noopener noreferrer" href="#">📽️ Microsoft 365</a><button type="button" id="downloadBtn" class="btn-link">⬇ Көчүрүп алуу</button><button type="button" id="closeViewer" class="secondary">✕ Жабуу</button></div></div><iframe id="frame" title="Документти көрүү" referrerpolicy="no-referrer"></iframe></div>
 
 <script type="module">
 import {initializeApp} from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js';
 import {getAuth,setPersistence,browserLocalPersistence,onAuthStateChanged,signInWithEmailAndPassword,signOut} from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js';
-import {getFirestore,collection,addDoc,deleteDoc,doc,onSnapshot,query,orderBy,serverTimestamp} from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js';
+import {getFirestore,collection,addDoc,deleteDoc,doc,getDocs,query,where,onSnapshot,orderBy,serverTimestamp} from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js';
+
 const firebaseConfig={apiKey:'AIzaSyAsRjj_5VoQwZA7hSBWhkQ58UvUnct-b28',authDomain:'bilimal-org.firebaseapp.com',databaseURL:'https://bilimal-org-default-rtdb.europe-west1.firebasedatabase.app',projectId:'bilimal-org',storageBucket:'bilimal-org.firebasestorage.app',messagingSenderId:'241750360816',appId:'1:241750360816:web:a991434eb5afbc470d7835',measurementId:'G-9GSQV60QV0'};
 const ADMIN='mirzatestebesov51@gmail.com', adminEntry=new URLSearchParams(location.search).get('admin')==='1', $=id=>document.getElementById(id);
 const norm=v=>String(v||'').trim().toLowerCase();
 const isSessionAdminEmail=()=>norm(localStorage.getItem('duty_current_teacher_email'))===norm(ADMIN);
-let auth,db,admin=false,items=[];
+const MAX_DB_BYTES=950*1024;
+const CHUNK_CHARS=450000;
+
+let auth,db,admin=false,items=[],activeBlobUrl='',activeItem=null;
 const show=(id,yes)=>$(id).classList.toggle('hide',!yes);
 
 const setDrawer=(open)=>{
@@ -84,10 +88,61 @@ $('drawerResetFilter').onclick=()=>{$('search').value='';$('drawerCategoryFilter
 $('drawerJumpUpload').onclick=()=>{setDrawer(false);$('admin')?.scrollIntoView({behavior:'smooth',block:'start'})};
 $('drawerOpenLogin').onclick=()=>{setDrawer(false);if(!isSessionAdminEmail()&&!adminEntry)return;show('loginBox',true);$('password').focus()};
 
-function detectExt(url){
-  const clean=String(url||'').split('?')[0].toLowerCase();
+function detectExt(nameOrUrl){
+  const clean=String(nameOrUrl||'').split('?')[0].toLowerCase();
   const m=clean.match(/\.(pdf|docx|pptx)$/);
   return m?m[1]:'file';
+}
+function mimeByExt(ext){
+  return {pdf:'application/pdf',docx:'application/vnd.openxmlformats-officedocument.wordprocessingml.document',pptx:'application/vnd.openxmlformats-officedocument.presentationml.presentation'}[ext]||'application/octet-stream';
+}
+function extractDriveId(url){
+  const s=String(url||'');
+  const m1=s.match(/\/file\/d\/([a-zA-Z0-9_-]+)/);
+  if(m1)return m1[1];
+  const m2=s.match(/[?&]id=([a-zA-Z0-9_-]+)/);
+  return m2?m2[1]:'';
+}
+function driveLinks(url){
+  const id=extractDriveId(url);
+  if(!id)return {previewUrl:url,downloadUrl:url,isDrive:false};
+  return {
+    previewUrl:`https://drive.google.com/file/d/${id}/preview`,
+    downloadUrl:`https://drive.google.com/uc?export=download&id=${id}`,
+    isDrive:true
+  };
+}
+function bytesToBase64(bytes){
+  let bin='';
+  const step=0x8000;
+  for(let i=0;i<bytes.length;i+=step){
+    bin+=String.fromCharCode.apply(null,bytes.subarray(i,i+step));
+  }
+  return btoa(bin);
+}
+function base64ToBlob(b64,mime){
+  const bin=atob(b64);
+  const len=bin.length;
+  const arr=new Uint8Array(len);
+  for(let i=0;i<len;i++)arr[i]=bin.charCodeAt(i);
+  return new Blob([arr],{type:mime});
+}
+
+async function buildItemBlobUrl(item){
+  if(item.storageMode==='firestore-chunks'){
+    const snap=await getDocs(query(collection(db,'physicsLibraryChunks'),where('docId','==',item.id)));
+    const chunks=snap.docs.map(d=>d.data()).sort((a,b)=>a.index-b.index).map(c=>c.data||'');
+    const blob=base64ToBlob(chunks.join(''),item.mime||mimeByExt(item.ext));
+    return {url:URL.createObjectURL(blob),blob};
+  }
+  const d=driveLinks(item.url);
+  return {url:d.downloadUrl,blob:null};
+}
+
+function triggerDownload(url,filename){
+  const a=document.createElement('a');
+  a.href=url;a.download=filename;a.target='_blank';a.rel='noopener noreferrer';
+  document.body.appendChild(a);a.click();a.remove();
 }
 
 function render(){
@@ -103,31 +158,72 @@ function render(){
   for(const item of list){
     const box=document.createElement('article');box.className='card book';
     const icon=document.createElement('div');icon.style.fontSize='35px';icon.textContent=item.ext==='pdf'?'📕':item.ext==='pptx'?'📽️':'📘';
-    const tag=document.createElement('div');tag.className='tag';tag.textContent=(item.category||'Материал')+' • '+String(item.ext||'').toUpperCase();
+    const tag=document.createElement('div');tag.className='tag';tag.textContent=(item.category||'Материал')+' • '+String(item.ext||'').toUpperCase()+(item.storageMode==='gdrive'?' • Drive':'');
     const title=document.createElement('h3');title.textContent=item.title||'Аталышы жок';
     const row=document.createElement('div');row.className='row';
     const open=document.createElement('button');open.textContent='📖 Ачуу';open.onclick=()=>openBook(item);
-    const dl=document.createElement('a');dl.className='btn-link secondary';dl.textContent='⬇ Көчүрүү';dl.href=item.url;dl.target='_blank';dl.rel='noopener noreferrer';dl.setAttribute('download','');
+    const dl=document.createElement('button');dl.className='secondary';dl.textContent='⬇ Көчүрүү';
+    dl.onclick=async()=>{
+      try{
+        const {url,blob}=await buildItemBlobUrl(item);
+        const fileName=(item.fileName||item.title||'material')+'.'+((item.fileName||'').includes('.')?'':(item.ext||'bin'));
+        triggerDownload(url,fileName.replace(/\.+$/,''));
+        if(blob)setTimeout(()=>URL.revokeObjectURL(url),4000);
+      }catch(e){alert('Көчүрүүдө ката: '+e.message)}
+    };
     row.append(open,dl);
     if(admin){
       const del=document.createElement('button');del.className='danger';del.textContent='Өчүрүү';
-      del.onclick=async()=>{if(!confirm('Материалды базадан өчүрөсүзбү?'))return;try{await deleteDoc(doc(db,'physicsLibrary',item.id));}catch(e){alert('Өчүрүүдө ката: '+e.message)}};
+      del.onclick=async()=>{
+        if(!confirm('Материалды базадан толук өчүрөсүзбү?'))return;
+        try{
+          const chSnap=await getDocs(query(collection(db,'physicsLibraryChunks'),where('docId','==',item.id)));
+          await Promise.all(chSnap.docs.map(d=>deleteDoc(doc(db,'physicsLibraryChunks',d.id))));
+          await deleteDoc(doc(db,'physicsLibrary',item.id));
+        }catch(e){alert('Өчүрүүдө ката: '+e.message)}
+      };
       row.append(del);
     }
     box.append(icon,tag,title,row);root.append(box);
   }
 }
-function openBook(item){
+
+async function openBook(item){
+  activeItem=item;
+  if(activeBlobUrl){URL.revokeObjectURL(activeBlobUrl);activeBlobUrl='';}
   $('viewerTitle').textContent=item.title;
-  $('downloadLink').href=item.url;
-  const ext=String(item.ext||detectExt(item.url)).toLowerCase();
+  const ext=String(item.ext||detectExt(item.url||item.fileName)).toLowerCase();
+  const d=driveLinks(item.url||'');
   const isOffice=ext==='pptx'||ext==='docx';
-  const officeUrl='https://view.officeapps.live.com/op/view.aspx?src='+encodeURIComponent(item.url);
-  $('officeLink').href=officeUrl;show('officeLink',isOffice);
-  const src=ext==='pdf'?item.url:'https://view.officeapps.live.com/op/embed.aspx?src='+encodeURIComponent(item.url);
-  $('frame').src=src;show('viewer',true);
+  show('officeLink',!d.isDrive&&item.storageMode!=='firestore-chunks'&&isOffice&&Boolean(item.url));
+  if(item.url){
+    $('officeLink').href='https://view.officeapps.live.com/op/view.aspx?src='+encodeURIComponent(d.downloadUrl);
+  }
+  if(item.storageMode==='firestore-chunks'){
+    const {url}=await buildItemBlobUrl(item);
+    activeBlobUrl=url;
+    $('frame').src=ext==='pdf'?url:'about:blank';
+    if(ext!=='pdf')alert('Word/PowerPoint базадан көчүрүлүп ачылат. «⬇ Көчүрүп алуу» баскычын басыңыз.');
+  }else if(d.isDrive){
+    $('frame').src=d.previewUrl;
+  }else{
+    $('frame').src=ext==='pdf'?item.url:'https://view.officeapps.live.com/op/embed.aspx?src='+encodeURIComponent(item.url);
+  }
+  show('viewer',true);
 }
-$('closeViewer').onclick=()=>{$('frame').src='about:blank';show('viewer',false)};
+
+$('downloadBtn').onclick=async()=>{
+  if(!activeItem)return;
+  const {url,blob}=await buildItemBlobUrl(activeItem);
+  triggerDownload(url,activeItem.fileName||(activeItem.title+'.'+(activeItem.ext||'bin')));
+  if(blob)setTimeout(()=>URL.revokeObjectURL(url),4000);
+};
+$('closeViewer').onclick=()=>{
+  $('frame').src='about:blank';
+  if(activeBlobUrl){URL.revokeObjectURL(activeBlobUrl);activeBlobUrl='';}
+  activeItem=null;
+  show('viewer',false);
+};
 $('search').oninput=render;
 $('loginOpen').onclick=()=>{if(!isSessionAdminEmail()&&!adminEntry)return;show('loginBox',true);$('password').focus()};
 $('cancelLogin').onclick=()=>show('loginBox',false);
@@ -157,17 +253,38 @@ try{
   };
   const doLogout=async()=>{await signOut(auth);setDrawer(false);$('loginStatus').textContent='Чыктыңыз.'};
   $('logout').onclick=doLogout;$('drawerLogout').onclick=doLogout;
+
   $('uploadForm').onsubmit=async e=>{
     e.preventDefault();if(!admin)return;
-    const title=$('title').value.trim(),url=$('fileUrl').value.trim();
-    if(!title||!url)return;
-    const ext=detectExt(url);
-    $('uploadBtn').disabled=true;$('uploadStatus').textContent='Сакталууда...';
+    const title=$('title').value.trim(),category=$('category').value,file=$('file').files[0],driveUrl=$('driveUrl').value.trim(),driveExt=$('driveExt').value;
+    if(!title||(!file&&!driveUrl)){alert('Аталышын жана файлды же Google Drive шилтемесин киргизиңиз.');return}
+    $('uploadBtn').disabled=true;show('progress',true);$('progress').value=10;$('uploadStatus').textContent='Сакталууда...';
     try{
-      await addDoc(collection(db,'physicsLibrary'),{title,category:$('category').value,ext,url,source:'github-release',createdAt:serverTimestamp()});
-      $('uploadStatus').textContent='✅ Материал базага сакталды жана жарыяланды.';$('uploadForm').reset();
-    }catch(err){$('uploadStatus').textContent='Ката: '+err.message}
-    finally{$('uploadBtn').disabled=false}
+      if(file){
+        const ext=detectExt(file.name);
+        if(!['pdf','docx','pptx'].includes(ext)){throw Error('PDF, DOCX же PPTX гана.')}
+        if(file.size>MAX_DB_BYTES){throw Error('Файл 950 КБдан ашпасын. Чоң файлдын Google Drive шилтемесин коюңуз.')}
+        const buf=new Uint8Array(await file.arrayBuffer());
+        const b64=bytesToBase64(buf);
+        const parts=[];
+        for(let i=0;i<b64.length;i+=CHUNK_CHARS)parts.push(b64.slice(i,i+CHUNK_CHARS));
+        const metaRef=await addDoc(collection(db,'physicsLibrary'),{
+          title,category,ext,fileName:file.name,mime:mimeByExt(ext),storageMode:'firestore-chunks',chunksCount:parts.length,createdAt:serverTimestamp()
+        });
+        for(let i=0;i<parts.length;i++){
+          await addDoc(collection(db,'physicsLibraryChunks'),{docId:metaRef.id,index:i,data:parts[i]});
+          $('progress').value=Math.round(((i+1)/parts.length)*90)+10;
+        }
+      }else{
+        const ext=detectExt(driveUrl)==='file'?driveExt:detectExt(driveUrl);
+        await addDoc(collection(db,'physicsLibrary'),{title,category,ext,url:driveUrl,storageMode:'gdrive',createdAt:serverTimestamp()});
+      }
+      $('progress').value=100;
+      $('uploadStatus').textContent='✅ Материал сакталды жана жарыяланды.';
+      $('uploadForm').reset();
+    }catch(err){
+      $('uploadStatus').textContent='Ката: '+err.message;
+    }finally{$('uploadBtn').disabled=false;setTimeout(()=>show('progress',false),900)}
   };
 }catch(e){show('setup',true);$('loading').textContent='Firebase катасы: '+e.message}
 </script>
