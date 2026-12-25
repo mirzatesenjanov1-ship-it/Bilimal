@@ -1,4 +1,4 @@
-<!doctype html><html lang="ky"><head><meta name="MSRAI_Label_c3feb43e-95d4-42a1-ae97-85d136991a95_AI_Disclosure" content="Made with AI"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Физика жана астрофизика китепканасы | Bilimal</title><style>
+<!doctype html><html lang="ky"><head><meta name="MSRAI_Label_c3feb43e-95d4-42a1-ae97-85d136991a95_AI_Disclosure" content="Made with AI"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="data:,"><title>Физика жана астрофизика китепканасы | Bilimal</title><style>
 :root{color-scheme:dark;--bg:#080e19;--panel:#131e30;--line:#293b55;--ink:#edf7ff;--muted:#a6bcd0;--cyan:#25c7ff}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px system-ui,Arial,sans-serif}main{max-width:1160px;margin:auto;padding:20px}header{display:flex;align-items:center;gap:12px;flex-wrap:wrap;justify-content:space-between;margin-bottom:25px}h1{font-size:clamp(23px,4vw,35px);color:var(--cyan);margin:8px 0}h2{font-size:21px}a{color:var(--cyan)}.card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:20px;margin:14px 0}.muted{color:var(--muted);line-height:1.5}.row{display:flex;gap:10px;flex-wrap:wrap}.row>*{flex:1}.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(235px,1fr));gap:15px}input,select{background:#0b1320;color:var(--ink);border:1px solid #3a4f6c;border-radius:10px;padding:12px;width:100%;font:inherit}label{display:block;margin:12px 0 6px;font-weight:650}button,.btn-link{border:0;background:var(--cyan);color:#062135;padding:11px 15px;border-radius:10px;font:inherit;font-weight:750;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;justify-content:center;gap:6px}button.secondary,.btn-link.secondary{background:#2b3c54;color:white}button.danger{background:#783241;color:white}button:disabled{opacity:.45;cursor:not-allowed}button:focus-visible,input:focus-visible,.btn-link:focus-visible{outline:3px solid #ffd25c;outline-offset:2px}.book{display:flex;flex-direction:column;gap:8px;min-height:205px}.book h3{margin:0;font-size:18px;overflow-wrap:anywhere}.tag{color:#74dfff;font-size:13px}.book .row{margin-top:auto}.hide{display:none!important}.viewer{position:fixed;inset:0;z-index:40;background:#08101b;display:flex;flex-direction:column}.viewerTop{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;padding:12px;border-bottom:1px solid var(--line)}.viewer iframe{width:100%;flex:1;border:0;background:white}.viewerNote{padding:8px 14px;font-size:13px;color:#ffd25c;background:#101c2f;border-bottom:1px solid var(--line)}.status{color:#ffdc87;min-height:20px;margin-top:10px;line-height:1.45}.progress{width:100%;height:12px}#loginBox{max-width:500px;margin:30px auto}small{color:var(--muted)}
 .drawerBackdrop{position:fixed;inset:0;background:rgba(3,7,15,.65);backdrop-filter:blur(3px);z-index:50;opacity:0;pointer-events:none;transition:opacity .22s ease}
 .drawerBackdrop.open{opacity:1;pointer-events:auto}
@@ -181,6 +181,7 @@ function base64ToBlob(b64,mime){
 async function buildItemBlobUrl(item){
   if(item.storageMode==='firestore-chunks'){
     const snap=await getDocs(query(collection(db,'physicsLibraryChunks'),where('docId','==',item.id)));
+    if(snap.empty)throw new Error('Базада файлдын бөлүктөрү табылган жок же Firestore Rules уруксат берген жок.');
     const chunks=snap.docs.map(d=>d.data()).sort((a,b)=>a.index-b.index).map(c=>c.data||'');
     const blob=base64ToBlob(chunks.join(''),item.mime||mimeByExt(item.ext));
     return {url:URL.createObjectURL(blob),blob};
@@ -211,8 +212,8 @@ function render(){
     const tag=document.createElement('div');tag.className='tag';tag.textContent=(item.category||'Материал')+' • '+String(item.ext||'').toUpperCase()+(item.storageMode==='gdrive'?' • Drive':'');
     const title=document.createElement('h3');title.textContent=item.title||'Аталышы жок';
     const row=document.createElement('div');row.className='row';
-    const open=document.createElement('button');open.textContent='📖 Ачуу';open.onclick=()=>openBook(item);
-    const dl=document.createElement('button');dl.className='secondary';dl.textContent='⬇ Көчүрүү';
+    const open=document.createElement('button');open.type='button';open.textContent='📖 Ачуу';open.onclick=()=>openBook(item);
+    const dl=document.createElement('button');dl.type='button';dl.className='secondary';dl.textContent='⬇ Көчүрүү';
     dl.onclick=async()=>{
       try{
         const {url,blob}=await buildItemBlobUrl(item);
@@ -223,7 +224,7 @@ function render(){
     };
     row.append(open,dl);
     if(admin){
-      const del=document.createElement('button');del.className='danger';del.textContent='Өчүрүү';
+      const del=document.createElement('button');del.type='button';del.className='danger';del.textContent='Өчүрүү';
       del.onclick=async()=>{
         if(!confirm('Материалды базадан толук өчүрөсүзбү?'))return;
         try{
@@ -299,48 +300,52 @@ async function syncViewerModeUI(){
 }
 
 async function openBook(item){
-  activeItem=item;
-  bookMode=true;
-  spreadIndex=1;
-  pdfDoc=null;pdfTotalPages=0;
-  if(activeBlobUrl){URL.revokeObjectURL(activeBlobUrl);activeBlobUrl='';}
-  $('viewerTitle').textContent=item.title;
-  const ext=String(item.ext||detectExt(item.url||item.fileName)).toLowerCase();
-  const rawUrl=String(item.url||'').trim();
-  const d=driveLinks(rawUrl);
-  const isOffice=ext==='pptx'||ext==='docx';
+  try{
+    activeItem=item;
+    bookMode=true;
+    spreadIndex=1;
+    pdfDoc=null;pdfTotalPages=0;
+    if(activeBlobUrl){URL.revokeObjectURL(activeBlobUrl);activeBlobUrl='';}
+    $('viewerTitle').textContent=item.title;
+    const ext=String(item.ext||detectExt(item.url||item.fileName)).toLowerCase();
+    const rawUrl=String(item.url||'').trim();
+    const d=driveLinks(rawUrl);
+    const isOffice=ext==='pptx'||ext==='docx';
 
-  show('viewerNote',ext==='pptx');
-  show('driveOpenLink',d.isDrive&&Boolean(d.viewUrl));
-  if(d.isDrive)$('driveOpenLink').href=d.viewUrl;
+    show('viewerNote',ext==='pptx');
+    show('driveOpenLink',d.isDrive&&Boolean(d.viewUrl));
+    if(d.isDrive)$('driveOpenLink').href=d.viewUrl;
 
-  show('officeLink',!d.isDrive&&item.storageMode!=='firestore-chunks'&&isOffice&&Boolean(rawUrl));
-  if(!d.isDrive&&rawUrl){
-    $('officeLink').href='https://view.officeapps.live.com/op/view.aspx?src='+encodeURIComponent(rawUrl);
-  }
-
-  if(item.storageMode==='firestore-chunks'){
-    const {url,blob}=await buildItemBlobUrl(item);
-    activeBlobUrl=url;
-    $('frame').src=ext==='pdf'?url:'about:blank';
-    if(ext==='pdf'&&blob){
-      const bytes=new Uint8Array(await blob.arrayBuffer());
-      pdfDoc=await pdfjsLib.getDocument({data:bytes}).promise;
-      pdfTotalPages=pdfDoc.numPages;
-    }else if(ext!=='pdf'){
-      $('bookDriveFrame').src=url;
-      alert('Word/PowerPoint базадан көчүрүлүп ачылат. Толук анимация үчүн «⬇ Көчүрүп алуу» баскычын басыңыз.');
+    show('officeLink',!d.isDrive&&item.storageMode!=='firestore-chunks'&&isOffice&&Boolean(rawUrl));
+    if(!d.isDrive&&rawUrl){
+      $('officeLink').href='https://view.officeapps.live.com/op/view.aspx?src='+encodeURIComponent(rawUrl);
     }
-  }else if(d.isDrive){
-    $('frame').src=d.previewUrl;
-    $('bookDriveFrame').src=d.previewUrl;
-  }else{
-    const embedSrc=ext==='pdf'?rawUrl:'https://view.officeapps.live.com/op/embed.aspx?src='+encodeURIComponent(rawUrl);
-    $('frame').src=embedSrc;
-    $('bookDriveFrame').src=embedSrc;
+
+    if(item.storageMode==='firestore-chunks'){
+      const {url,blob}=await buildItemBlobUrl(item);
+      activeBlobUrl=url;
+      $('frame').src=ext==='pdf'?url:'about:blank';
+      if(ext==='pdf'&&blob){
+        const bytes=new Uint8Array(await blob.arrayBuffer());
+        pdfDoc=await pdfjsLib.getDocument({data:bytes}).promise;
+        pdfTotalPages=pdfDoc.numPages;
+      }else if(ext!=='pdf'){
+        $('bookDriveFrame').src=url;
+        alert('Word/PowerPoint базадан көчүрүлүп ачылат. Толук анимация үчүн «⬇ Көчүрүп алуу» баскычын басыңыз.');
+      }
+    }else if(d.isDrive){
+      $('frame').src=d.previewUrl;
+      $('bookDriveFrame').src=d.previewUrl;
+    }else{
+      const embedSrc=ext==='pdf'?rawUrl:'https://view.officeapps.live.com/op/embed.aspx?src='+encodeURIComponent(rawUrl);
+      $('frame').src=embedSrc;
+      $('bookDriveFrame').src=embedSrc;
+    }
+    await syncViewerModeUI();
+    show('viewer',true);
+  }catch(e){
+    alert('Материалды ачууда ката: '+e.message);
   }
-  await syncViewerModeUI();
-  show('viewer',true);
 }
 
 $('bookModeBtn').onclick=async()=>{bookMode=!bookMode;await syncViewerModeUI();};
@@ -357,9 +362,13 @@ $('fullscreenBtn').onclick=async()=>{
 };
 $('downloadBtn').onclick=async()=>{
   if(!activeItem)return;
-  const {url,blob}=await buildItemBlobUrl(activeItem);
-  triggerDownload(url,activeItem.fileName||(activeItem.title+'.'+(activeItem.ext||'bin')));
-  if(blob)setTimeout(()=>URL.revokeObjectURL(url),4000);
+  try{
+    const {url,blob}=await buildItemBlobUrl(activeItem);
+    triggerDownload(url,activeItem.fileName||(activeItem.title+'.'+(activeItem.ext||'bin')));
+    if(blob)setTimeout(()=>URL.revokeObjectURL(url),4000);
+  }catch(e){
+    alert('Көчүрүүдө ката: '+e.message);
+  }
 };
 $('closeViewer').onclick=async()=>{
   if(document.fullscreenElement&&document.exitFullscreen){await document.exitFullscreen().catch(()=>{});}
