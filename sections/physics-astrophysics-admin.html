@@ -97,15 +97,18 @@ function mimeByExt(ext){
   return {pdf:'application/pdf',docx:'application/vnd.openxmlformats-officedocument.wordprocessingml.document',pptx:'application/vnd.openxmlformats-officedocument.presentationml.presentation'}[ext]||'application/octet-stream';
 }
 function extractDriveId(url){
-  const s=String(url||'');
+  const s=String(url||'').trim();
   const m1=s.match(/\/file\/d\/([a-zA-Z0-9_-]+)/);
   if(m1)return m1[1];
-  const m2=s.match(/[?&]id=([a-zA-Z0-9_-]+)/);
-  return m2?m2[1]:'';
+  const m2=s.match(/\/d\/([a-zA-Z0-9_-]+)/);
+  if(m2)return m2[1];
+  const m3=s.match(/[?&]id=([a-zA-Z0-9_-]+)/);
+  return m3?m3[1]:'';
 }
 function driveLinks(url){
-  const id=extractDriveId(url);
-  if(!id)return {previewUrl:url,downloadUrl:url,isDrive:false};
+  const raw=String(url||'').trim();
+  const id=extractDriveId(raw);
+  if(!id)return {previewUrl:raw,downloadUrl:raw,isDrive:false};
   return {
     previewUrl:`https://drive.google.com/file/d/${id}/preview`,
     downloadUrl:`https://drive.google.com/uc?export=download&id=${id}`,
@@ -193,12 +196,16 @@ async function openBook(item){
   if(activeBlobUrl){URL.revokeObjectURL(activeBlobUrl);activeBlobUrl='';}
   $('viewerTitle').textContent=item.title;
   const ext=String(item.ext||detectExt(item.url||item.fileName)).toLowerCase();
-  const d=driveLinks(item.url||'');
+  const rawUrl=String(item.url||'').trim();
+  const d=driveLinks(rawUrl);
   const isOffice=ext==='pptx'||ext==='docx';
-  show('officeLink',!d.isDrive&&item.storageMode!=='firestore-chunks'&&isOffice&&Boolean(item.url));
-  if(item.url){
-    $('officeLink').href='https://view.officeapps.live.com/op/view.aspx?src='+encodeURIComponent(d.downloadUrl);
+
+  // Google Drive шилтемелерине Microsoft 365 embed колдонулбайт
+  show('officeLink',!d.isDrive&&item.storageMode!=='firestore-chunks'&&isOffice&&Boolean(rawUrl));
+  if(!d.isDrive&&rawUrl){
+    $('officeLink').href='https://view.officeapps.live.com/op/view.aspx?src='+encodeURIComponent(rawUrl);
   }
+
   if(item.storageMode==='firestore-chunks'){
     const {url}=await buildItemBlobUrl(item);
     activeBlobUrl=url;
@@ -207,7 +214,7 @@ async function openBook(item){
   }else if(d.isDrive){
     $('frame').src=d.previewUrl;
   }else{
-    $('frame').src=ext==='pdf'?item.url:'https://view.officeapps.live.com/op/embed.aspx?src='+encodeURIComponent(item.url);
+    $('frame').src=ext==='pdf'?rawUrl:'https://view.officeapps.live.com/op/embed.aspx?src='+encodeURIComponent(rawUrl);
   }
   show('viewer',true);
 }
