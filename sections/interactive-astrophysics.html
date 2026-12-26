@@ -297,9 +297,11 @@
     </div>
 
     <div class="panel hotkey-bar" id="hotkeyBar">
+      <span><kbd>WASD / ←↑↓→</kbd> <span id="hkOrbit">Камера</span></span>
+      <span><kbd>Q/E</kbd> / <kbd>+/-</kbd> <span id="hkZoom">Zoom</span></span>
+      <span><kbd>R</kbd> <span id="hkReset">Кайтаруу</span></span>
       <span><kbd>H</kbd> <span id="hkHud">HUD жашыруу</span></span>
       <span><kbd>Space</kbd> <span id="hkPause">Тыным</span></span>
-      <span><kbd>Mouse</kbd> <span id="hkOrbit">Айлантуу / Zoom</span></span>
     </div>
   </div>
 </div>
@@ -327,10 +329,13 @@
       lblAudio: 'Космостук үн (Audio)',
       hkHud: 'HUD жашыруу',
       hkPause: 'Тыным',
-      hkOrbit: 'Айлантуу / Zoom',
+      hkOrbit: 'Камера',
+      hkZoom: 'Zoom',
+      hkReset: 'Кайтаруу',
       toastPaused: '⏸ Симуляция тыным алды',
       toastResumed: '▶ Симуляция уланууда',
       toastHudHidden: 'HUD жашырылды — кайра ачуу үчүн [H] басыңыз',
+      toastReset: '🎥 Камера баштапкы абалына келди',
       formulas: [
         {
           title: '1. Релятивисттик Кара Тешик (Шварцшильд метрикасы)',
@@ -372,10 +377,13 @@
       lblAudio: 'Космический звук (Audio)',
       hkHud: 'Скрыть HUD',
       hkPause: 'Пауза',
-      hkOrbit: 'Вращение / Zoom',
+      hkOrbit: 'Камера',
+      hkZoom: 'Zoom',
+      hkReset: 'Сброс',
       toastPaused: '⏸ Симуляция на паузе',
       toastResumed: '▶ Симуляция продолжается',
       toastHudHidden: 'HUD скрыт — нажмите [H], чтобы вернуть',
+      toastReset: '🎥 Камера сброшена',
       formulas: [
         {
           title: '1. Релятивистская Чёрная Дыра (Метрика Шварцшильда)',
@@ -417,10 +425,13 @@
       lblAudio: 'Cosmic Audio (Ambient)',
       hkHud: 'Toggle HUD',
       hkPause: 'Pause',
-      hkOrbit: 'Orbit / Zoom',
+      hkOrbit: 'Camera',
+      hkZoom: 'Zoom',
+      hkReset: 'Reset',
       toastPaused: '⏸ Simulation Paused',
       toastResumed: '▶ Simulation Resumed',
       toastHudHidden: 'HUD hidden — press [H] to restore',
+      toastReset: '🎥 Camera Reset',
       formulas: [
         {
           title: '1. Relativistic Black Hole (Schwarzschild Metric)',
@@ -467,6 +478,8 @@
     lastY: 0
   };
 
+  const keys = Object.create(null);
+
   const $ = id => document.getElementById(id);
   const canvas = $('glCanvas');
   const toastEl = $('toast');
@@ -497,6 +510,8 @@
     $('hkHud').textContent = t.hkHud;
     $('hkPause').textContent = t.hkPause;
     $('hkOrbit').textContent = t.hkOrbit;
+    $('hkZoom').textContent = t.hkZoom;
+    $('hkReset').textContent = t.hkReset;
 
     const f = t.formulas[state.mode];
     $('formulaTitle').textContent = f.title;
@@ -1044,18 +1059,39 @@
     $('valZoom').textContent = state.targetZoom.toFixed(2);
   }, { passive: false });
 
-  // Hotkeys: [H] and [Space]
+  // Keyboard tracking for smooth mouse-free cinematic camera control
   window.addEventListener('keydown', e => {
     if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
-    if (e.code === 'KeyH') {
+    if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Space'].includes(e.code)) {
+      e.preventDefault();
+    }
+    keys[e.code] = true;
+
+    if (e.code === 'KeyH' && !e.repeat) {
       state.hudHidden = !state.hudHidden;
       $('hud').classList.toggle('hidden', state.hudHidden);
       if (state.hudHidden) showToast(I18N[state.lang].toastHudHidden);
-    } else if (e.code === 'Space') {
-      e.preventDefault();
+    } else if (e.code === 'Space' && !e.repeat) {
       state.paused = !state.paused;
       showToast(state.paused ? I18N[state.lang].toastPaused : I18N[state.lang].toastResumed);
+    } else if (e.code === 'KeyR' && !e.repeat) {
+      state.yaw = 0.35;
+      state.pitch = 0.24;
+      state.velYaw = 0;
+      state.velPitch = 0;
+      state.targetZoom = 8.5;
+      $('zoomSlider').value = '8.50';
+      $('valZoom').textContent = '8.50';
+      showToast(I18N[state.lang].toastReset);
     }
+  });
+
+  window.addEventListener('keyup', e => {
+    keys[e.code] = false;
+  });
+
+  window.addEventListener('blur', () => {
+    for (const k in keys) keys[k] = false;
   });
 
   applyLanguage();
@@ -1067,12 +1103,38 @@
     lastTs = ts;
 
     if (!state.paused) state.simTime += dt;
+
+    // Smooth keyboard camera movement (Shift = slow cinematic precision)
+    const precision = (keys['ShiftLeft'] || keys['ShiftRight']) ? 0.35 : 1.0;
+    const rotAccel = 0.0028 * precision;
+    const zoomSpeed = 4.6 * dt * precision;
+
+    if (keys['ArrowLeft'] || keys['KeyA']) state.velYaw -= rotAccel;
+    if (keys['ArrowRight'] || keys['KeyD']) state.velYaw += rotAccel;
+    if (keys['ArrowUp'] || keys['KeyW']) state.velPitch += rotAccel * 0.85;
+    if (keys['ArrowDown'] || keys['KeyS']) state.velPitch -= rotAccel * 0.85;
+
+    let zoomChanged = false;
+    if (keys['KeyQ'] || keys['Equal'] || keys['NumpadAdd']) {
+      state.targetZoom = Math.max(3.8, state.targetZoom - zoomSpeed);
+      zoomChanged = true;
+    }
+    if (keys['KeyE'] || keys['Minus'] || keys['NumpadSubtract']) {
+      state.targetZoom = Math.min(16.0, state.targetZoom + zoomSpeed);
+      zoomChanged = true;
+    }
+    if (zoomChanged) {
+      $('zoomSlider').value = state.targetZoom.toFixed(2);
+      $('valZoom').textContent = state.targetZoom.toFixed(2);
+    }
+
     if (!state.dragging) {
       state.yaw += state.velYaw;
       state.pitch = Math.max(-1.25, Math.min(1.25, state.pitch + state.velPitch));
-      state.velYaw *= 0.92;
-      state.velPitch *= 0.92;
-      if (state.cine) state.yaw += dt * 0.16;
+      state.velYaw *= 0.90;
+      state.velPitch *= 0.90;
+      const isKeyRotating = keys['ArrowLeft'] || keys['ArrowRight'] || keys['KeyA'] || keys['KeyD'];
+      if (state.cine && !isKeyRotating) state.yaw += dt * 0.16;
     }
     state.zoom += (state.targetZoom - state.zoom) * 0.1;
     audioEngine.update(state.mode, state.speed);
