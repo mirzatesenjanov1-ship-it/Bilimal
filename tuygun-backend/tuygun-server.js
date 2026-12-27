@@ -19,12 +19,13 @@ const ALLOWED_ORIGINS = (process.env.ALLOWED_ORIGIN || 'https://bilimal.org')
 app.use(cors({
   origin: [...ALLOWED_ORIGINS, 'http://localhost:5500', 'http://127.0.0.1:5500']
 }));
-app.use(express.json({ limit: '1mb' }));
+app.use(express.json({ limit: '2mb' }));
 
 app.get('/health', (_req, res) => res.json({ ok: true }));
 
 const STT_FIXES = [
   [/\bduygu\b/gi, 'Туйгун'],
+  [/\bтойгун\b/gi, 'Туйгун'],
   [/\bboyunca\b/gi, 'боюнча'],
   [/\bhaydi\b/gi, 'айтып бер'],
   [/\bgölündü\b/gi, 'жөнүндө'],
@@ -33,7 +34,6 @@ const STT_FIXES = [
   [/\bsuyla\b/gi, 'сүйлө'],
   [/\byalans[ıi]n\b/gi, 'аласың'],
   [/\bm[ıi]\s*be\b/gi, 'би'],
-  [/\bтойгун\b/gi, 'Туйгун'],
   [/\bинтерференса\b/gi, 'интерференция'],
   [/\bдифракса\b/gi, 'дифракция'],
   [/\bтахта(ны|га)?\b/gi, 'такта'],
@@ -72,7 +72,7 @@ app.post('/api/tuygun/stt', upload.single('audio'), async (req, res) => {
       'prompt',
       lang.startsWith('ru')
         ? 'Вопрос учителя физики и астрофизики на русском языке: интерференция, дифракция, 3С+1Е.'
-        : 'Кыргыз тилинде гана сүйлөгөн мугалимдин суроолору: физика, астрофизика, заттын касиеттери, интерференция, дифракция, 3С+1Е сабак планы, тест түзүү, лабораториялык иштер, чексиз такта.'
+        : 'Кыргыз тилинде сүйлөгөн мугалим: физика, астрофизика, механика, оптика, 3С+1Е сабак планы, тест түзүү, бөлүмдөрдү ачуу, буга чейин эмне кылдым.'
     );
 
     const r = await fetch('https://api.openai.com/v1/audio/transcriptions', {
@@ -88,15 +88,14 @@ app.post('/api/tuygun/stt', upload.single('audio'), async (req, res) => {
     }
 
     const data = await r.json();
-    const text = normalizeSttKyrgyz(data.text || '');
-    return res.json({ text });
+    return res.json({ text: normalizeSttKyrgyz(data.text || '') });
   } catch (err) {
     console.error('STT_CATCH:', err);
     return res.status(500).json({ error: err.message || 'Сервер катасы' });
   }
 });
 
-async function callGemini(model, apiKey, systemPrompt, message, apiVersion = 'v1beta') {
+async function callGemini(model, apiKey, systemPrompt, contents, apiVersion = 'v1beta') {
   const url = `https://generativelanguage.googleapis.com/${apiVersion}/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 30000);
@@ -108,8 +107,8 @@ async function callGemini(model, apiKey, systemPrompt, message, apiVersion = 'v1
       signal: controller.signal,
       body: JSON.stringify({
         system_instruction: { parts: [{ text: systemPrompt }] },
-        contents: [{ role: 'user', parts: [{ text: message }] }],
-        generationConfig: { temperature: 0.35, maxOutputTokens: 1400 }
+        contents,
+        generationConfig: { temperature: 0.45, maxOutputTokens: 1400 }
       })
     });
     const rawText = await r.text();
@@ -157,13 +156,32 @@ app.post('/api/tuygun/chat', async (req, res) => {
       ? req.body.sections.map(s => `- ${s.title}`).join('\n')
       : '';
 
+    const history = Array.isArray(req.body?.history) ? req.body.history.slice(-10) : [];
+    const activityLog = Array.isArray(req.body?.activityLog) ? req.body.activityLog.slice(-15) : [];
+
+    const activityText = activityLog.length
+      ? 'Колдонуучунун акыркы аракеттери (базадан):\n' +
+        activityLog.map(a => `- [${a.time || ''}] ${a.type}: ${a.detail}`).join('\n')
+      : '';
+
     const systemPrompt =
-      'Сен BiliMal платформасындагы Жарвис стилиндеги Туйгун ЖИ жардамчысысың. ' +
-      'Ар дайым кыска, так, ишенимдүү кыргыз тилинде жооп бер. "Түшүндүм: ..." деп узун кайталаба. ' +
-      'Эгер үн таануудан (STT) түркчө же латынча аралаш бурмаланган суроо келсе, кыргызча физика/сабак маанисин ичиңден тактап, түз жооп бер. ' +
+      'Сен BiliMal платформасындагы Туйгун ЖИ — адамдардай табигый, жылуу, так сүйлөшкөн жеке жардамчысың. ' +
+      'Ар дайым кыргыз тилинде жооп бер. "Сиздин сурооңуз так эмес" деп кургак кайтарба; үн таануу бурмаланган болсо, мурунку маектин контекстине карап эң жакын маанисин түшүнүп жооп бер. ' +
+      'Эгер колдонуучу "буга чейин эмне кылдым эле", "эмнелерди сурадым", "тарыхымды айт" десе, төмөнкү аракеттер жана маек тарыхына таянып так тизмелеп бер. ' +
       '3С+1Е жана 5E сабак пландарын, тесттерди түзө аласың. ' +
       'Жылдызча (**), код блоктору, URL жана /sections/... жолдорун жазба.\n' +
+      (activityText ? activityText + '\n' : '') +
       (sectionsText ? `Жеткиликтүү бөлүмдөр:\n${sectionsText}` : '');
+
+    const contents = [
+      ...history
+        .filter(m => m && (m.role === 'user' || m.role === 'bot') && m.text)
+        .map(m => ({
+          role: m.role === 'user' ? 'user' : 'model',
+          parts: [{ text: String(m.text).slice(0, 1200) }]
+        })),
+      { role: 'user', parts: [{ text: message }] }
+    ];
 
     const candidates = [
       { version: 'v1beta', model: 'gemini-2.5-flash-lite' },
@@ -175,7 +193,7 @@ app.post('/api/tuygun/chat', async (req, res) => {
     let lastResult = null;
     for (const item of candidates) {
       try {
-        const result = await callGemini(item.model, GEMINI_API_KEY, systemPrompt, message, item.version);
+        const result = await callGemini(item.model, GEMINI_API_KEY, systemPrompt, contents, item.version);
         lastResult = { ...item, ...result };
         if (result.ok) {
           const rawReply = (result.data?.candidates?.[0]?.content?.parts || []).map(p => p.text || '').join('').trim();
@@ -190,7 +208,7 @@ app.post('/api/tuygun/chat', async (req, res) => {
     const available = await listAvailableModels(GEMINI_API_KEY);
     const dynamicFallback = available.find(m => /flash/i.test(m)) || available[0];
     if (dynamicFallback) {
-      const result = await callGemini(dynamicFallback, GEMINI_API_KEY, systemPrompt, message, 'v1beta');
+      const result = await callGemini(dynamicFallback, GEMINI_API_KEY, systemPrompt, contents, 'v1beta');
       if (result.ok) {
         const rawReply = (result.data?.candidates?.[0]?.content?.parts || []).map(p => p.text || '').join('').trim();
         return res.json({ reply: cleanSpeechSafeText(rawReply) || 'Жооп табылган жок.', model: dynamicFallback });
