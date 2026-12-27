@@ -48,6 +48,23 @@ app.post('/api/tuygun/stt', upload.single('audio'), async (req, res) => {
   }
 });
 
+async function callGemini(model, apiKey, systemPrompt, message) {
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;
+  const r = await fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      system_instruction: { parts: [{ text: systemPrompt }] },
+      contents: [{ role: 'user', parts: [{ text: message }] }],
+      generationConfig: { temperature: 0.45, maxOutputTokens: 600 }
+    })
+  });
+  const rawText = await r.text();
+  let data = null;
+  try { data = JSON.parse(rawText); } catch {}
+  return { ok: r.ok, status: r.status, data, rawText };
+}
+
 app.post('/api/tuygun/chat', async (req, res) => {
   try {
     const message = String(req.body?.message || '').trim();
@@ -55,7 +72,9 @@ app.post('/api/tuygun/chat', async (req, res) => {
     if (/(өчүр|жоюу|drop\s+table|delete\s+from)/i.test(message)) {
       return res.json({ reply: 'Коопсуздук эрежеси боюнча өчүрүү буйруктары аткарылбайт.' });
     }
-    if (!GEMINI_API_KEY) return res.status(500).json({ error: 'GEMINI_API_KEY коюлган эмес' });
+    if (!GEMINI_API_KEY) {
+      return res.status(500).json({ error: 'GEMINI_API_KEY коюлган эмес' });
+    }
 
     const sectionsText = Array.isArray(req.body?.sections)
       ? req.body.sections.map(s => `- ${s.title}: ${s.url}`).join('\n')
@@ -64,26 +83,28 @@ app.post('/api/tuygun/chat', async (req, res) => {
       'Сен BiliMal платформасындагы Туйгун ЖИ жардамчысысың. Табигый, так кыргыз тилинде жооп бер. 3С+1Е жана 5E сабак пландарын түзө аласың.\n' +
       sectionsText;
 
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(GEMINI_API_KEY)}`;
-    const r = await fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        system_instruction: { parts: [{ text: systemPrompt }] },
-        contents: [{ role: 'user', parts: [{ text: message }] }],
-        generationConfig: { temperature: 0.45, maxOutputTokens: 600 }
-      })
-    });
+    const models = ['gemini-2.5-flash', 'gemini-2.0-flash'];
+    let lastResult = null;
 
-    if (!r.ok) {
-      const details = await r.text();
-      console.error('GEMINI_ERROR:', r.status, details);
-      return res.status(r.status).json({ error: 'Gemini катасы', status: r.status, details });
+    for (const model of models) {
+      const result = await callGemini(model, GEMINI_API_KEY, systemPrompt, message);
+      lastResult = { model, ...result };
+      if (result.ok) {
+        const reply = (result.data?.candidates?.[0]?.content?.parts || [])
+          .map(p => p.text || '')
+          .join('')
+          .trim();
+        return res.json({ reply: reply || 'Жооп табылган жок.', model });
+      }
+      console.error('GEMINI_MODEL_FAIL:', model, result.status, result.rawText.slice(0, 500));
     }
 
-    const data = await r.json();
-    const reply = (data.candidates?.[0]?.content?.parts || []).map(p => p.text || '').join('').trim();
-    return res.json({ reply: reply || 'Жооп табылган жок.' });
+    return res.status(lastResult?.status || 502).json({
+      error: 'Gemini катасы',
+      model: lastResult?.model,
+      status: lastResult?.status,
+      details: lastResult?.data?.error?.message || lastResult?.rawText?.slice(0, 300) || 'Белгисиз ката'
+    });
   } catch (err) {
     console.error('CHAT_CATCH:', err);
     return res.status(500).json({ error: err.message || 'Сервер катасы' });
