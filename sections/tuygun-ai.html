@@ -276,6 +276,14 @@ const BASE_VIP_SECTIONS = [
 ];
 const KYRGYZ_FIXES = [
   [/\bтойгун\b/gi, 'Туйгун'],
+  [/\bboyunca\b/gi, 'боюнча'],
+  [/\bhaydi\b/gi, 'айтып бер'],
+  [/\bgölündü\b/gi, 'жөнүндө'],
+  [/\bbirç?\b/gi, 'бир'],
+  [/\bk[ıi]rg[ıi]z[cç]a\b/gi, 'кыргызча'],
+  [/\bsuyla\b/gi, 'сүйлө'],
+  [/\byalans[ıi]n\b/gi, 'аласың'],
+  [/\bm[ıi]\s*be\b/gi, 'би'],
   [/\bинтерференса\b/gi, 'интерференция'],
   [/\bдифракса\b/gi, 'дифракция'],
   [/\bтахта(ны|га)?\b/gi, 'такта'],
@@ -291,7 +299,7 @@ let ttsMuted = localStorage.getItem(TTS_MUTE_KEY) === '1';
 let ttsQueue = [];
 let nativeRecognition = null, nativeListeningWanted = false, sttFallbackLang = '';
 let isPttHolding = false, pttDraftText = '', lastVoiceTranscript = '', lastVoiceAt = 0;
-let mediaRecorder = null, audioChunks = [];
+let mediaRecorder = null, audioChunks = [], pttUsedServerStt = false;
 
 const normalizeEmail = (val) => String(val || '').replace(/[\u200B-\u200D\uFEFF]/g, '').trim().toLowerCase();
 const isDeleteIntent = (text) => /(өчүр|жоюу|жок кыл|удалит|delete|remove|drop)\b/i.test(String(text || ''));
@@ -311,7 +319,7 @@ function normalizeKyrgyzText(raw) {
 function filterAiResponse(rawReply) {
   const text = String(rawReply || '').replace(/<script[\s\S]*?>[\s\S]*?<\/script>/gi, '').trim();
   if (isDeleteIntent(text)) return 'Коопсуздук фильтри: эч кандай бөлүм же маалымат өчүрүлбөйт.';
-  return text.slice(0, 2000);
+  return text.slice(0, 3500);
 }
 function matchSectionFuzzy(rawText) {
   const s = normalizeKyrgyzText(rawText).toLowerCase();
@@ -477,38 +485,33 @@ window.switchTab = function switchTab(name) {
   }
 };
 
-/* --- ТАЗА TTS (үн окуу) --- */
 function cleanTextForSpeech(raw) {
   let s = String(raw || '');
   s = s.replace(/https?:\/\/\S+/gi, ' ');
   s = s.replace(/\/[a-zA-Z0-9._/-]+\.(html|js|css|json)/gi, ' ');
   s = s.replace(/```[\s\S]*?```/g, ' ');
-  s = s.replace(/[*_`#~>-]+/g, ' ');
-  s = s.replace(/[•▪◦■□◆◇]/g, ' ');
+  s = s.replace(/[*_`#~•▪◦■□◆◇>-]+/g, ' ');
   s = s.replace(/\b(кириллица|горизонтальная|вертикальная|символ|знак)\b/gi, ' ');
   s = s.replace(/\s+/g, ' ').trim();
   return s;
 }
-
 function pickBestVoice() {
   const voices = (window.speechSynthesis?.getVoices?.() || []).filter(v => v && v.lang);
   if (!voices.length) return null;
-  const preferredLang = (document.getElementById('sttLangSelect')?.value || 'ky-KG').slice(0, 2).toLowerCase();
   const score = (v) => {
     const lang = v.lang.toLowerCase();
     const name = v.name.toLowerCase();
     let sc = 0;
-    if (name.includes('natural') || name.includes('neural') || name.includes('online')) sc += 50;
-    if (name.includes('google')) sc += 25;
-    if (name.includes('microsoft')) sc += 25;
-    if (lang.startsWith(preferredLang)) sc += 30;
-    if (lang.startsWith('ru') || lang.startsWith('kk') || lang.startsWith('tr')) sc += 15;
-    if (name.includes('espeak') || name.includes('compact')) sc -= 40;
+    if (lang.startsWith('ky')) sc += 100;
+    if (lang.startsWith('kk')) sc += 75;
+    if (lang.startsWith('ru')) sc += 55;
+    if (name.includes('natural') || name.includes('neural') || name.includes('online')) sc += 45;
+    if (name.includes('google') || name.includes('microsoft')) sc += 25;
+    if (name.includes('espeak') || name.includes('compact')) sc -= 50;
     return sc;
   };
   return voices.slice().sort((a, b) => score(b) - score(a))[0];
 }
-
 function updateTtsButtonUI() {
   const btn = document.getElementById('ttsToggleBtn');
   const txt = document.getElementById('ttsBtnText');
@@ -516,14 +519,12 @@ function updateTtsButtonUI() {
   txt.textContent = ttsMuted ? 'Окуу: OFF' : 'Окуу: ON';
   btn.classList.toggle('voice-on', !ttsMuted);
 }
-
 function toggleTtsMute() {
   ttsMuted = !ttsMuted;
   localStorage.setItem(TTS_MUTE_KEY, ttsMuted ? '1' : '0');
   if (ttsMuted) stopSpeaking();
   updateTtsButtonUI();
 }
-
 function stopSpeaking() {
   ttsQueue = [];
   isSpeakingNow = false;
@@ -531,7 +532,6 @@ function stopSpeaking() {
     try { window.speechSynthesis.cancel(); } catch (_) {}
   }
 }
-
 function speakNextChunk() {
   if (ttsMuted || !('speechSynthesis' in window)) {
     isSpeakingNow = false;
@@ -546,36 +546,26 @@ function speakNextChunk() {
   try {
     const u = new SpeechSynthesisUtterance(chunk);
     const voice = pickBestVoice();
-    if (voice) {
-      u.voice = voice;
-      u.lang = voice.lang;
-    } else {
-      u.lang = 'ru-RU';
-    }
+    if (voice) { u.voice = voice; u.lang = voice.lang; }
+    else u.lang = 'ru-RU';
     u.rate = 1.0;
     u.pitch = 1.0;
     u.onend = () => speakNextChunk();
     u.onerror = () => speakNextChunk();
     window.speechSynthesis.speak(u);
-  } catch (_) {
-    speakNextChunk();
-  }
+  } catch (_) { speakNextChunk(); }
 }
-
 function speakText(text, force = false) {
   if ((!force && ttsMuted) || !('speechSynthesis' in window) || !text) return;
   const cleaned = cleanTextForSpeech(text);
   if (!cleaned || cleaned.length < 2) return;
-
   stopSpeaking();
   isSpeakingNow = true;
   stopNativeRecognition();
-
-  // Узун текстти сүйлөм/220 тамга боюнча бөлүп окуу
   const parts = [];
   let buf = '';
   for (const sentence of cleaned.split(/(?<=[.!?…])\s+/)) {
-    if ((buf + ' ' + sentence).trim().length > 220) {
+    if ((buf + ' ' + sentence).trim().length > 190) {
       if (buf.trim()) parts.push(buf.trim());
       buf = sentence;
     } else {
@@ -583,7 +573,7 @@ function speakText(text, force = false) {
     }
   }
   if (buf.trim()) parts.push(buf.trim());
-  ttsQueue = parts.slice(0, 5);
+  ttsQueue = parts.slice(0, 8);
   speakNextChunk();
 }
 
@@ -594,7 +584,6 @@ function saveChatHistory() {
   }));
   try { localStorage.setItem(CHAT_HISTORY_KEY, JSON.stringify(msgs)); } catch (_) {}
 }
-
 function appendFormattedText(container, rawText) {
   const text = String(rawText || '');
   const tokens = text.split(/(\*\*[^*]+\*\*|\/sections\/[a-zA-Z0-9._-]+\.html)/g);
@@ -606,16 +595,13 @@ function appendFormattedText(container, rawText) {
       container.appendChild(strong);
     } else if (/^\/sections\/[a-zA-Z0-9._-]+\.html$/.test(tok)) {
       const a = document.createElement('a');
-      a.href = tok;
-      a.className = 'chat-section-link';
-      a.textContent = 'Бөлүмдү ачуу';
+      a.href = tok; a.className = 'chat-section-link'; a.textContent = 'Бөлүмдү ачуу';
       container.appendChild(a);
     } else {
       container.appendChild(document.createTextNode(tok));
     }
   }
 }
-
 function addMessage(text, role = 'bot', persist = true) {
   const box = document.getElementById('chatBox');
   const div = document.createElement('div');
@@ -629,7 +615,6 @@ function addMessage(text, role = 'bot', persist = true) {
   box.scrollTop = box.scrollHeight;
   if (persist) saveChatHistory();
 }
-
 function restoreChatHistory() {
   try {
     const list = JSON.parse(localStorage.getItem(CHAT_HISTORY_KEY) || 'null');
@@ -639,14 +624,12 @@ function restoreChatHistory() {
     list.forEach(item => addMessage(item.text, item.role, false));
   } catch (_) {}
 }
-
 function clearChat() {
   stopSpeaking();
   localStorage.removeItem(CHAT_HISTORY_KEY);
   document.getElementById('chatBox').innerHTML = '';
   addMessage('Маек тазаланды.', 'bot');
 }
-
 function navigateVip(url, label) {
   sessionStorage.setItem('tuygun_awake', '1'); sessionStorage.setItem('bilimal_vip_access', '1');
   const reply = `${label} бөлүмүн ачып жатам.`;
@@ -692,36 +675,45 @@ async function handleCommand(raw) {
     addMessage(`Байланыш катасы: ${err?.message || 'сервер жооп берген жок'}`, 'err');
   } finally { isSendingMsg = false; }
 }
-
 function quickPrompt(text) { document.getElementById('assistantInput').value = text; sendAssistantMessage(); }
 function sendAssistantMessage() { const input = document.getElementById('assistantInput'); const val = input.value; input.value = ''; handleCommand(val); }
 
 async function transcribeAudioWithBackend(blob) {
   const apiBase = getEffectiveApiBase();
-  if (!apiBase) return '';
+  if (!apiBase || !blob || blob.size < 1200) return '';
   try {
     const fd = new FormData();
     fd.append('audio', blob, 'voice.webm');
-    fd.append('lang', 'ky');
+    fd.append('lang', (document.getElementById('sttLangSelect')?.value || 'ky-KG').slice(0, 2));
     const res = await fetch(`${apiBase}/api/tuygun/stt`, { method: 'POST', body: fd });
     if (!res.ok) return '';
     const data = await res.json();
     return normalizeKyrgyzText(data.text || '');
   } catch (_) { return ''; }
 }
-
 async function startAudioCapture() {
   if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') return;
   try {
     const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
     audioChunks = [];
+    pttUsedServerStt = false;
     mediaRecorder = new MediaRecorder(stream);
     mediaRecorder.ondataavailable = (e) => { if (e.data.size > 0) audioChunks.push(e.data); };
     mediaRecorder.onstop = async () => {
       stream.getTracks().forEach(t => t.stop());
-      const blob = new Blob(audioChunks, { type: 'audio/webm' });
+      const blob = new Blob(audioChunks, { type: mediaRecorder?.mimeType || 'audio/webm' });
+      document.getElementById('voiceLiveStatus').textContent = 'Сервер аркылуу кыргызча таанылууда...';
       const serverText = await transcribeAudioWithBackend(blob);
-      if (serverText && !pttDraftText) { document.getElementById('assistantInput').value = serverText; handleCommand(serverText); }
+      if (serverText) {
+        pttUsedServerStt = true;
+        document.getElementById('voiceLiveStatus').textContent = `Таанылды: «${serverText}»`;
+        document.getElementById('assistantInput').value = serverText;
+        handleCommand(serverText);
+      } else if (pttDraftText.trim()) {
+        const fallback = normalizeKyrgyzText(pttDraftText);
+        handleCommand(fallback);
+      }
+      pttDraftText = '';
     };
     mediaRecorder.start();
   } catch (_) {}
@@ -737,7 +729,8 @@ function createNativeRecognition() {
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   if (!SR) return null;
   const rec = new SR();
-  rec.continuous = false; rec.interimResults = true;
+  rec.continuous = true;
+  rec.interimResults = true;
   const selected = document.getElementById('sttLangSelect')?.value || 'ky-KG';
   rec.lang = sttFallbackLang || selected;
   rec.onresult = (event) => {
@@ -747,26 +740,27 @@ function createNativeRecognition() {
       const t = event.results[i][0]?.transcript || '';
       if (event.results[i].isFinal) finalText += ' ' + t; else interimText += ' ' + t;
     }
-    const live = normalizeKyrgyzText(finalText || interimText);
-    if (live) { pttDraftText = live; document.getElementById('voiceLiveStatus').textContent = `Угулду: «${live}»`; }
+    const combined = normalizeKyrgyzText((pttDraftText + ' ' + finalText + ' ' + interimText).trim());
+    if (combined) {
+      pttDraftText = normalizeKyrgyzText((pttDraftText + ' ' + finalText).trim() || interimText);
+      document.getElementById('voiceLiveStatus').textContent = `Угулду: «${combined}»`;
+    }
     if (!isPttHolding && finalText.trim()) {
       const cleaned = normalizeKyrgyzText(finalText);
       const now = Date.now();
-      if (cleaned !== lastVoiceTranscript || now - lastVoiceAt > 2500) { lastVoiceTranscript = cleaned; lastVoiceAt = now; handleCommand(cleaned); }
+      if (cleaned !== lastVoiceTranscript || now - lastVoiceAt > 2500) {
+        lastVoiceTranscript = cleaned; lastVoiceAt = now; pttDraftText = ''; handleCommand(cleaned);
+      }
     }
   };
   rec.onerror = (e) => {
     if (e?.error === 'not-allowed' || e?.error === 'service-not-allowed') { nativeListeningWanted = false; return; }
-    const chain = ['ky-KG', 'kk-KZ', 'ru-RU', 'tr-TR'];
+    const chain = ['ky-KG', 'kk-KZ', 'ru-RU'];
     const idx = chain.indexOf(rec.lang);
     if (idx >= 0 && idx + 1 < chain.length) { sttFallbackLang = chain[idx + 1]; nativeRecognition = null; setTimeout(() => startNativeRecognitionIfWanted(), 200); }
   };
   rec.onend = () => {
-    if (isPttHolding) {
-      const txt = pttDraftText.trim(); pttDraftText = ''; isPttHolding = false;
-      document.getElementById('pttBtn').classList.remove('ptt-active');
-      stopAudioCapture(); if (txt) handleCommand(txt); return;
-    }
+    if (isPttHolding) return;
     if (nativeListeningWanted && !isSpeakingNow) setTimeout(() => startNativeRecognitionIfWanted(), 350);
   };
   return rec;
@@ -778,8 +772,18 @@ function startNativeRecognitionIfWanted() {
   try { nativeRecognition.start(); } catch (_) {}
 }
 function stopNativeRecognition() { if (nativeRecognition) { try { nativeRecognition.abort(); } catch (_) {} } }
-function startPushToTalk() { if (isSpeakingNow) return; isPttHolding = true; pttDraftText = ''; document.getElementById('pttBtn').classList.add('ptt-active'); startAudioCapture(); startNativeRecognitionIfWanted(); }
-function stopPushToTalk() { if (!isPttHolding) return; document.getElementById('pttBtn').classList.remove('ptt-active'); const txt = pttDraftText.trim(); pttDraftText = ''; isPttHolding = false; stopNativeRecognition(); stopAudioCapture(); if (txt) handleCommand(txt); }
+function startPushToTalk() {
+  if (isSpeakingNow) return;
+  isPttHolding = true; pttDraftText = '';
+  document.getElementById('pttBtn').classList.add('ptt-active');
+  startAudioCapture(); startNativeRecognitionIfWanted();
+}
+function stopPushToTalk() {
+  if (!isPttHolding) return;
+  document.getElementById('pttBtn').classList.remove('ptt-active');
+  isPttHolding = false;
+  stopNativeRecognition(); stopAudioCapture();
+}
 function toggleTuygunVoice() {
   const active = sessionStorage.getItem('tuygun_awake') === '1';
   if (active) { sessionStorage.setItem('tuygun_awake', '0'); nativeListeningWanted = false; stopNativeRecognition(); stopAudioCapture(); stopSpeaking(); setVoiceUI(false); }
