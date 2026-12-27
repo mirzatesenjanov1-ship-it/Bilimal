@@ -81,14 +81,14 @@
       <div class="brand-icon"><i class="fa-solid fa-feather-pointed"></i></div>
       <div>
         <h1>Туйгун ЖИ</h1>
-        <p>Жарвис стилиндеги жардамчы, гибриддик үн ядросу жана видео монтаждоо студиясы</p>
+        <p>Эс тутум базасы бар жардамчы, так кыргызча STT жана видео студия</p>
       </div>
     </div>
     <div class="top-actions">
       <span class="quota-pill" id="dailyQuotaBadge">Лимит: 50/50</span>
       <button class="pill" id="roleBadge" type="button" onclick="openAdminGate()">VIP · Админ</button>
       <select class="mini-select" id="sttLangSelect" title="Үн таануу тили" onchange="onSttLangChange(this.value)">
-        <option value="ky-KG" selected>Угуу: Кыргыз (KY + STT)</option>
+        <option value="ky-KG" selected>Угуу: Кыргыз (STT)</option>
         <option value="ru-RU">Угуу: Орус (RU)</option>
         <option value="kk-KZ">Угуу: Казак (KK)</option>
         <option value="en-US">Угуу: Англис (EN)</option>
@@ -129,18 +129,18 @@
         <div class="quick-chips">
           <button class="chip" type="button" onclick="quickPrompt('9-класс интерференция жана дифракция боюнча 3С+1Е сабак планын түз')">3С+1Е План</button>
           <button class="chip" type="button" onclick="quickPrompt('Ньютондун мыйзамдары боюнча 5 суроо тест түз')">Тест түз</button>
-          <button class="chip" type="button" onclick="quickPrompt('Лабораториялык иштер бөлүмүн ач')">Лаб ачуу</button>
+          <button class="chip" type="button" onclick="quickPrompt('Буга чейин эмне кылдым эле?')">Тарыхым</button>
           <button class="chip" type="button" onclick="quickPrompt('Чексиз тактага кир')">Тактага өтүү</button>
         </div>
         <div class="chat-box" id="chatBox">
           <div class="msg bot">
             <small>Туйгун ЖИ</small>
-            Кызматтамын. Буйрук бериңиз: бөлүм ачам, 3С+1Е план же тест түзөм. Үн менен окуу «окуп бер» буйругу же «Окуу: ON» баскычы аркылуу гана иштейт.
+            Салам! Мен Туйгун. Мурунку суроолоруңузду жана аракеттериңизди базада сактайм. «Буга чейин эмне кылдым эле?» деп сурасаңыз, баарын айтып берем.
           </div>
         </div>
         <div class="input-row">
           <input id="assistantInput" type="text" autocomplete="off" spellcheck="false"
-            placeholder="Мисалы: Электрондук китептерди ач, 9-класс оптика 3С+1Е план..."
+            placeholder="Мисалы: Буга чейин эмне кылдым эле?, 9-класс оптика 3С+1Е план..."
             onkeydown="if(event.key==='Enter'){event.preventDefault();sendAssistantMessage();}">
           <button class="btn amber" type="button" onclick="sendAssistantMessage()"><i class="fa-solid fa-paper-plane"></i> Жөнөтүү</button>
         </div>
@@ -249,6 +249,7 @@
 const ADMIN_EMAIL = 'mirzatestebesov51@gmail.com';
 const CFG_KEY = 'tuygun_admin_cfg_v1';
 const CHAT_HISTORY_KEY = 'tuygun_chat_history_v1';
+const ACTIVITY_LOG_KEY = 'tuygun_activity_log_v1';
 const TTS_MUTE_KEY = 'tuygun_tts_muted_v1';
 const DAILY_QUOTA = 50;
 const DEFAULT_FIREBASE_CONFIG = {
@@ -295,7 +296,6 @@ let publicApiBase = '';
 let fbAuth = null, fbDb = null, fbInitPromise = null, currentUser = null;
 let lastPublicTab = 'assistant', emailStepPassed = false, adminUnlocked = false;
 let isSpeakingNow = false, isSendingMsg = false;
-// Демейкиде үн окуу ӨЧҮРҮҮЛҮ (буйрук же баскыч менен гана окуйт)
 let ttsMuted = localStorage.getItem(TTS_MUTE_KEY) !== '0';
 let ttsQueue = [];
 let nativeRecognition = null, nativeListeningWanted = false, sttFallbackLang = '';
@@ -305,6 +305,7 @@ let mediaRecorder = null, audioChunks = [], lastBotReply = '';
 const normalizeEmail = (val) => String(val || '').replace(/[\u200B-\u200D\uFEFF]/g, '').trim().toLowerCase();
 const isDeleteIntent = (text) => /(өчүр|жоюу|жок кыл|удалит|delete|remove|drop)\b/i.test(String(text || ''));
 const isReadCommand = (text) => /(окуп бер|окучу|айтып бер|үн менен|оку\b)/i.test(String(text || ''));
+const isHistoryCommand = (text) => /(буга чейин эмне кылдым|эмнелерди сурадым|тарыхым|акыркы аракет)/i.test(String(text || ''));
 const quotaKey = () => 'tuygun_quota_' + new Date().toISOString().slice(0, 10);
 const getQuotaUsed = () => Number(localStorage.getItem(quotaKey()) || '0');
 const consumeQuota = () => { localStorage.setItem(quotaKey(), String(getQuotaUsed() + 1)); updateQuotaUI(); };
@@ -312,6 +313,24 @@ const updateQuotaUI = () => {
   const el = document.getElementById('dailyQuotaBadge');
   if (el) el.textContent = `Лимит: ${Math.max(0, DAILY_QUOTA - getQuotaUsed())}/${DAILY_QUOTA}`;
 };
+
+function getMemoryKey() {
+  const uid = currentUser?.uid || 'guest';
+  return `tuygun_memory/${uid}`;
+}
+
+function getActivityLog() {
+  try { return JSON.parse(localStorage.getItem(ACTIVITY_LOG_KEY) || '[]'); } catch (_) { return []; }
+}
+
+function recordActivity(type, detail) {
+  const entry = { type, detail: String(detail || '').slice(0, 200), time: new Date().toLocaleTimeString('ky-KG', { hour: '2-digit', minute: '2-digit' }) };
+  const list = [...getActivityLog(), entry].slice(-30);
+  try { localStorage.setItem(ACTIVITY_LOG_KEY, JSON.stringify(list)); } catch (_) {}
+  if (fbDb) {
+    fbDb.ref(`${getMemoryKey()}/activity`).push(entry).catch(() => {});
+  }
+}
 
 function normalizeKyrgyzText(raw) {
   let text = String(raw || '').replace(/\s+/g, ' ').trim();
@@ -389,6 +408,7 @@ async function initFirebase() {
         document.getElementById('roleBadge').textContent = isAdmin ? 'VIP · Админ' : 'VIP · Колдонуучу';
         if (isAdmin) await loadConfigFromFirebase();
         else adminUnlocked = false;
+        await syncHistoryFromFirebase();
         updateBridgeStatus();
       });
       const snap = await fbDb.ref('tuygun_config_public/apiBase').once('value');
@@ -400,6 +420,18 @@ async function initFirebase() {
     finally { fbInitPromise = null; }
   })();
   return fbInitPromise;
+}
+
+async function syncHistoryFromFirebase() {
+  if (!fbDb) return;
+  try {
+    const snap = await fbDb.ref(`${getMemoryKey()}/activity`).limitToLast(25).once('value');
+    const val = snap.val();
+    if (val && typeof val === 'object') {
+      const list = Object.values(val).slice(-30);
+      if (list.length) localStorage.setItem(ACTIVITY_LOG_KEY, JSON.stringify(list));
+    }
+  } catch (_) {}
 }
 
 async function loadConfigFromFirebase() {
@@ -465,7 +497,7 @@ async function saveAdminKeys() {
 }
 function updateBridgeStatus() {
   const apiBase = getEffectiveApiBase();
-  document.getElementById('aiBridgeStatus').textContent = `Статус: ${apiBase ? 'Render сервер активдүү (' + apiBase + ')' : 'Сервер URL орнотула элек (локаль роутер)'} · Бөлүмдөр: ${allSections.length}`;
+  document.getElementById('aiBridgeStatus').textContent = `Статус: ${apiBase ? 'Render сервер активдүү (' + apiBase + ')' : 'Сервер URL орнотула элек'} · База: ${getActivityLog().length} жазуу`;
 }
 
 window.switchTab = function switchTab(name) {
@@ -486,14 +518,13 @@ window.switchTab = function switchTab(name) {
 };
 
 function cleanTextForSpeech(raw) {
-  let s = String(raw || '');
-  s = s.replace(/https?:\/\/\S+/gi, ' ');
-  s = s.replace(/\/[a-zA-Z0-9._/-]+\.(html|js|css|json)/gi, ' ');
-  s = s.replace(/```[\s\S]*?```/g, ' ');
-  s = s.replace(/[*_`#~•▪◦■□◆◇>-]+/g, ' ');
-  s = s.replace(/\b(кириллица|горизонтальная|вертикальная|символ|знак)\b/gi, ' ');
-  s = s.replace(/\s+/g, ' ').trim();
-  return s;
+  return String(raw || '')
+    .replace(/https?:\/\/\S+/gi, ' ')
+    .replace(/\/[a-zA-Z0-9._/-]+\.(html|js|css|json)/gi, ' ')
+    .replace(/```[\s\S]*?```/g, ' ')
+    .replace(/[*_`#~•▪◦■□◆◇>-]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
 }
 function pickBestVoice() {
   const voices = (window.speechSynthesis?.getVoices?.() || []).filter(v => v && v.lang);
@@ -514,9 +545,7 @@ function pickBestVoice() {
 }
 function updateTtsButtonUI() {
   const btn = document.getElementById('ttsToggleBtn');
-  const txt = document.getElementById('ttsBtnText');
-  if (!btn || !txt) return;
-  txt.textContent = ttsMuted ? 'Окуу: OFF' : 'Окуу: ON';
+  if (!btn) return;
   btn.classList.toggle('voice-on', !ttsMuted);
   btn.innerHTML = `<i class="fa-solid ${ttsMuted ? 'fa-volume-xmark' : 'fa-volume-high'}"></i> <span id="ttsBtnText">${ttsMuted ? 'Окуу: OFF' : 'Окуу: ON'}</span>`;
 }
@@ -575,10 +604,20 @@ function speakText(text, force = false) {
   speakNextChunk();
 }
 
+function getChatHistoryForApi() {
+  return Array.from(document.querySelectorAll('#chatBox .msg'))
+    .slice(-10)
+    .map(el => ({
+      role: el.classList.contains('user') ? 'user' : (el.classList.contains('err') ? 'err' : 'bot'),
+      text: el.dataset.rawText || ''
+    }))
+    .filter(m => m.role === 'user' || m.role === 'bot');
+}
+
 function saveChatHistory() {
-  const msgs = Array.from(document.querySelectorAll('#chatBox .msg')).slice(-24).map(el => ({
+  const msgs = Array.from(document.querySelectorAll('#chatBox .msg')).slice(-30).map(el => ({
     role: el.classList.contains('user') ? 'user' : (el.classList.contains('err') ? 'err' : 'bot'),
-    text: el.dataset.rawText || Array.from(el.childNodes).filter(n => n.nodeName !== 'SMALL').map(n => n.textContent).join('')
+    text: el.dataset.rawText || ''
   }));
   try { localStorage.setItem(CHAT_HISTORY_KEY, JSON.stringify(msgs)); } catch (_) {}
 }
@@ -631,6 +670,7 @@ function clearChat() {
 }
 function navigateVip(url, label) {
   sessionStorage.setItem('bilimal_vip_access', '1');
+  recordActivity('навигация', `${label} бөлүмү ачылды`);
   const reply = `${label} бөлүмүн ачып жатам.`;
   addMessage(reply, 'bot');
   if (!ttsMuted) speakText(reply, true);
@@ -642,6 +682,7 @@ async function handleCommand(raw) {
   if (!text || isSendingMsg) return;
   isSendingMsg = true;
   addMessage(text, 'user');
+  recordActivity('суроо', text);
   try {
     if (isDeleteIntent(text)) {
       const deny = 'Коопсуздук эрежеси боюнча өчүрүү аткарылбайт.';
@@ -666,10 +707,17 @@ async function handleCommand(raw) {
     if (!apiBase) {
       addMessage('Сервер URL орнотула элек. 3-вкладкага Render дарегин жазыңыз.', 'err'); return;
     }
+
     const res = await fetch(`${apiBase}/api/tuygun/chat`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ message: text, language: 'ky', sections: allSections.map(s => ({ title: s.title, url: s.url })) })
+      body: JSON.stringify({
+        message: text,
+        language: 'ky',
+        history: getChatHistoryForApi(),
+        activityLog: getActivityLog().slice(-15),
+        sections: allSections.map(s => ({ title: s.title, url: s.url }))
+      })
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
@@ -679,8 +727,9 @@ async function handleCommand(raw) {
     const filtered = filterAiResponse(data.reply || data.text || 'Жооп алынды.');
     consumeQuota();
     addMessage(filtered, 'bot');
-    // Буйрук болбосо же Окуу: ON болбосо автоматтык окубайт
-    if (!ttsMuted) speakText(filtered, true);
+    recordActivity('жооп', filtered.slice(0, 140));
+    updateBridgeStatus();
+    if (!ttsMuted || isReadCommand(text) || isHistoryCommand(text)) speakText(filtered, true);
   } catch (err) {
     addMessage(`Байланыш катасы: ${err?.message || 'сервер жооп берген жок'}`, 'err');
   } finally { isSendingMsg = false; }
@@ -720,8 +769,7 @@ async function startAudioCapture() {
         document.getElementById('assistantInput').value = serverText;
         handleCommand(serverText);
       } else if (pttDraftText.trim()) {
-        const fallback = normalizeKyrgyzText(pttDraftText);
-        handleCommand(fallback);
+        handleCommand(normalizeKyrgyzText(pttDraftText));
       }
       pttDraftText = '';
     };
@@ -806,6 +854,7 @@ function loadVideoFile(event) {
   const file = event.target.files?.[0]; if (!file) return;
   currentVideoName = file.name; videoEl.src = URL.createObjectURL(file); videoEl.style.display = 'block';
   document.getElementById('videoPlaceholder').style.display = 'none';
+  recordActivity('видео', `Видео жүктөлдү: ${file.name}`);
   videoEl.onloadedmetadata = () => { document.getElementById('trimEnd').value = videoEl.duration.toFixed(1); document.getElementById('videoStatus').textContent = `Жүктөлдү: ${file.name}`; };
   videoEl.ontimeupdate = () => { const end = Number(document.getElementById('trimEnd').value || 0); if (end > 0 && videoEl.currentTime >= end) videoEl.pause(); };
 }
@@ -821,6 +870,7 @@ function saveEditProject() {
     subtitle: document.getElementById('subtitleInput').value.trim(),
     voiceover: document.getElementById('voiceoverInput').value.trim()
   };
+  recordActivity('долбоор', 'Видео долбоор JSON түрүндө сакталды');
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([JSON.stringify(project, null, 2)], { type: 'application/json' }));
   a.download = 'tuygun-video-project.json'; a.click();
