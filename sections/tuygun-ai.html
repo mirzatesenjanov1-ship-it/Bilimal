@@ -81,7 +81,7 @@
       <div class="brand-icon"><i class="fa-solid fa-feather-pointed"></i></div>
       <div>
         <h1>Туйгун ЖИ</h1>
-        <p>Жеке кабинет жардамчысы, гибриддик үн ядросу жана видео монтаждоо студиясы</p>
+        <p>Жарвис стилиндеги жардамчы, гибриддик үн ядросу жана видео монтаждоо студиясы</p>
       </div>
     </div>
     <div class="top-actions">
@@ -91,7 +91,6 @@
         <option value="ky-KG" selected>Угуу: Кыргыз (KY + STT)</option>
         <option value="ru-RU">Угуу: Орус (RU)</option>
         <option value="kk-KZ">Угуу: Казак (KK)</option>
-        <option value="tr-TR">Угуу: Түрк (TR)</option>
         <option value="en-US">Угуу: Англис (EN)</option>
       </select>
       <button class="btn" id="pttBtn" type="button"
@@ -100,12 +99,12 @@
         <i class="fa-solid fa-hand"></i> Бас-сүйлө
       </button>
       <button class="btn" id="voiceBtn" type="button" onclick="toggleTuygunVoice()">
-        <i class="fa-solid fa-microphone"></i> <span id="voiceBtnText">Туйгун үнү: OFF</span>
+        <i class="fa-solid fa-microphone"></i> <span id="voiceBtnText">Угуу: OFF</span>
       </button>
       <button class="btn ghost" id="ttsToggleBtn" type="button" onclick="toggleTtsMute()">
-        <i class="fa-solid fa-volume-high"></i> <span id="ttsBtnText">Окуу: ON</span>
+        <i class="fa-solid fa-volume-xmark"></i> <span id="ttsBtnText">Окуу: OFF</span>
       </button>
-      <a class="btn ghost" href="/dashboard.html" onclick="sessionStorage.setItem('tuygun_awake','1')">
+      <a class="btn ghost" href="/dashboard.html" onclick="sessionStorage.setItem('tuygun_awake','0')">
         <i class="fa-solid fa-arrow-left"></i> Кабинет
       </a>
     </div>
@@ -136,7 +135,7 @@
         <div class="chat-box" id="chatBox">
           <div class="msg bot">
             <small>Туйгун ЖИ</small>
-            Салам! Мен Туйгун — жеке кабинет жардамчысымын. Кыргызча сөздүк-фильтр, буйрук роутери жана сервердик ЖИ/STT байланышы менен иштейм. Бөлүмдөрдү ача алам, сабак планын/тестти даярдайм, бирок эч нерсени өчүрбөйм.
+            Кызматтамын. Буйрук бериңиз: бөлүм ачам, 3С+1Е план же тест түзөм. Үн менен окуу «окуп бер» буйругу же «Окуу: ON» баскычы аркылуу гана иштейт.
           </div>
         </div>
         <div class="input-row">
@@ -275,6 +274,7 @@ const BASE_VIP_SECTIONS = [
   { id: 'dashboard', title: 'Жеке кабинет', url: '/dashboard.html', vip: true, keywords: ['кабинет', 'dashboard', 'башкы'] }
 ];
 const KYRGYZ_FIXES = [
+  [/\bduygu\b/gi, 'Туйгун'],
   [/\bтойгун\b/gi, 'Туйгун'],
   [/\bboyunca\b/gi, 'боюнча'],
   [/\bhaydi\b/gi, 'айтып бер'],
@@ -295,14 +295,16 @@ let publicApiBase = '';
 let fbAuth = null, fbDb = null, fbInitPromise = null, currentUser = null;
 let lastPublicTab = 'assistant', emailStepPassed = false, adminUnlocked = false;
 let isSpeakingNow = false, isSendingMsg = false;
-let ttsMuted = localStorage.getItem(TTS_MUTE_KEY) === '1';
+// Демейкиде үн окуу ӨЧҮРҮҮЛҮ (буйрук же баскыч менен гана окуйт)
+let ttsMuted = localStorage.getItem(TTS_MUTE_KEY) !== '0';
 let ttsQueue = [];
 let nativeRecognition = null, nativeListeningWanted = false, sttFallbackLang = '';
 let isPttHolding = false, pttDraftText = '', lastVoiceTranscript = '', lastVoiceAt = 0;
-let mediaRecorder = null, audioChunks = [], pttUsedServerStt = false;
+let mediaRecorder = null, audioChunks = [], lastBotReply = '';
 
 const normalizeEmail = (val) => String(val || '').replace(/[\u200B-\u200D\uFEFF]/g, '').trim().toLowerCase();
 const isDeleteIntent = (text) => /(өчүр|жоюу|жок кыл|удалит|delete|remove|drop)\b/i.test(String(text || ''));
+const isReadCommand = (text) => /(окуп бер|окучу|айтып бер|үн менен|оку\b)/i.test(String(text || ''));
 const quotaKey = () => 'tuygun_quota_' + new Date().toISOString().slice(0, 10);
 const getQuotaUsed = () => Number(localStorage.getItem(quotaKey()) || '0');
 const consumeQuota = () => { localStorage.setItem(quotaKey(), String(getQuotaUsed() + 1)); updateQuotaUI(); };
@@ -362,9 +364,7 @@ async function syncCabinetSections(fetchDashboard = false) {
         const url = href.startsWith('/') ? href : '/' + href;
         const prev = map.get(url.toLowerCase());
         map.set(url.toLowerCase(), {
-          id: prev?.id || url,
-          title,
-          url,
+          id: prev?.id || url, title, url,
           vip: el.dataset.vipRequired === 'true',
           keywords: prev?.keywords || [title.toLowerCase()]
         });
@@ -518,10 +518,11 @@ function updateTtsButtonUI() {
   if (!btn || !txt) return;
   txt.textContent = ttsMuted ? 'Окуу: OFF' : 'Окуу: ON';
   btn.classList.toggle('voice-on', !ttsMuted);
+  btn.innerHTML = `<i class="fa-solid ${ttsMuted ? 'fa-volume-xmark' : 'fa-volume-high'}"></i> <span id="ttsBtnText">${ttsMuted ? 'Окуу: OFF' : 'Окуу: ON'}</span>`;
 }
 function toggleTtsMute() {
   ttsMuted = !ttsMuted;
-  localStorage.setItem(TTS_MUTE_KEY, ttsMuted ? '1' : '0');
+  localStorage.setItem(TTS_MUTE_KEY, ttsMuted ? '0' : '1');
   if (ttsMuted) stopSpeaking();
   updateTtsButtonUI();
 }
@@ -533,10 +534,7 @@ function stopSpeaking() {
   }
 }
 function speakNextChunk() {
-  if (ttsMuted || !('speechSynthesis' in window)) {
-    isSpeakingNow = false;
-    return;
-  }
+  if (!('speechSynthesis' in window)) { isSpeakingNow = false; return; }
   const chunk = ttsQueue.shift();
   if (!chunk) {
     isSpeakingNow = false;
@@ -548,8 +546,8 @@ function speakNextChunk() {
     const voice = pickBestVoice();
     if (voice) { u.voice = voice; u.lang = voice.lang; }
     else u.lang = 'ru-RU';
-    u.rate = 1.0;
-    u.pitch = 1.0;
+    u.rate = 1.02;
+    u.pitch = 0.98;
     u.onend = () => speakNextChunk();
     u.onerror = () => speakNextChunk();
     window.speechSynthesis.speak(u);
@@ -613,6 +611,7 @@ function addMessage(text, role = 'bot', persist = true) {
   appendFormattedText(div, text);
   box.appendChild(div);
   box.scrollTop = box.scrollHeight;
+  if (role === 'bot' && text) lastBotReply = String(text);
   if (persist) saveChatHistory();
 }
 function restoreChatHistory() {
@@ -631,9 +630,10 @@ function clearChat() {
   addMessage('Маек тазаланды.', 'bot');
 }
 function navigateVip(url, label) {
-  sessionStorage.setItem('tuygun_awake', '1'); sessionStorage.setItem('bilimal_vip_access', '1');
+  sessionStorage.setItem('bilimal_vip_access', '1');
   const reply = `${label} бөлүмүн ачып жатам.`;
-  addMessage(reply, 'bot'); speakText(reply);
+  addMessage(reply, 'bot');
+  if (!ttsMuted) speakText(reply, true);
   setTimeout(() => { window.location.href = url; }, 450);
 }
 
@@ -644,9 +644,17 @@ async function handleCommand(raw) {
   addMessage(text, 'user');
   try {
     if (isDeleteIntent(text)) {
-      const deny = 'Кечиресиз, мен эч кандай бөлүмдү же маалыматты өчүрө албайм.';
-      addMessage(deny, 'bot'); speakText(deny); return;
+      const deny = 'Коопсуздук эрежеси боюнча өчүрүү аткарылбайт.';
+      addMessage(deny, 'bot');
+      if (!ttsMuted) speakText(deny, true);
+      return;
     }
+
+    if (isReadCommand(text) && lastBotReply) {
+      speakText(lastBotReply, true);
+      return;
+    }
+
     const matched = matchSectionFuzzy(text);
     if (matched && /(кир|ач|өт|көрсөт|бөлүм|ачып|открой)/i.test(text)) {
       navigateVip(matched.url, matched.title); return;
@@ -670,7 +678,9 @@ async function handleCommand(raw) {
     }
     const filtered = filterAiResponse(data.reply || data.text || 'Жооп алынды.');
     consumeQuota();
-    addMessage(filtered, 'bot'); speakText(filtered);
+    addMessage(filtered, 'bot');
+    // Буйрук болбосо же Окуу: ON болбосо автоматтык окубайт
+    if (!ttsMuted) speakText(filtered, true);
   } catch (err) {
     addMessage(`Байланыш катасы: ${err?.message || 'сервер жооп берген жок'}`, 'err');
   } finally { isSendingMsg = false; }
@@ -683,7 +693,9 @@ async function transcribeAudioWithBackend(blob) {
   if (!apiBase || !blob || blob.size < 1200) return '';
   try {
     const fd = new FormData();
-    fd.append('audio', blob, 'voice.webm');
+    const mime = blob.type || 'audio/webm';
+    const ext = mime.includes('mp4') ? 'mp4' : (mime.includes('ogg') ? 'ogg' : 'webm');
+    fd.append('audio', blob, `voice.${ext}`);
     fd.append('lang', (document.getElementById('sttLangSelect')?.value || 'ky-KG').slice(0, 2));
     const res = await fetch(`${apiBase}/api/tuygun/stt`, { method: 'POST', body: fd });
     if (!res.ok) return '';
@@ -696,7 +708,6 @@ async function startAudioCapture() {
   try {
     const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
     audioChunks = [];
-    pttUsedServerStt = false;
     mediaRecorder = new MediaRecorder(stream);
     mediaRecorder.ondataavailable = (e) => { if (e.data.size > 0) audioChunks.push(e.data); };
     mediaRecorder.onstop = async () => {
@@ -705,7 +716,6 @@ async function startAudioCapture() {
       document.getElementById('voiceLiveStatus').textContent = 'Сервер аркылуу кыргызча таанылууда...';
       const serverText = await transcribeAudioWithBackend(blob);
       if (serverText) {
-        pttUsedServerStt = true;
         document.getElementById('voiceLiveStatus').textContent = `Таанылды: «${serverText}»`;
         document.getElementById('assistantInput').value = serverText;
         handleCommand(serverText);
@@ -722,7 +732,7 @@ function stopAudioCapture() { if (mediaRecorder && mediaRecorder.state !== 'inac
 function onSttLangChange(val) { localStorage.setItem('tuygun_stt_lang', val); sttFallbackLang = ''; nativeRecognition = null; if (nativeListeningWanted && !isSpeakingNow) startNativeRecognitionIfWanted(); }
 function setVoiceUI(active) {
   document.getElementById('voiceBtn').classList.toggle('voice-on', Boolean(active));
-  document.getElementById('voiceBtnText').textContent = active ? 'Туйгун үнү: ON' : 'Туйгун үнү: OFF';
+  document.getElementById('voiceBtnText').textContent = active ? 'Угуу: ON' : 'Угуу: OFF';
   document.getElementById('voiceLiveStatus').textContent = active ? 'Авто-угуу күйүк — же «Бас-сүйлө» баскычын кармаңыз.' : '';
 }
 function createNativeRecognition() {
