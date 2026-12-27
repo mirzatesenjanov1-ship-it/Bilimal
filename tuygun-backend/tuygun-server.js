@@ -56,6 +56,8 @@ function cleanSpeechSafeText(raw) {
     .trim();
 }
 
+const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+
 app.post('/api/tuygun/stt', upload.single('audio'), async (req, res) => {
   try {
     if (!req.file) return res.status(400).json({ error: 'Аудио файл келген жок' });
@@ -95,10 +97,10 @@ app.post('/api/tuygun/stt', upload.single('audio'), async (req, res) => {
   }
 });
 
-async function callGemini(model, apiKey, systemPrompt, contents, apiVersion = 'v1beta') {
+async function callGeminiOnce(model, apiKey, systemPrompt, contents, apiVersion = 'v1beta', timeoutMs = 45000) {
   const url = `https://generativelanguage.googleapis.com/${apiVersion}/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 30000);
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
 
   try {
     const r = await fetch(url, {
@@ -118,6 +120,30 @@ async function callGemini(model, apiKey, systemPrompt, contents, apiVersion = 'v
   } finally {
     clearTimeout(timer);
   }
+}
+
+async function callGeminiWithRetry(model, apiKey, systemPrompt, contents, apiVersion = 'v1beta') {
+  let last = null;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const res = await callGeminiOnce(model, apiKey, systemPrompt, contents, apiVersion, 45000);
+      last = res;
+      if (res.ok) return res;
+      if (res.status === 503 || res.status === 429 || res.status >= 500) {
+        await sleep(900 * (attempt + 1));
+        continue;
+      }
+      return res;
+    } catch (err) {
+      last = {
+        ok: false,
+        status: err?.name === 'AbortError' ? 504 : 500,
+        rawText: err?.name === 'AbortError' ? 'Request timeout' : (err?.message || String(err))
+      };
+      await sleep(900 * (attempt + 1));
+    }
+  }
+  return last;
 }
 
 let cachedModels = { list: [], expiresAt: 0 };
@@ -192,17 +218,13 @@ app.post('/api/tuygun/chat', async (req, res) => {
 
     let lastResult = null;
     for (const item of candidates) {
-      try {
-        const result = await callGemini(item.model, GEMINI_API_KEY, systemPrompt, contents, item.version);
-        lastResult = { ...item, ...result };
-        if (result.ok) {
-          const rawReply = (result.data?.candidates?.[0]?.content?.parts || []).map(p => p.text || '').join('').trim();
-          return res.json({ reply: cleanSpeechSafeText(rawReply) || 'Жооп табылган жок.', model: item.model });
-        }
-        console.error('GEMINI_MODEL_FAIL:', item.version, item.model, result.status, result.rawText.slice(0, 300));
-      } catch (err) {
-        lastResult = { ...item, ok: false, status: 504, rawText: err?.name === 'AbortError' ? 'Timeout' : (err?.message || String(err)) };
+      const result = await callGeminiWithRetry(item.model, GEMINI_API_KEY, systemPrompt, contents, item.version);
+      lastResult = { ...item, ...result };
+      if (result.ok) {
+        const rawReply = (result.data?.candidates?.[0]?.content?.parts || []).map(p => p.text || '').join('').trim();
+        return res.json({ reply: cleanSpeechSafeText(rawReply) || 'Жооп табылган жок.', model: item.model });
       }
+      console.error('GEMINI_MODEL_FAIL:', item.version, item.model, result.status, String(result.rawText || '').slice(0, 300));
     }
 
     const available = await listAvailableModels(GEMINI_API_KEY);
@@ -211,7 +233,7 @@ app.post('/api/tuygun/chat', async (req, res) => {
       available.find(m => /gemini/i.test(m) && !/(tts|image|audio|embedding)/i.test(m));
 
     if (dynamicFallback) {
-      const result = await callGemini(dynamicFallback, GEMINI_API_KEY, systemPrompt, contents, 'v1beta');
+      const result = await callGeminiWithRetry(dynamicFallback, GEMINI_API_KEY, systemPrompt, contents, 'v1beta');
       if (result.ok) {
         const rawReply = (result.data?.candidates?.[0]?.content?.parts || []).map(p => p.text || '').join('').trim();
         return res.json({ reply: cleanSpeechSafeText(rawReply) || 'Жооп табылган жок.', model: dynamicFallback });
@@ -223,7 +245,7 @@ app.post('/api/tuygun/chat', async (req, res) => {
       error: 'Gemini катасы',
       model: lastResult?.model,
       status: lastResult?.status,
-      details: lastResult?.data?.error?.message || lastResult?.rawText?.slice(0, 300) || 'Белгисиз ката'
+      details: lastResult?.data?.error?.message || String(lastResult?.rawText || '').slice(0, 300) || 'Белгисиз ката'
     });
   } catch (err) {
     console.error('CHAT_CATCH:', err);
