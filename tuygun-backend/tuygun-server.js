@@ -6,11 +6,16 @@ const app = express();
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 15 * 1024 * 1024 } });
 
 const PORT = process.env.PORT || 3000;
-const GEMINI_API_KEY = process.env.GEMINI_API_KEY || '';
-const OPENAI_API_KEY = process.env.OPENAI_API_KEY || '';
-const ALLOWED_ORIGIN = process.env.ALLOWED_ORIGIN || 'https://bilimal.org';
+const GEMINI_API_KEY = (process.env.GEMINI_API_KEY || '').trim();
+const OPENAI_API_KEY = (process.env.OPENAI_API_KEY || '').trim();
+const ALLOWED_ORIGINS = (process.env.ALLOWED_ORIGIN || 'https://bilimal.org')
+  .split(',')
+  .map(s => s.trim())
+  .filter(Boolean);
 
-app.use(cors({ origin: [ALLOWED_ORIGIN, 'http://localhost:5500', 'http://127.0.0.1:5500'] }));
+app.use(cors({
+  origin: [...ALLOWED_ORIGINS, 'http://localhost:5500', 'http://127.0.0.1:5500']
+}));
 app.use(express.json({ limit: '1mb' }));
 
 app.get('/health', (_req, res) => res.json({ ok: true }));
@@ -30,10 +35,15 @@ app.post('/api/tuygun/stt', upload.single('audio'), async (req, res) => {
       headers: { Authorization: `Bearer ${OPENAI_API_KEY}` },
       body: form
     });
-    if (!r.ok) return res.status(r.status).json({ error: 'STT катасы' });
+    if (!r.ok) {
+      const details = await r.text();
+      console.error('STT_ERROR:', r.status, details);
+      return res.status(r.status).json({ error: 'STT катасы', details });
+    }
     const data = await r.json();
     return res.json({ text: data.text || '' });
   } catch (err) {
+    console.error('STT_CATCH:', err);
     return res.status(500).json({ error: err.message || 'Сервер катасы' });
   }
 });
@@ -64,11 +74,18 @@ app.post('/api/tuygun/chat', async (req, res) => {
         generationConfig: { temperature: 0.45, maxOutputTokens: 600 }
       })
     });
-    if (!r.ok) return res.status(r.status).json({ error: 'Gemini катасы' });
+
+    if (!r.ok) {
+      const details = await r.text();
+      console.error('GEMINI_ERROR:', r.status, details);
+      return res.status(r.status).json({ error: 'Gemini катасы', status: r.status, details });
+    }
+
     const data = await r.json();
     const reply = (data.candidates?.[0]?.content?.parts || []).map(p => p.text || '').join('').trim();
     return res.json({ reply: reply || 'Жооп табылган жок.' });
   } catch (err) {
+    console.error('CHAT_CATCH:', err);
     return res.status(500).json({ error: err.message || 'Сервер катасы' });
   }
 });
