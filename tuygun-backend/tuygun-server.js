@@ -206,7 +206,10 @@ app.post('/api/tuygun/chat', async (req, res) => {
     }
 
     const available = await listAvailableModels(GEMINI_API_KEY);
-    const dynamicFallback = available.find(m => /flash/i.test(m)) || available[0];
+    const dynamicFallback =
+      available.find(m => /flash/i.test(m) && !/(tts|image|audio|preview|embedding|vision)/i.test(m)) ||
+      available.find(m => /gemini/i.test(m) && !/(tts|image|audio|embedding)/i.test(m));
+
     if (dynamicFallback) {
       const result = await callGemini(dynamicFallback, GEMINI_API_KEY, systemPrompt, contents, 'v1beta');
       if (result.ok) {
