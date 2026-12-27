@@ -135,7 +135,7 @@
         <div class="chat-box" id="chatBox">
           <div class="msg bot">
             <small>Туйгун ЖИ</small>
-            Салам! Мен Туйгун. Мурунку суроолоруңузду жана аракеттериңизди базада сактайм. «Буга чейин эмне кылдым эле?» деп сурасаңыз, баарын айтып берем.
+            Салам! Мен Туйгун. Кыргызча угам жана жооп берем. «Буга чейин эмне кылдым эле?» деп сурасаңыз, базадагы аракеттериңизди айтып берем.
           </div>
         </div>
         <div class="input-row">
@@ -288,7 +288,9 @@ const KYRGYZ_FIXES = [
   [/\bинтерференса\b/gi, 'интерференция'],
   [/\bдифракса\b/gi, 'дифракция'],
   [/\bтахта(ны|га)?\b/gi, 'такта'],
-  [/\bчек ?сиз такта\b/gi, 'чексиз такта']
+  [/\bчек ?сиз такта\b/gi, 'чексиз такта'],
+  [/чекси\s+старта\s+или\s+матч/gi, 'чексиз такта'],
+  [/есть\s+день\s+модели\s+двигания/gi, 'кыймылдын модели']
 ];
 
 let allSections = [...BASE_VIP_SECTIONS];
@@ -298,7 +300,7 @@ let lastPublicTab = 'assistant', emailStepPassed = false, adminUnlocked = false;
 let isSpeakingNow = false, isSendingMsg = false;
 let ttsMuted = localStorage.getItem(TTS_MUTE_KEY) !== '0';
 let ttsQueue = [];
-let nativeRecognition = null, nativeListeningWanted = false, sttFallbackLang = '';
+let nativeRecognition = null, nativeListeningWanted = false;
 let isPttHolding = false, pttDraftText = '', lastVoiceTranscript = '', lastVoiceAt = 0;
 let mediaRecorder = null, audioChunks = [], lastBotReply = '';
 
@@ -348,6 +350,15 @@ function matchSectionFuzzy(rawText) {
 }
 function getCfg() { try { return JSON.parse(localStorage.getItem(CFG_KEY) || '{}'); } catch (_) { return {}; } }
 function getEffectiveApiBase() { return (getCfg().apiBase || publicApiBase || '').trim().replace(/\/+$/, ''); }
+
+function buildLocalFallbackReply(text) {
+  if (isHistoryCommand(text)) {
+    const items = getActivityLog().slice(-8);
+    if (!items.length) return 'Базада азырынча аракеттер тарыхы жок.';
+    return 'Базадагы акыркы аракеттер:\n' + items.map(i => `• [${i.time || ''}] ${i.detail}`).join('\n');
+  }
+  return 'Сервер убактылуу жүктөлүп жатат. Каалаган бөлүмдү оң жактан ачсаңыз болот же суроону кайталап жибериңиз.';
+}
 
 function renderSectionsList() {
   const box = document.getElementById('vipSectionsList');
@@ -686,14 +697,14 @@ async function fetchWithRetry(url, options, retries = 2) {
       const res = await fetch(url, { ...options, signal: controller.signal });
       clearTimeout(timer);
       if ((res.status === 502 || res.status === 503 || res.status === 504) && i < retries) {
-        await new Promise(r => setTimeout(r, 1500 * (i + 1)));
+        await new Promise(r => setTimeout(r, 1200 * (i + 1)));
         continue;
       }
       return res;
     } catch (err) {
       clearTimeout(timer);
       lastErr = err;
-      if (i < retries) await new Promise(r => setTimeout(r, 1500 * (i + 1)));
+      if (i < retries) await new Promise(r => setTimeout(r, 1200 * (i + 1)));
     }
   }
   throw lastErr || new Error('Failed to fetch');
@@ -701,7 +712,11 @@ async function fetchWithRetry(url, options, retries = 2) {
 
 async function handleCommand(raw) {
   const text = normalizeKyrgyzText(raw);
-  if (!text || isSendingMsg) return;
+  if (!text) return;
+  if (isSendingMsg) {
+    document.getElementById('assistantInput').value = text;
+    return;
+  }
   isSendingMsg = true;
   addMessage(text, 'user');
   recordActivity('суроо', text);
@@ -727,7 +742,7 @@ async function handleCommand(raw) {
     }
     const apiBase = getEffectiveApiBase();
     if (!apiBase) {
-      addMessage('Сервер URL орнотула элек. 3-вкладкага Render дарегин жазыңыз.', 'err'); return;
+      addMessage(buildLocalFallbackReply(text), 'bot'); return;
     }
 
     const res = await fetchWithRetry(`${apiBase}/api/tuygun/chat`, {
@@ -753,6 +768,7 @@ async function handleCommand(raw) {
     updateBridgeStatus();
     if (!ttsMuted || isReadCommand(text) || isHistoryCommand(text)) speakText(filtered, true);
   } catch (err) {
+    addMessage(buildLocalFallbackReply(text), 'bot');
     addMessage(`Байланыш катасы: ${err?.message || 'сервер жооп берген жок'}`, 'err');
   } finally { isSendingMsg = false; }
 }
@@ -799,7 +815,7 @@ async function startAudioCapture() {
   } catch (_) {}
 }
 function stopAudioCapture() { if (mediaRecorder && mediaRecorder.state !== 'inactive') { try { mediaRecorder.stop(); } catch (_) {} } }
-function onSttLangChange(val) { localStorage.setItem('tuygun_stt_lang', val); sttFallbackLang = ''; nativeRecognition = null; if (nativeListeningWanted && !isSpeakingNow) startNativeRecognitionIfWanted(); }
+function onSttLangChange(val) { localStorage.setItem('tuygun_stt_lang', val); nativeRecognition = null; if (nativeListeningWanted && !isSpeakingNow) startNativeRecognitionIfWanted(); }
 function setVoiceUI(active) {
   document.getElementById('voiceBtn').classList.toggle('voice-on', Boolean(active));
   document.getElementById('voiceBtnText').textContent = active ? 'Угуу: ON' : 'Угуу: OFF';
@@ -811,8 +827,7 @@ function createNativeRecognition() {
   const rec = new SR();
   rec.continuous = true;
   rec.interimResults = true;
-  const selected = document.getElementById('sttLangSelect')?.value || 'ky-KG';
-  rec.lang = sttFallbackLang || selected;
+  rec.lang = document.getElementById('sttLangSelect')?.value || 'ky-KG';
   rec.onresult = (event) => {
     if (isSpeakingNow) return;
     let finalText = '', interimText = '';
@@ -835,9 +850,6 @@ function createNativeRecognition() {
   };
   rec.onerror = (e) => {
     if (e?.error === 'not-allowed' || e?.error === 'service-not-allowed') { nativeListeningWanted = false; return; }
-    const chain = ['ky-KG', 'kk-KZ', 'ru-RU'];
-    const idx = chain.indexOf(rec.lang);
-    if (idx >= 0 && idx + 1 < chain.length) { sttFallbackLang = chain[idx + 1]; nativeRecognition = null; setTimeout(() => startNativeRecognitionIfWanted(), 200); }
   };
   rec.onend = () => {
     if (isPttHolding) return;
