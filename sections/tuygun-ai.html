@@ -677,6 +677,28 @@ function navigateVip(url, label) {
   setTimeout(() => { window.location.href = url; }, 450);
 }
 
+async function fetchWithRetry(url, options, retries = 2) {
+  let lastErr = null;
+  for (let i = 0; i <= retries; i++) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 50000);
+    try {
+      const res = await fetch(url, { ...options, signal: controller.signal });
+      clearTimeout(timer);
+      if ((res.status === 502 || res.status === 503 || res.status === 504) && i < retries) {
+        await new Promise(r => setTimeout(r, 1500 * (i + 1)));
+        continue;
+      }
+      return res;
+    } catch (err) {
+      clearTimeout(timer);
+      lastErr = err;
+      if (i < retries) await new Promise(r => setTimeout(r, 1500 * (i + 1)));
+    }
+  }
+  throw lastErr || new Error('Failed to fetch');
+}
+
 async function handleCommand(raw) {
   const text = normalizeKyrgyzText(raw);
   if (!text || isSendingMsg) return;
@@ -708,7 +730,7 @@ async function handleCommand(raw) {
       addMessage('Сервер URL орнотула элек. 3-вкладкага Render дарегин жазыңыз.', 'err'); return;
     }
 
-    const res = await fetch(`${apiBase}/api/tuygun/chat`, {
+    const res = await fetchWithRetry(`${apiBase}/api/tuygun/chat`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -718,7 +740,7 @@ async function handleCommand(raw) {
         activityLog: getActivityLog().slice(-15),
         sections: allSections.map(s => ({ title: s.title, url: s.url }))
       })
-    });
+    }, 2);
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
       const detail = data?.details || data?.error || `HTTP ${res.status}`;
