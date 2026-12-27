@@ -5,7 +5,7 @@ import multer from 'multer';
 const app = express();
 const upload = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: 15 * 1024 * 1024 }
+  limits: { fileSize: 25 * 1024 * 1024 }
 });
 
 const PORT = process.env.PORT || 3000;
@@ -23,6 +23,28 @@ app.use(express.json({ limit: '1mb' }));
 
 app.get('/health', (_req, res) => res.json({ ok: true }));
 
+const STT_FIXES = [
+  [/\bboyunca\b/gi, 'боюнча'],
+  [/\bhaydi\b/gi, 'айтып бер'],
+  [/\bgölündü\b/gi, 'жөнүндө'],
+  [/\bbirç?\b/gi, 'бир'],
+  [/\bk[ıi]rg[ıi]z[cç]a\b/gi, 'кыргызча'],
+  [/\bsuyla\b/gi, 'сүйлө'],
+  [/\byalans[ıi]n\b/gi, 'аласың'],
+  [/\bm[ıi]\s*be\b/gi, 'би'],
+  [/\bтойгун\b/gi, 'Туйгун'],
+  [/\bинтерференса\b/gi, 'интерференция'],
+  [/\bдифракса\b/gi, 'дифракция'],
+  [/\bтахта(ны|га)?\b/gi, 'такта'],
+  [/\bчек ?сиз такта\b/gi, 'чексиз такта']
+];
+
+function normalizeSttKyrgyz(raw) {
+  let text = String(raw || '').replace(/\s+/g, ' ').trim();
+  for (const [re, rep] of STT_FIXES) text = text.replace(re, rep);
+  return text;
+}
+
 function cleanSpeechSafeText(raw) {
   return String(raw || '')
     .replace(/```[\s\S]*?```/g, ' ')
@@ -30,17 +52,6 @@ function cleanSpeechSafeText(raw) {
     .replace(/\/[a-zA-Z0-9._/-]+\.(html|js|css|json)/gi, ' ')
     .replace(/[*_`#~]+/g, '')
     .replace(/\n{3,}/g, '\n\n')
-    .trim();
-}
-
-function normalizeSttKyrgyz(raw) {
-  return String(raw || '')
-    .replace(/\bk[ıi]rg[ıi]z[cç]a\b/gi, 'кыргызча')
-    .replace(/\bsuyla\b/gi, 'сүйлө')
-    .replace(/\byalans[ıi]n\b/gi, 'аласың')
-    .replace(/\bm[ıi]\s*be\b/gi, 'би')
-    .replace(/\bтойгун\b/gi, 'Туйгун')
-    .replace(/\s+/g, ' ')
     .trim();
 }
 
@@ -57,12 +68,11 @@ app.post('/api/tuygun/stt', upload.single('audio'), async (req, res) => {
       'voice.webm'
     );
     form.append('model', 'whisper-1');
-    // Whisper кыргызчаны түздөн-түз коддобогондуктан, промпт аркылуу багыттайбыз
     form.append(
       'prompt',
       lang.startsWith('ru')
-        ? 'Вопрос учителя на русском языке: физика, астрофизика, план урока.'
-        : 'Кыргыз тилиндеги мугалимдин суроолору: физика, астрофизика, 3С+1Е сабак планы, тест түзүү, бөлүмдү ачуу.'
+        ? 'Вопрос учителя физики и астрофизики на русском языке: интерференция, дифракция, план урока 3С+1Е.'
+        : 'Кыргыз тилиндеги мугалимдин узун суроолору жана буйруктары: физика, астрофизика, механика, оптика, кванттык физика, интерференция, дифракция, 3С+1Е жана 5E сабак планы, тест түзүү, лабораториялык иштер, чексиз такта, электрондук китептер.'
     );
 
     const r = await fetch('https://api.openai.com/v1/audio/transcriptions', {
@@ -89,7 +99,7 @@ app.post('/api/tuygun/stt', upload.single('audio'), async (req, res) => {
 async function callGemini(model, apiKey, systemPrompt, message, apiVersion = 'v1beta') {
   const url = `https://generativelanguage.googleapis.com/${apiVersion}/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 25000);
+  const timer = setTimeout(() => controller.abort(), 30000);
 
   try {
     const r = await fetch(url, {
@@ -99,7 +109,7 @@ async function callGemini(model, apiKey, systemPrompt, message, apiVersion = 'v1
       body: JSON.stringify({
         system_instruction: { parts: [{ text: systemPrompt }] },
         contents: [{ role: 'user', parts: [{ text: message }] }],
-        generationConfig: { temperature: 0.4, maxOutputTokens: 600 }
+        generationConfig: { temperature: 0.4, maxOutputTokens: 1400 }
       })
     });
     const rawText = await r.text();
@@ -136,7 +146,7 @@ async function listAvailableModels(apiKey) {
 
 app.post('/api/tuygun/chat', async (req, res) => {
   try {
-    const message = String(req.body?.message || '').trim();
+    const message = normalizeSttKyrgyz(req.body?.message || '');
     if (!message) return res.status(400).json({ error: 'Суроо бош' });
 
     if (/(өчүр|жоюу|drop\s+table|delete\s+from)/i.test(message)) {
@@ -154,8 +164,10 @@ app.post('/api/tuygun/chat', async (req, res) => {
       : '';
 
     const systemPrompt =
-      'Сен BiliMal платформасындагы Туйгун ЖИ жардамчысысың. Табигый, так кыргыз тилинде жооп бер. ' +
-      '3С+1Е жана 5E сабак пландарын түзө аласың. ' +
+      'Сен BiliMal платформасындагы Туйгун ЖИ жардамчысысың. Ар дайым так, табигый кыргыз тилинде жооп бер. ' +
+      '3С+1Е жана 5E сабак пландарын, тесттерди, физика жана астрофизика түшүндүрмөлөрүн кенен жана түшүнүктүү түзө аласың. ' +
+      'Эгер колдонуучунун суроосу үн таануудан (STT) түркчө, казакча же латынча аралаш бурмаланып келсе (мисалы: "Atom boyunca haydi bir", "Atom gölündü bir"), ' +
+      'суроону токтотпостон эң ыктымалдуу кыргызча физика/билим маанисине чечмелеп, башында "Түшүндүм: ..." деп кыска такта да, толук жооп бер. ' +
       'Жоопту үн менен окууга ыңгайлуу кыл: жылдызча (**), код блоктору, URL жана /sections/... жолдорун жазба.\n' +
       (sectionsText ? `Жеткиликтүү бөлүмдөр:\n${sectionsText}` : '');
 
