@@ -135,11 +135,11 @@
         <div class="chat-box" id="chatBox">
           <div class="msg bot">
             <small>Туйгун ЖИ</small>
-            Салам! Мени үн менен ойготуу үчүн «Туйгун» деп кайрылыңыз (мисалы: «Туйгун, 9-класс оптика боюнча сабак планын түз») же «Бас-сүйлө» баскычын кармап сүйлөңүз.
+            Салам! «Бас-сүйлө» баскычын кармап сүйлөсөңүз дароо угам; «Угуу: ON» режиминде «Туйгун» деп чакырыңыз.
           </div>
         </div>
         <div class="input-row">
-          <input id="assistantInput" type="text" autocomplete="off" spellcheck="false"
+          <input id="assistantInput" type="text" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"
             placeholder="Мисалы: Буга чейин эмне кылдым эле?, 9-класс оптика 3С+1Е план..."
             onkeydown="if(event.key==='Enter'){event.preventDefault();sendAssistantMessage();}">
           <button class="btn amber" type="button" onclick="sendAssistantMessage()"><i class="fa-solid fa-paper-plane"></i> Жөнөтүү</button>
@@ -306,6 +306,7 @@ let nativeRecognition = null, nativeListeningWanted = false;
 let isPttHolding = false, pttDraftText = '', lastVoiceTranscript = '', lastVoiceAt = 0;
 let autoSendTimer = null, autoSpeechBuffer = '', wakeActiveUntil = 0;
 let mediaRecorder = null, audioChunks = [], lastBotReply = '';
+let sttLastError = '';
 
 const normalizeEmail = (val) => String(val || '').replace(/[\u200B-\u200D\uFEFF]/g, '').trim().toLowerCase();
 const isDeleteIntent = (text) => /(өчүр|жоюу|жок кыл|удалит|delete|remove|drop)\b/i.test(String(text || ''));
@@ -543,13 +544,13 @@ window.switchTab = function switchTab(name) {
   }
 };
 
-// TTS тазалоо — «кириллица горизонтальная» жана бөтөн белгилерди чыпкалайт
 function cleanTextForSpeech(raw) {
   return String(raw || '')
     .replace(/https?:\/\/\S+/gi, ' ')
     .replace(/\/[a-zA-Z0-9._/-]+\.(html|js|css|json)/gi, ' ')
     .replace(/```[\s\S]*?```/g, ' ')
     .replace(/кириллица\s+горизонтальная/gi, ' ')
+    .replace(/горизонтальная/gi, ' ')
     .replace(/[^\p{L}\p{N}\s.,!?…:;()\-–—]/gu, ' ')
     .replace(/\s+/g, ' ')
     .trim();
@@ -565,9 +566,9 @@ function pickBestMaleDeepVoice() {
     if (lang.startsWith('ky')) sc += 110;
     if (lang.startsWith('kk')) sc += 80;
     if (lang.startsWith('ru')) sc += 65;
-    if (maleNames.test(name)) sc += 55;
+    if (maleNames.test(name)) sc += 65;
     if (name.includes('natural') || name.includes('neural') || name.includes('online')) sc += 35;
-    if (name.includes('female') || name.includes('irina') || name.includes('milena') || name.includes('svetlana')) sc -= 25;
+    if (name.includes('female') || name.includes('irina') || name.includes('milena') || name.includes('svetlana')) sc -= 35;
     return sc;
   };
   return voices.slice().sort((a, b) => score(b) - score(a))[0];
@@ -604,8 +605,8 @@ function speakNextChunk() {
     const voice = pickBestMaleDeepVoice();
     if (voice) { u.voice = voice; u.lang = voice.lang; }
     else u.lang = 'ru-RU';
-    u.pitch = 0.72;
-    u.rate = 0.96;
+    u.pitch = 0.68;
+    u.rate = 0.94;
     u.volume = 1.0;
     u.onend = () => speakNextChunk();
     u.onerror = () => speakNextChunk();
@@ -622,7 +623,7 @@ function speakText(text, force = false) {
   const parts = [];
   let buf = '';
   for (const sentence of cleaned.split(/(?<=[.!?…])\s+/)) {
-    if ((buf + ' ' + sentence).trim().length > 190) {
+    if ((buf + ' ' + sentence).trim().length > 180) {
       if (buf.trim()) parts.push(buf.trim());
       buf = sentence;
     } else {
@@ -822,10 +823,14 @@ function sendAssistantMessage() {
 }
 
 async function transcribeAudioWithBackend(blob) {
+  sttLastError = '';
   const apiBase = getEffectiveApiBase();
-  if (!apiBase || !blob || blob.size < 1200) return '';
+  if (!apiBase || !blob || blob.size < 1200) {
+    sttLastError = 'Аудио кыска же сервер URL жок';
+    return '';
+  }
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 18000);
+  const timer = setTimeout(() => controller.abort(), 16000);
   try {
     const fd = new FormData();
     const mime = blob.type || 'audio/webm';
@@ -833,10 +838,14 @@ async function transcribeAudioWithBackend(blob) {
     fd.append('audio', blob, `voice.${ext}`);
     fd.append('lang', (document.getElementById('sttLangSelect')?.value || 'ky-KG').slice(0, 2));
     const res = await fetch(`${apiBase}/api/tuygun/stt`, { method: 'POST', body: fd, signal: controller.signal });
-    if (!res.ok) return '';
     const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      sttLastError = `STT ${res.status}: ${data?.error || 'ката'}`;
+      return '';
+    }
     return normalizeKyrgyzText(data.text || '');
-  } catch (_) {
+  } catch (err) {
+    sttLastError = err?.name === 'AbortError' ? 'STT таймаут' : 'STT байланыш катасы';
     return '';
   } finally {
     clearTimeout(timer);
@@ -854,19 +863,27 @@ async function startAudioCapture() {
       stream.getTracks().forEach(t => t.stop());
       const blob = new Blob(audioChunks, { type: mediaRecorder?.mimeType || 'audio/webm' });
       const liveEl = document.getElementById('voiceLiveStatus');
-      liveEl.textContent = 'Сервер аркылуу кыргызча таанылууда...';
+      liveEl.textContent = 'Сервер аркылуу үн таанылууда...';
       const serverText = await transcribeAudioWithBackend(blob);
-      const candidate = serverText || normalizeKyrgyzText(pttDraftText);
+      const fallbackText = normalizeKyrgyzText(pttDraftText);
       pttDraftText = '';
-      if (candidate && !isNoiseTranscript(candidate)) {
-        liveEl.textContent = `Таанылды: «${candidate}»`;
-        handleCommand(candidate, true);
-      } else {
-        liveEl.textContent = 'Үн так таанылган жок. Кайра аракет кылыңыз.';
+
+      if (serverText && !isNoiseTranscript(serverText)) {
+        liveEl.textContent = `Таанылды (STT): «${serverText}»`;
+        handleCommand(serverText, true);
+        return;
       }
+      if (fallbackText && !isNoiseTranscript(fallbackText)) {
+        liveEl.textContent = `Таанылды (браузер): «${fallbackText}»`;
+        handleCommand(fallbackText, true);
+        return;
+      }
+      liveEl.textContent = `Үн таанылган жок (${sttLastError || 'микрофонду текшериңиз'}).`;
     };
     mediaRecorder.start();
-  } catch (_) {}
+  } catch (err) {
+    document.getElementById('voiceLiveStatus').textContent = `Микрофон уруксаты жок: ${err?.message || 'ката'}`;
+  }
 }
 function stopAudioCapture() { if (mediaRecorder && mediaRecorder.state !== 'inactive') { try { mediaRecorder.stop(); } catch (_) {} } }
 function onSttLangChange(val) { localStorage.setItem('tuygun_stt_lang', val); nativeRecognition = null; if (nativeListeningWanted && !isSpeakingNow) startNativeRecognitionIfWanted(); }
@@ -936,7 +953,10 @@ function createNativeRecognition() {
   };
 
   rec.onerror = (e) => {
-    if (e?.error === 'not-allowed' || e?.error === 'service-not-allowed') nativeListeningWanted = false;
+    if (e?.error === 'not-allowed' || e?.error === 'service-not-allowed') {
+      nativeListeningWanted = false;
+      document.getElementById('voiceLiveStatus').textContent = 'Браузер микрофонго уруксат берген жок.';
+    }
   };
   rec.onend = () => {
     if (isPttHolding) return;
