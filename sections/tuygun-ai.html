@@ -229,14 +229,14 @@
     <div class="card" id="adminKeysCard" style="max-width:760px;display:none">
       <div class="card-title"><i class="fa-solid fa-shield-halved"></i> Админ жөндөөлөрү (Негизги &amp; Резервдик сервер)</div>
       <div class="warn-box">
-        Коопсуздук үчүн API ачкычтар браузерде эмес, серверде сакталат. Негизги сервердин лимити түгөнсө же ката берсе, система автоматтык түрдө резервдик серверге которулат.
+        API ачкычтар браузерде эмес, бэкенд серверде сакталат. Бул жерге ChatGPT/MCP шилтемесин эмес, <code>/api/tuygun/chat</code> жана <code>/api/tuygun/stt</code> иштеген резервдик сервердин URL'ин (мисалы, <code>https://tuygun-backup.onrender.com</code>) жана кааласаңыз TTS прокси URL'ин (<code>https://.../api/tuygun/tts</code>) жазыңыз.
       </div>
       <label for="adminApiBase">Негизги бэкенд сервер (Render URL)</label>
       <input id="adminApiBase" type="url" placeholder="https://tuygun-backend.onrender.com">
       <label for="adminFallbackApiBase">Резервдик бэкенд сервер (Failover URL)</label>
       <input id="adminFallbackApiBase" type="url" placeholder="https://tuygun-backup.onrender.com">
-      <label for="adminFallbackTtsUrl">Кошумча TTS прокси URL (милдеттүү эмес)</label>
-      <input id="adminFallbackTtsUrl" type="url" placeholder="https://.../api/tuygun/tts">
+      <label for="adminFallbackTtsUrl">Сервердик TTS прокси URL (ElevenLabs / милдеттүү эмес)</label>
+      <input id="adminFallbackTtsUrl" type="url" placeholder="https://tuygun-backend.onrender.com/api/tuygun/tts">
       <div class="btn-row">
         <button class="btn ok" type="button" onclick="saveAdminKeys()"><i class="fa-solid fa-floppy-disk"></i> Firebase'ге сактоо</button>
         <button class="btn ghost" type="button" onclick="lockAdminPanel()"><i class="fa-solid fa-lock"></i> Блоктоо</button>
@@ -315,6 +315,7 @@ let autoSendTimer = null, autoSpeechBuffer = '', wakeActiveUntil = 0;
 let mediaRecorder = null, audioChunks = [], lastBotReply = '';
 let sttLastError = '';
 let fallbackAudioEl = null;
+let fallbackAudioUrl = '';
 
 const normalizeEmail = (val) => String(val || '').replace(/[\u200B-\u200D\uFEFF]/g, '').trim().toLowerCase();
 const isDeleteIntent = (text) => /(өчүр|жоюу|жок кыл|удалит|delete|remove|drop)\b/i.test(String(text || ''));
@@ -371,9 +372,18 @@ function matchSectionFuzzy(rawText) {
   return allSections.find(sec => (sec.keywords || []).some(k => s.includes(k.toLowerCase()))) || null;
 }
 function getCfg() { try { return JSON.parse(localStorage.getItem(CFG_KEY) || '{}'); } catch (_) { return {}; } }
-function getPrimaryApiBase() { return (getCfg().apiBase || publicApiBase || '').trim().replace(/\/+$/, ''); }
-function getFallbackApiBase() { return (getCfg().fallbackApiBase || publicFallbackApiBase || '').trim().replace(/\/+$/, ''); }
-function getFallbackTtsUrl() { return (getCfg().fallbackTtsUrl || publicFallbackTtsUrl || '').trim(); }
+function sanitizeHttpUrl(raw) {
+  const val = String(raw || '').trim();
+  if (!val) return '';
+  try {
+    const parsed = new URL(val);
+    if (parsed.protocol === 'https:' || parsed.protocol === 'http:') return val.replace(/\/+$/, '');
+  } catch (_) {}
+  return '';
+}
+function getPrimaryApiBase() { return sanitizeHttpUrl(getCfg().apiBase || publicApiBase); }
+function getFallbackApiBase() { return sanitizeHttpUrl(getCfg().fallbackApiBase || publicFallbackApiBase); }
+function getFallbackTtsUrl() { return sanitizeHttpUrl(getCfg().fallbackTtsUrl || publicFallbackTtsUrl); }
 function getApiCandidates() {
   const primary = getPrimaryApiBase();
   const fallback = getFallbackApiBase();
@@ -472,9 +482,9 @@ async function initFirebase() {
       });
       const pubSnap = await fbDb.ref('tuygun_config_public').once('value');
       const pubVal = pubSnap.val() || {};
-      const val = String(pubVal.apiBase || '').trim().replace(/\/+$/, '');
-      const fVal = String(pubVal.fallbackApiBase || '').trim().replace(/\/+$/, '');
-      const tVal = String(pubVal.fallbackTtsUrl || '').trim();
+      const val = sanitizeHttpUrl(pubVal.apiBase);
+      const fVal = sanitizeHttpUrl(pubVal.fallbackApiBase);
+      const tVal = sanitizeHttpUrl(pubVal.fallbackTtsUrl);
       if (val) publicApiBase = val;
       if (fVal) publicFallbackApiBase = fVal;
       if (tVal) publicFallbackTtsUrl = tVal;
@@ -535,10 +545,9 @@ async function submitAdminPassword() {
     document.getElementById('stepEmailCard').style.display = 'none';
     document.getElementById('stepPasswordCard').style.display = 'none';
     document.getElementById('adminKeysCard').style.display = 'block';
-    const cfg = getCfg();
     document.getElementById('adminApiBase').value = getPrimaryApiBase();
     document.getElementById('adminFallbackApiBase').value = getFallbackApiBase();
-    document.getElementById('adminFallbackTtsUrl').value = cfg.fallbackTtsUrl || publicFallbackTtsUrl || '';
+    document.getElementById('adminFallbackTtsUrl').value = getFallbackTtsUrl();
   } catch (err) {
     if (['auth/network-request-failed', 'auth/too-many-requests'].includes(err?.code || '')) { msgEl.textContent = `Ката: ${err.code}`; return; }
     silentReturnToPrevTab();
@@ -547,9 +556,9 @@ async function submitAdminPassword() {
 function lockAdminPanel() { silentReturnToPrevTab(); }
 async function saveAdminKeys() {
   if (!adminUnlocked || normalizeEmail(currentUser?.email) !== normalizeEmail(ADMIN_EMAIL)) return;
-  const apiBase = document.getElementById('adminApiBase').value.trim().replace(/\/+$/, '');
-  const fallbackApiBase = document.getElementById('adminFallbackApiBase').value.trim().replace(/\/+$/, '');
-  const fallbackTtsUrl = document.getElementById('adminFallbackTtsUrl').value.trim();
+  const apiBase = sanitizeHttpUrl(document.getElementById('adminApiBase').value);
+  const fallbackApiBase = sanitizeHttpUrl(document.getElementById('adminFallbackApiBase').value);
+  const fallbackTtsUrl = sanitizeHttpUrl(document.getElementById('adminFallbackTtsUrl').value);
   const payload = { apiBase, fallbackApiBase, fallbackTtsUrl, updatedAt: new Date().toISOString() };
   localStorage.setItem(CFG_KEY, JSON.stringify({ ...getCfg(), ...payload }));
   publicApiBase = apiBase;
@@ -633,36 +642,55 @@ function toggleTtsMute() {
   if (ttsMuted) stopSpeaking();
   updateTtsButtonUI();
 }
+function releaseFallbackAudioUrl() {
+  if (fallbackAudioUrl) {
+    try { URL.revokeObjectURL(fallbackAudioUrl); } catch (_) {}
+    fallbackAudioUrl = '';
+  }
+}
 function stopSpeaking() {
   ttsQueue = [];
   isSpeakingNow = false;
   if (fallbackAudioEl) {
     try { fallbackAudioEl.pause(); fallbackAudioEl.currentTime = 0; } catch (_) {}
   }
+  releaseFallbackAudioUrl();
   if ('speechSynthesis' in window) {
     try { window.speechSynthesis.cancel(); } catch (_) {}
   }
 }
-async function speakViaFallbackProxy(text) {
-  const url = getFallbackTtsUrl();
-  if (!url) return false;
-  try {
-    const res = await fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ text, lang: 'ky' })
-    });
-    if (!res.ok) return false;
-    const blob = await res.blob();
-    if (!blob || blob.size < 400) return false;
-    const objUrl = URL.createObjectURL(blob);
-    if (!fallbackAudioEl) fallbackAudioEl = new Audio();
-    fallbackAudioEl.src = objUrl;
-    await fallbackAudioEl.play();
-    return true;
-  } catch (_) {
-    return false;
+async function speakViaServerProxy(text) {
+  const candidates = [];
+  const customTts = getFallbackTtsUrl();
+  if (customTts) candidates.push(customTts);
+  for (const r of getApiCandidates()) candidates.push(`${r.base}/api/tuygun/tts`);
+
+  for (const url of candidates) {
+    try {
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text: text.slice(0, 600), lang: 'ky' })
+      });
+      if (!res.ok) continue;
+      const blob = await res.blob();
+      if (!blob || blob.size < 400) continue;
+      releaseFallbackAudioUrl();
+      fallbackAudioUrl = URL.createObjectURL(blob);
+      if (!fallbackAudioEl) fallbackAudioEl = new Audio();
+      fallbackAudioEl.src = fallbackAudioUrl;
+      await new Promise((resolve, reject) => {
+        fallbackAudioEl.onended = resolve;
+        fallbackAudioEl.onerror = reject;
+        fallbackAudioEl.play().catch(reject);
+      });
+      releaseFallbackAudioUrl();
+      return true;
+    } catch (_) {
+      releaseFallbackAudioUrl();
+    }
   }
+  return false;
 }
 function speakNextChunk() {
   if (!('speechSynthesis' in window)) { isSpeakingNow = false; return; }
@@ -697,6 +725,17 @@ async function speakText(text, force = false) {
   isSpeakingNow = true;
   stopNativeRecognition();
 
+  // 1) Сервердик TTS (ElevenLabs прокси) орнотулган болсо, алгач ошону колдонот
+  if (getFallbackTtsUrl()) {
+    const usedProxy = await speakViaServerProxy(cleaned);
+    if (usedProxy) {
+      isSpeakingNow = false;
+      if (nativeListeningWanted) startNativeRecognitionIfWanted();
+      return;
+    }
+  }
+
+  // 2) Браузердин жоон эркек үнү
   if ('speechSynthesis' in window && (window.speechSynthesis.getVoices?.() || []).length > 0) {
     const parts = [];
     let buf = '';
@@ -713,9 +752,11 @@ async function speakText(text, force = false) {
     speakNextChunk();
     return;
   }
-  const usedProxy = await speakViaFallbackProxy(cleaned);
+
+  // 3) Акыркы резерв: сервердик TTS прокси
+  await speakViaServerProxy(cleaned);
   isSpeakingNow = false;
-  if (!usedProxy && nativeListeningWanted) startNativeRecognitionIfWanted();
+  if (nativeListeningWanted) startNativeRecognitionIfWanted();
 }
 
 function getChatHistoryForApi() {
