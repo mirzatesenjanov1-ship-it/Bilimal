@@ -21,8 +21,15 @@ app.use(cors({
 }));
 app.use(express.json({ limit: '2mb' }));
 
-app.get('/health', (_req, res) => res.json({ ok: true }));
+app.get('/health', (_req, res) => {
+  res.json({
+    ok: true,
+    geminiConfigured: Boolean(GEMINI_API_KEY),
+    openaiConfigured: Boolean(OPENAI_API_KEY)
+  });
+});
 
+// Үн таануудан (STT) келген бурмаланган сөздөрдү оңдоо
 const STT_FIXES = [
   [/\bduygu\b/gi, 'Туйгун'],
   [/\bтойгун\b/gi, 'Туйгун'],
@@ -60,6 +67,7 @@ function cleanSpeechSafeText(raw) {
 
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 
+// 1) КЫРГЫЗЧА ҮН ТААНУУ (OPENAI WHISPER)
 app.post('/api/tuygun/stt', upload.single('audio'), async (req, res) => {
   try {
     if (!req.file) return res.status(400).json({ error: 'Аудио файл келген жок' });
@@ -72,12 +80,19 @@ app.post('/api/tuygun/stt', upload.single('audio'), async (req, res) => {
     const form = new FormData();
     form.append('file', new Blob([req.file.buffer], { type: mime }), `voice.${ext}`);
     form.append('model', 'whisper-1');
-    form.append('language', lang.startsWith('ru') ? 'ru' : 'kk');
+
+    // Эгер орусча тандалса гана 'ru' коёбуз; кыргызчага 'kk' койбой, авто-таануу + так prompt беребиз
+    if (lang.startsWith('ru')) {
+      form.append('language', 'ru');
+    } else if (lang.startsWith('en')) {
+      form.append('language', 'en');
+    }
+
     form.append(
       'prompt',
       lang.startsWith('ru')
-        ? 'Вопрос учителя физики и астрофизики на русском языке: интерференция, дифракция, 3С+1Е.'
-        : 'Кыргыз тилинде гана сүйлөгөн физика мугалими: чексиз такта, 3С+1Е сабак планы, тест түзүү, интерференция, дифракция, буга чейин эмне кылдым.'
+        ? 'Вопрос учителя физики и астрофизики на русском языке: интерференция, дифракция, 3С+1Е, чексиз такта.'
+        : 'Кыргыз тилинде сүйлөгөн физика мугалими: салам Туйгун, чексиз тактаны ач, 3С+1Е сабак планы, тест түз, лабораториялык иштер, интерференция, дифракция, заттын касиеттери, буга чейин эмне кылдым эле, тарыхымды айтып бер, электрондук китептер.'
     );
 
     const r = await fetch('https://api.openai.com/v1/audio/transcriptions', {
@@ -100,7 +115,8 @@ app.post('/api/tuygun/stt', upload.single('audio'), async (req, res) => {
   }
 });
 
-async function callGeminiOnce(model, apiKey, systemPrompt, contents, apiVersion = 'v1beta', timeoutMs = 45000) {
+// 2) GEMINI ЧАКЫРУУ
+async function callGeminiOnce(model, apiKey, systemPrompt, contents, apiVersion = 'v1beta', timeoutMs = 20000) {
   const url = `https://generativelanguage.googleapis.com/${apiVersion}/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
@@ -125,46 +141,43 @@ async function callGeminiOnce(model, apiKey, systemPrompt, contents, apiVersion 
   }
 }
 
-async function callGeminiWithRetry(model, apiKey, systemPrompt, contents, apiVersion = 'v1beta') {
-  let last = null;
-  for (let attempt = 0; attempt < 2; attempt++) {
-    try {
-      const res = await callGeminiOnce(model, apiKey, systemPrompt, contents, apiVersion, 45000);
-      last = res;
-      if (res.ok) return res;
-      if (res.status === 503 || res.status === 429 || res.status >= 500) {
-        await sleep(900 * (attempt + 1));
-        continue;
-      }
-      return res;
-    } catch (err) {
-      last = {
-        ok: false,
-        status: err?.name === 'AbortError' ? 504 : 500,
-        rawText: err?.name === 'AbortError' ? 'Request timeout' : (err?.message || String(err))
-      };
-      await sleep(900 * (attempt + 1));
-    }
-  }
-  return last;
-}
+// 3) CHATGPT (OPENAI) РЕЗЕРВДИК ЧАКЫРУУ
+async function callOpenAI(model, apiKey, systemPrompt, history, message, timeoutMs = 30000) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
 
-let cachedModels = { list: [], expiresAt: 0 };
+  const messages = [
+    { role: 'system', content: systemPrompt },
+    ...history
+      .filter(m => m && (m.role === 'user' || m.role === 'bot') && m.text)
+      .map(m => ({
+        role: m.role === 'user' ? 'user' : 'assistant',
+        content: String(m.text).slice(0, 1200)
+      })),
+    { role: 'user', content: message }
+  ];
 
-async function listAvailableModels(apiKey) {
-  const now = Date.now();
-  if (cachedModels.list.length && now < cachedModels.expiresAt) return cachedModels.list;
   try {
-    const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(apiKey)}`);
-    if (!r.ok) return [];
-    const data = await r.json();
-    const list = (data.models || [])
-      .filter(m => (m.supportedGenerationMethods || []).includes('generateContent'))
-      .map(m => m.name.replace(/^models\//, ''));
-    cachedModels = { list, expiresAt: now + 10 * 60 * 1000 };
-    return list;
-  } catch {
-    return [];
+    const r = await fetch('https://api.openai.com/v1/chat/completions', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${apiKey}`
+      },
+      signal: controller.signal,
+      body: JSON.stringify({
+        model,
+        messages,
+        temperature: 0.4,
+        max_tokens: 1400
+      })
+    });
+    const rawText = await r.text();
+    let data = null;
+    try { data = JSON.parse(rawText); } catch {}
+    return { ok: r.ok, status: r.status, data, rawText };
+  } finally {
+    clearTimeout(timer);
   }
 }
 
@@ -177,8 +190,8 @@ app.post('/api/tuygun/chat', async (req, res) => {
       return res.json({ reply: 'Коопсуздук эрежеси боюнча өчүрүү буйруктары аткарылбайт.' });
     }
 
-    if (!GEMINI_API_KEY) {
-      return res.status(500).json({ error: 'GEMINI_API_KEY коюлган эмес' });
+    if (!GEMINI_API_KEY && !OPENAI_API_KEY) {
+      return res.status(500).json({ error: 'GEMINI_API_KEY да, OPENAI_API_KEY да коюлган эмес' });
     }
 
     const sectionsText = Array.isArray(req.body?.sections)
@@ -194,15 +207,17 @@ app.post('/api/tuygun/chat', async (req, res) => {
       : '';
 
     const systemPrompt =
-      'Сен BiliMal платформасындагы Туйгун ЖИ — адамдардай табигый, так, кыргызча сүйлөшкөн жеке жардамчысың. ' +
-      'Жоопту АР ДАЙЫМ таза кыргыз тилинде бер (суроо орусча же бурмаланган угулса да, кыргызча маанисин түшүнүп кыргызча жооп бер). ' +
+      'Сен BiliMal платформасындагы Туйгун ЖИ — адамдардай табигый, жылуу, так, кыргызча сүйлөшкөн жеке жардамчысың. ' +
+      'Жоопту АР ДАЙЫМ таза кыргыз тилинде бер. ' +
+      'Үн таануудан (STT) орусча же түркчө аралаш, бурмаланган сөздөр келсе (мисалы: "фцайа", "Таиланд", "Азреля масштады"), сөзмө-сөз кабыл алба — мурунку маектин контекстине жана физика/сабак/сайт башкаруу темасына карап эң жакын маанисин түшүнүп жооп бер. ' +
+      'Эгер такыр түшүнүксүз болсо, сылык түрдө кыргызча кыска тактоочу суроо бер. ' +
       'Эгер колдонуучу "буга чейин эмне кылдым эле", "эмнелерди сурадым", "тарыхымды айт" десе, төмөнкү аракеттер жана маек тарыхына таянып так тизмелеп бер. ' +
       '3С+1Е жана 5E сабак пландарын, тесттерди түзө аласың. ' +
       'Жылдызча (**), код блоктору, URL жана /sections/... жолдорун жазба.\n' +
       (activityText ? activityText + '\n' : '') +
       (sectionsText ? `Жеткиликтүү бөлүмдөр:\n${sectionsText}` : '');
 
-    const contents = [
+    const geminiContents = [
       ...history
         .filter(m => m && (m.role === 'user' || m.role === 'bot') && m.text)
         .map(m => ({
@@ -212,40 +227,72 @@ app.post('/api/tuygun/chat', async (req, res) => {
       { role: 'user', parts: [{ text: message }] }
     ];
 
-    const candidates = [
-      { version: 'v1beta', model: 'gemini-2.5-flash-lite' },
-      { version: 'v1beta', model: 'gemini-2.5-flash' },
-      { version: 'v1beta', model: 'gemini-2.0-flash-lite' },
-      { version: 'v1beta', model: 'gemini-2.0-flash' }
-    ];
-
     let lastResult = null;
-    for (const item of candidates) {
-      const result = await callGeminiWithRetry(item.model, GEMINI_API_KEY, systemPrompt, contents, item.version);
-      lastResult = { ...item, ...result };
-      if (result.ok) {
-        const rawReply = (result.data?.candidates?.[0]?.content?.parts || []).map(p => p.text || '').join('').trim();
-        return res.json({ reply: cleanSpeechSafeText(rawReply) || 'Жооп табылган жок.', model: item.model });
+
+    // 1-ЭТАП: Gemini аракети (429 келсе дароо ChatGPT'ге өтөт)
+    if (GEMINI_API_KEY) {
+      const geminiModels = ['gemini-2.5-flash-lite', 'gemini-2.5-flash', 'gemini-2.0-flash'];
+      for (const model of geminiModels) {
+        try {
+          const result = await callGeminiOnce(model, GEMINI_API_KEY, systemPrompt, geminiContents, 'v1beta', 20000);
+          lastResult = { provider: 'gemini', model, ...result };
+
+          if (result.ok) {
+            const rawReply = (result.data?.candidates?.[0]?.content?.parts || [])
+              .map(p => p.text || '')
+              .join('')
+              .trim();
+            return res.json({
+              reply: cleanSpeechSafeText(rawReply) || 'Жооп табылган жок.',
+              provider: 'gemini',
+              model
+            });
+          }
+
+          console.error('GEMINI_FAIL:', model, result.status, String(result.rawText || '').slice(0, 250));
+
+          // 429 — квота/лимит бүттү, башка Gemini моделдерин сурап убакыт коротпой ChatGPT'ге өтөбүз
+          if (result.status === 429) {
+            break;
+          }
+          if (result.status === 503 || result.status === 504) {
+            await sleep(400);
+          }
+        } catch (err) {
+          console.error('GEMINI_ERR:', model, err?.message || err);
+          lastResult = { provider: 'gemini', model, ok: false, status: 504, rawText: err?.message || 'Timeout' };
+        }
       }
-      console.error('GEMINI_MODEL_FAIL:', item.version, item.model, result.status, String(result.rawText || '').slice(0, 300));
     }
 
-    const available = await listAvailableModels(GEMINI_API_KEY);
-    const dynamicFallback =
-      available.find(m => /flash/i.test(m) && !/(tts|image|audio|preview|embedding|vision)/i.test(m)) ||
-      available.find(m => /gemini/i.test(m) && !/(tts|image|audio|embedding)/i.test(m));
+    // 2-ЭТАП: АВТОМАТТЫК CHATGPT (OPENAI) КОТОРУУ
+    if (OPENAI_API_KEY) {
+      const openaiModels = ['gpt-4o-mini', 'gpt-4o'];
+      for (const model of openaiModels) {
+        try {
+          const result = await callOpenAI(model, OPENAI_API_KEY, systemPrompt, history, message, 30000);
+          lastResult = { provider: 'openai', model, ...result };
 
-    if (dynamicFallback) {
-      const result = await callGeminiWithRetry(dynamicFallback, GEMINI_API_KEY, systemPrompt, contents, 'v1beta');
-      if (result.ok) {
-        const rawReply = (result.data?.candidates?.[0]?.content?.parts || []).map(p => p.text || '').join('').trim();
-        return res.json({ reply: cleanSpeechSafeText(rawReply) || 'Жооп табылган жок.', model: dynamicFallback });
+          if (result.ok) {
+            const rawReply = result.data?.choices?.[0]?.message?.content?.trim() || '';
+            return res.json({
+              reply: cleanSpeechSafeText(rawReply) || 'Жооп табылган жок.',
+              provider: 'openai',
+              model,
+              fallback: true
+            });
+          }
+          console.error('OPENAI_FAIL:', model, result.status, String(result.rawText || '').slice(0, 250));
+        } catch (err) {
+          console.error('OPENAI_ERR:', model, err?.message || err);
+          lastResult = { provider: 'openai', model, ok: false, status: 504, rawText: err?.message || 'Timeout' };
+        }
       }
-      lastResult = { version: 'v1beta', model: dynamicFallback, ...result };
     }
 
     return res.status(lastResult?.status || 502).json({
-      error: 'Gemini катасы',
+      error: 'ИИ серверлери убактылуу жооп берген жок',
+      provider: lastResult?.provider,
       model: lastResult?.model,
       status: lastResult?.status,
       details: lastResult?.data?.error?.message || String(lastResult?.rawText || '').slice(0, 300) || 'Белгисиз ката'
