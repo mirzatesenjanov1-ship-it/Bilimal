@@ -135,7 +135,7 @@
         <div class="chat-box" id="chatBox">
           <div class="msg bot">
             <small>Туйгун ЖИ</small>
-            Салам! Мени үн менен ойготуу үчүн «Туйгун» деп кайрылыңыз (мисалы: «Туйгун, 9-класс оптика боюнча сабак планын түз»). Ал эми чаттан түз эле жаза берсеңиз болот.
+            Салам! Мени үн менен ойготуу үчүн «Туйгун» деп кайрылыңыз (мисалы: «Туйгун, 9-класс оптика боюнча сабак планын түз») же «Бас-сүйлө» баскычын кармап сүйлөңүз.
           </div>
         </div>
         <div class="input-row">
@@ -252,8 +252,8 @@ const CHAT_HISTORY_KEY = 'tuygun_chat_history_v1';
 const ACTIVITY_LOG_KEY = 'tuygun_activity_log_v1';
 const TTS_MUTE_KEY = 'tuygun_tts_muted_v1';
 const DAILY_QUOTA = 50;
-const AUTO_SEND_DELAY_MS = 1800; // Мугалим сүйлөп бүткөндөн кийин 1.8 сек күтөт
-const WAKE_ACTIVE_WINDOW_MS = 15000; // «Туйгун» дегенден кийин 15 сек бою буйрукту күтөт
+const AUTO_SEND_DELAY_MS = 1800;
+const WAKE_ACTIVE_WINDOW_MS = 15000;
 
 const DEFAULT_FIREBASE_CONFIG = {
   apiKey: 'AIzaSyAsRjj_5VoQwZA7hSBWhkQ58UvUnct-b28',
@@ -278,9 +278,7 @@ const BASE_VIP_SECTIONS = [
   { id: 'dashboard', title: 'Жеке кабинет', url: '/dashboard.html', vip: true, keywords: ['кабинет', 'dashboard', 'башкы'] }
 ];
 const KYRGYZ_FIXES = [
-  [/\bduygu\b/gi, 'Туйгун'],
-  [/\bтойгун\b/gi, 'Туйгун'],
-  [/\bтүйгүн\b/gi, 'Туйгун'],
+  [/\b(duygu|тойгун|түйгүн|туйкун|туйкум)\b/gi, 'Туйгун'],
   [/\bboyunca\b/gi, 'боюнча'],
   [/\bhaydi\b/gi, 'айтып бер'],
   [/\bgölündü\b/gi, 'жөнүндө'],
@@ -302,7 +300,7 @@ let publicApiBase = '';
 let fbAuth = null, fbDb = null, fbInitPromise = null, currentUser = null;
 let lastPublicTab = 'assistant', emailStepPassed = false, adminUnlocked = false;
 let isSpeakingNow = false, isSendingMsg = false;
-let ttsMuted = localStorage.getItem(TTS_MUTE_KEY) === '1'; // Демейкиде үн коштоо ON
+let ttsMuted = localStorage.getItem(TTS_MUTE_KEY) === '1';
 let ttsQueue = [];
 let nativeRecognition = null, nativeListeningWanted = false;
 let isPttHolding = false, pttDraftText = '', lastVoiceTranscript = '', lastVoiceAt = 0;
@@ -317,6 +315,10 @@ const isReadCommand = (text) => {
   return /^(окуп бер|кайра окуп бер|үн менен оку|ушуну окуп бер|окучу|оку\b)/i.test(s);
 };
 const isHistoryCommand = (text) => /(буга чейин эмне кылдым|эмнелерди сурадым|тарыхым|акыркы аракет)/i.test(String(text || ''));
+const isNoiseTranscript = (text) => {
+  const t = String(text || '').trim().toLowerCase();
+  return !t || /^(фуайп+|фцацйа+|а+у+м+|хм+|ээ+)$/i.test(t);
+};
 const quotaKey = () => 'tuygun_quota_' + new Date().toISOString().slice(0, 10);
 const getQuotaUsed = () => Number(localStorage.getItem(quotaKey()) || '0');
 const consumeQuota = () => { localStorage.setItem(quotaKey(), String(getQuotaUsed() + 1)); updateQuotaUI(); };
@@ -329,20 +331,15 @@ function getMemoryKey() {
   const uid = currentUser?.uid || 'guest';
   return `tuygun_memory/${uid}`;
 }
-
 function getActivityLog() {
   try { return JSON.parse(localStorage.getItem(ACTIVITY_LOG_KEY) || '[]'); } catch (_) { return []; }
 }
-
 function recordActivity(type, detail) {
   const entry = { type, detail: String(detail || '').slice(0, 200), time: new Date().toLocaleTimeString('ky-KG', { hour: '2-digit', minute: '2-digit' }) };
   const list = [...getActivityLog(), entry].slice(-30);
   try { localStorage.setItem(ACTIVITY_LOG_KEY, JSON.stringify(list)); } catch (_) {}
-  if (fbDb) {
-    fbDb.ref(`${getMemoryKey()}/activity`).push(entry).catch(() => {});
-  }
+  if (fbDb) fbDb.ref(`${getMemoryKey()}/activity`).push(entry).catch(() => {});
 }
-
 function normalizeKyrgyzText(raw) {
   let text = String(raw || '').replace(/\s+/g, ' ').trim();
   for (const [re, replacement] of KYRGYZ_FIXES) text = text.replace(re, replacement);
@@ -360,21 +357,14 @@ function matchSectionFuzzy(rawText) {
 function getCfg() { try { return JSON.parse(localStorage.getItem(CFG_KEY) || '{}'); } catch (_) { return {}; } }
 function getEffectiveApiBase() { return (getCfg().apiBase || publicApiBase || '').trim().replace(/\/+$/, ''); }
 
-// «Туйгун» ойготуу сөзүн текшерүү жана тазалоо
 function extractWakeCommand(rawText) {
   const text = normalizeKyrgyzText(rawText);
-  const wakeRe = /\b(туйгун|тойгун|түйгүн|duygu)\b/i;
-  const hasWake = wakeRe.test(text);
-
-  if (hasWake) {
-    const cleaned = text.replace(/^(салам|эй|оо|алло)?[\s,.-]*(туйгун|тойгун|түйгүн|duygu)[\s,.:!-]*/i, '').trim();
+  const wakeRe = /\b(туйгун|тойгун|түйгүн|туйкун|туйкум|duygu)\b/i;
+  if (wakeRe.test(text)) {
+    const cleaned = text.replace(/^(салам|эй|оо|алло)?[\s,.-]*(туйгун|тойгун|түйгүн|туйкун|туйкум|duygu)[\s,.:!-]*/i, '').trim();
     return { triggered: true, command: cleaned };
   }
-
-  if (Date.now() < wakeActiveUntil) {
-    return { triggered: true, command: text };
-  }
-
+  if (Date.now() < wakeActiveUntil) return { triggered: true, command: text };
   return { triggered: false, command: '' };
 }
 
@@ -471,7 +461,6 @@ async function syncHistoryFromFirebase() {
     }
   } catch (_) {}
 }
-
 async function loadConfigFromFirebase() {
   if (!fbDb) return;
   try {
@@ -483,7 +472,6 @@ async function loadConfigFromFirebase() {
     }
   } catch (_) {}
 }
-
 function resetAdminInputs() {
   document.getElementById('adminEmailInput').value = '';
   document.getElementById('adminPasswordInput').value = '';
@@ -555,17 +543,17 @@ window.switchTab = function switchTab(name) {
   }
 };
 
+// TTS тазалоо — «кириллица горизонтальная» жана бөтөн белгилерди чыпкалайт
 function cleanTextForSpeech(raw) {
   return String(raw || '')
     .replace(/https?:\/\/\S+/gi, ' ')
     .replace(/\/[a-zA-Z0-9._/-]+\.(html|js|css|json)/gi, ' ')
     .replace(/```[\s\S]*?```/g, ' ')
-    .replace(/[*_`#~•▪◦■□◆◇>-]+/g, ' ')
+    .replace(/кириллица\s+горизонтальная/gi, ' ')
+    .replace(/[^\p{L}\p{N}\s.,!?…:;()\-–—]/gu, ' ')
     .replace(/\s+/g, ' ')
     .trim();
 }
-
-// Жоон (эркек кишинин, терең) үн тандоо
 function pickBestMaleDeepVoice() {
   const voices = (window.speechSynthesis?.getVoices?.() || []).filter(v => v && v.lang);
   if (!voices.length) return null;
@@ -584,7 +572,6 @@ function pickBestMaleDeepVoice() {
   };
   return voices.slice().sort((a, b) => score(b) - score(a))[0];
 }
-
 function updateTtsButtonUI() {
   const btn = document.getElementById('ttsToggleBtn');
   if (!btn) return;
@@ -617,7 +604,6 @@ function speakNextChunk() {
     const voice = pickBestMaleDeepVoice();
     if (voice) { u.voice = voice; u.lang = voice.lang; }
     else u.lang = 'ru-RU';
-    // Жоон, салмактуу үн жөндөөлөрү
     u.pitch = 0.72;
     u.rate = 0.96;
     u.volume = 1.0;
@@ -657,7 +643,6 @@ function getChatHistoryForApi() {
     }))
     .filter(m => m.role === 'user' || m.role === 'bot');
 }
-
 function saveChatHistory() {
   const msgs = Array.from(document.querySelectorAll('#chatBox .msg')).slice(-30).map(el => ({
     role: el.classList.contains('user') ? 'user' : (el.classList.contains('err') ? 'err' : 'bot'),
@@ -743,9 +728,13 @@ async function fetchWithRetry(url, options, retries = 2) {
   throw lastErr || new Error('Failed to fetch');
 }
 
-async function handleCommand(raw) {
+async function handleCommand(raw, fromVoice = false) {
   const text = normalizeKyrgyzText(raw);
   if (!text) return;
+  if (fromVoice && isNoiseTranscript(text)) {
+    document.getElementById('voiceLiveStatus').textContent = 'Үн так таанылган жок. Кайра аракет кылыңыз.';
+    return;
+  }
   if (isSendingMsg) {
     document.getElementById('assistantInput').value = text;
     return;
@@ -761,12 +750,10 @@ async function handleCommand(raw) {
       if (!ttsMuted) speakText(deny, true);
       return;
     }
-
     if (isReadCommand(text) && lastBotReply) {
       speakText(lastBotReply, true);
       return;
     }
-
     const matched = matchSectionFuzzy(text);
     const hasContentRequest = /(жазып бер|түзүп бер|түз|презентация|слайд|сабактын план|план|конспект|тест|боюнча айтып бер|жөнүндө айтып бер|эмне бар)/i.test(text);
     const hasOpenVerb = /(кир|ач|өт|көрсөт|ачып|открой)/i.test(text);
@@ -775,27 +762,20 @@ async function handleCommand(raw) {
       navigateVip(matched.url, matched.title);
       return;
     }
-
     if (getQuotaUsed() >= DAILY_QUOTA) {
       addMessage('Бүгүнкү лимит түгөндү (00:00дө жаңыланат).', 'err');
       return;
     }
-
     const apiBase = getEffectiveApiBase();
     if (!apiBase) {
       addMessage(buildLocalFallbackReply(text), 'bot');
       return;
     }
-
     if (matched && hasContentRequest) {
       sessionStorage.setItem('tuygun_pending_task', JSON.stringify({
-        section: matched.title,
-        url: matched.url,
-        prompt: text,
-        at: Date.now()
+        section: matched.title, url: matched.url, prompt: text, at: Date.now()
       }));
     }
-
     const promptForApi = (matched && hasContentRequest)
       ? `[Бөлүм: ${matched.title}] Мугалимдин толук буйругу: ${text}. Ушул бөлүмгө ылайык так, даяр материалды (план/презентация/тест/маалымат) кыргызча толук жазып бер.`
       : text;
@@ -813,10 +793,7 @@ async function handleCommand(raw) {
     }, 2);
 
     const data = await res.json().catch(() => ({}));
-    if (!res.ok) {
-      const detail = data?.details || data?.error || `HTTP ${res.status}`;
-      throw new Error(`HTTP ${res.status} (${detail})`);
-    }
+    if (!res.ok) throw new Error(`HTTP ${res.status} (${data?.details || data?.error || 'Ката'})`);
 
     const filtered = filterAiResponse(data.reply || data.text || 'Жооп алынды.');
     consumeQuota();
@@ -824,10 +801,7 @@ async function handleCommand(raw) {
     recordActivity('жооп', filtered.slice(0, 140));
     updateBridgeStatus();
 
-    if (matched && hasContentRequest) {
-      addMessage(`Кийинки кадам: ${matched.url}`, 'bot', false);
-    }
-
+    if (matched && hasContentRequest) addMessage(`Кийинки кадам: ${matched.url}`, 'bot', false);
     if (!ttsMuted || isHistoryCommand(text)) speakText(filtered, true);
   } catch (err) {
     addMessage(buildLocalFallbackReply(text), 'bot');
@@ -844,15 +818,14 @@ function sendAssistantMessage() {
   const input = document.getElementById('assistantInput');
   const val = input.value;
   input.value = '';
-  handleCommand(val);
+  handleCommand(val, false);
 }
 
-// 20 сек таймаут — «Сервер аркылуу кыргызча таанылууда...» деп катып калбайт
 async function transcribeAudioWithBackend(blob) {
   const apiBase = getEffectiveApiBase();
   if (!apiBase || !blob || blob.size < 1200) return '';
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 20000);
+  const timer = setTimeout(() => controller.abort(), 18000);
   try {
     const fd = new FormData();
     const mime = blob.type || 'audio/webm';
@@ -883,11 +856,11 @@ async function startAudioCapture() {
       const liveEl = document.getElementById('voiceLiveStatus');
       liveEl.textContent = 'Сервер аркылуу кыргызча таанылууда...';
       const serverText = await transcribeAudioWithBackend(blob);
-      const finalText = serverText || normalizeKyrgyzText(pttDraftText);
+      const candidate = serverText || normalizeKyrgyzText(pttDraftText);
       pttDraftText = '';
-      if (finalText) {
-        liveEl.textContent = `Таанылды: «${finalText}»`;
-        handleCommand(finalText);
+      if (candidate && !isNoiseTranscript(candidate)) {
+        liveEl.textContent = `Таанылды: «${candidate}»`;
+        handleCommand(candidate, true);
       } else {
         liveEl.textContent = 'Үн так таанылган жок. Кайра аракет кылыңыз.';
       }
@@ -936,17 +909,14 @@ function createNativeRecognition() {
       autoSendTimer = setTimeout(() => {
         const readyRaw = normalizeKyrgyzText(autoSpeechBuffer || preview);
         autoSpeechBuffer = '';
-        if (!readyRaw) return;
+        if (!readyRaw || isNoiseTranscript(readyRaw)) return;
 
-        // «Туйгун» ойготуу сөзүн текшерүү
         const wake = extractWakeCommand(readyRaw);
         if (!wake.triggered) {
           document.getElementById('voiceLiveStatus').textContent = 'Күтүп жатам — «Туйгун» деп чакырыңыз.';
           return;
         }
-
         if (!wake.command) {
-          // Жөн гана «Туйгун» дегенде ойгонуп, кийинки сөзүн 15 сек күтөт
           wakeActiveUntil = Date.now() + WAKE_ACTIVE_WINDOW_MS;
           const greet = 'Ооба, угуп жатам. Эмне жардам керек?';
           addMessage(greet, 'bot');
@@ -954,31 +924,23 @@ function createNativeRecognition() {
           document.getElementById('voiceLiveStatus').textContent = 'Ойгондум! Эми буйругуңузду айтыңыз...';
           return;
         }
-
         wakeActiveUntil = 0;
         if (wake.command !== lastVoiceTranscript || Date.now() - lastVoiceAt > 2500) {
           lastVoiceTranscript = wake.command;
           lastVoiceAt = Date.now();
-          document.getElementById('assistantInput').value = '';
           document.getElementById('voiceLiveStatus').textContent = `Жөнөтүлдү: «${wake.command}»`;
-          handleCommand(wake.command);
+          handleCommand(wake.command, true);
         }
       }, AUTO_SEND_DELAY_MS);
     }
   };
 
   rec.onerror = (e) => {
-    if (e?.error === 'not-allowed' || e?.error === 'service-not-allowed') {
-      nativeListeningWanted = false;
-      return;
-    }
+    if (e?.error === 'not-allowed' || e?.error === 'service-not-allowed') nativeListeningWanted = false;
   };
-
   rec.onend = () => {
     if (isPttHolding) return;
-    if (nativeListeningWanted && !isSpeakingNow) {
-      setTimeout(() => startNativeRecognitionIfWanted(), 350);
-    }
+    if (nativeListeningWanted && !isSpeakingNow) setTimeout(() => startNativeRecognitionIfWanted(), 350);
   };
   return rec;
 }
@@ -1009,8 +971,7 @@ function toggleTuygunVoice() {
     sessionStorage.setItem('tuygun_awake', '0');
     nativeListeningWanted = false;
     if (autoSendTimer) { clearTimeout(autoSendTimer); autoSendTimer = null; }
-    autoSpeechBuffer = '';
-    wakeActiveUntil = 0;
+    autoSpeechBuffer = ''; wakeActiveUntil = 0;
     stopNativeRecognition(); stopAudioCapture(); stopSpeaking(); setVoiceUI(false);
   } else {
     sessionStorage.setItem('tuygun_awake', '1');
@@ -1048,7 +1009,10 @@ function saveEditProject() {
 
 window.addEventListener('DOMContentLoaded', async () => {
   renderSectionsList(); restoreChatHistory(); updateQuotaUI(); updateTtsButtonUI();
-  if ('speechSynthesis' in window) window.speechSynthesis.getVoices();
+  if ('speechSynthesis' in window) {
+    window.speechSynthesis.getVoices();
+    window.speechSynthesis.onvoiceschanged = () => window.speechSynthesis.getVoices();
+  }
   const savedLang = localStorage.getItem('tuygun_stt_lang');
   if (savedLang) document.getElementById('sttLangSelect').value = savedLang;
   await initFirebase(); await syncCabinetSections(true); updateBridgeStatus();
