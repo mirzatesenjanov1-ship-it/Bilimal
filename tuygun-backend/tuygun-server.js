@@ -81,7 +81,6 @@ app.post('/api/tuygun/stt', upload.single('audio'), async (req, res) => {
     form.append('file', new Blob([req.file.buffer], { type: mime }), `voice.${ext}`);
     form.append('model', 'whisper-1');
 
-    // Эгер орусча тандалса гана 'ru' коёбуз; кыргызчага 'kk' койбой, авто-таануу + так prompt беребиз
     if (lang.startsWith('ru')) {
       form.append('language', 'ru');
     } else if (lang.startsWith('en')) {
@@ -92,7 +91,7 @@ app.post('/api/tuygun/stt', upload.single('audio'), async (req, res) => {
       'prompt',
       lang.startsWith('ru')
         ? 'Вопрос учителя физики и астрофизики на русском языке: интерференция, дифракция, 3С+1Е, чексиз такта.'
-        : 'Кыргыз тилинде сүйлөгөн физика мугалими: салам Туйгун, чексиз тактаны ач, 3С+1Е сабак планы, тест түз, лабораториялык иштер, интерференция, дифракция, заттын касиеттери, буга чейин эмне кылдым эле, тарыхымды айтып бер, электрондук китептер.'
+        : 'Кыргыз тилинде сүйлөгөн физика мугалими: салам Туйгун, чексиз тактаны ач, 3С+1Е сабак планы, презентация түз, тест түз, лабораториялык иштер, интерференция, дифракция, заттын касиеттери, буга чейин эмне кылдым эле, тарыхымды айтып бер, электрондук китептер, окуучулар/студенттер бөлүмү.'
     );
 
     const r = await fetch('https://api.openai.com/v1/audio/transcriptions', {
@@ -129,7 +128,7 @@ async function callGeminiOnce(model, apiKey, systemPrompt, contents, apiVersion 
       body: JSON.stringify({
         system_instruction: { parts: [{ text: systemPrompt }] },
         contents,
-        generationConfig: { temperature: 0.4, maxOutputTokens: 1400 }
+        generationConfig: { temperature: 0.4, maxOutputTokens: 1600 }
       })
     });
     const rawText = await r.text();
@@ -169,7 +168,7 @@ async function callOpenAI(model, apiKey, systemPrompt, history, message, timeout
         model,
         messages,
         temperature: 0.4,
-        max_tokens: 1400
+        max_tokens: 1600
       })
     });
     const rawText = await r.text();
@@ -209,10 +208,9 @@ app.post('/api/tuygun/chat', async (req, res) => {
     const systemPrompt =
       'Сен BiliMal платформасындагы Туйгун ЖИ — адамдардай табигый, жылуу, так, кыргызча сүйлөшкөн жеке жардамчысың. ' +
       'Жоопту АР ДАЙЫМ таза кыргыз тилинде бер. ' +
-      'Үн таануудан (STT) орусча же түркчө аралаш, бурмаланган сөздөр келсе (мисалы: "фцайа", "Таиланд", "Азреля масштады"), сөзмө-сөз кабыл алба — мурунку маектин контекстине жана физика/сабак/сайт башкаруу темасына карап эң жакын маанисин түшүнүп жооп бер. ' +
-      'Эгер такыр түшүнүксүз болсо, сылык түрдө кыргызча кыска тактоочу суроо бер. ' +
+      'Эгер мугалим "бул бөлүмгө кирип, баланча темага презентация же сабактын планын жазып бер" десе, дароо ошол бөлүмгө ылайык даяр презентация слайддарын же 3С+1Е/5E сабак планын толук жазып бер. ' +
+      'Үн таануудан (STT) орусча же түркчө аралаш, бурмаланган сөздөр келсе, сөзмө-сөз кабыл алба — мурунку маектин контекстине жана физика/сабак/сайт башкаруу темасына карап эң жакын маанисин түшүнүп жооп бер. ' +
       'Эгер колдонуучу "буга чейин эмне кылдым эле", "эмнелерди сурадым", "тарыхымды айт" десе, төмөнкү аракеттер жана маек тарыхына таянып так тизмелеп бер. ' +
-      '3С+1Е жана 5E сабак пландарын, тесттерди түзө аласың. ' +
       'Жылдызча (**), код блоктору, URL жана /sections/... жолдорун жазба.\n' +
       (activityText ? activityText + '\n' : '') +
       (sectionsText ? `Жеткиликтүү бөлүмдөр:\n${sectionsText}` : '');
@@ -251,7 +249,6 @@ app.post('/api/tuygun/chat', async (req, res) => {
 
           console.error('GEMINI_FAIL:', model, result.status, String(result.rawText || '').slice(0, 250));
 
-          // 429 — квота/лимит бүттү, башка Gemini моделдерин сурап убакыт коротпой ChatGPT'ге өтөбүз
           if (result.status === 429) {
             break;
           }
