@@ -139,7 +139,7 @@
           </div>
         </div>
         <div class="input-row">
-          <input id="assistantInput" type="text" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"
+          <input id="assistantInput" name="tuygun_prompt_field" type="search" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" data-lpignore="true" data-form-type="other"
             placeholder="Мисалы: Буга чейин эмне кылдым эле?, 9-класс оптика 3С+1Е план..."
             onkeydown="if(event.key==='Enter'){event.preventDefault();sendAssistantMessage();}">
           <button class="btn amber" type="button" onclick="sendAssistantMessage()"><i class="fa-solid fa-paper-plane"></i> Жөнөтүү</button>
@@ -229,13 +229,13 @@
     <div class="card" id="adminKeysCard" style="max-width:760px;display:none">
       <div class="card-title"><i class="fa-solid fa-shield-halved"></i> Админ жөндөөлөрү (Негизги &amp; Резервдик сервер)</div>
       <div class="warn-box">
-        API ачкычтар браузерде эмес, бэкенд серверде сакталат. Бул жерге ChatGPT/MCP шилтемесин эмес, <code>/api/tuygun/chat</code> жана <code>/api/tuygun/stt</code> иштеген резервдик сервердин URL'ин (мисалы, <code>https://tuygun-backup.onrender.com</code>) жана кааласаңыз TTS прокси URL'ин (<code>https://.../api/tuygun/tts</code>) жазыңыз.
+        API ачкычтар браузерде эмес, бэкенд серверде сакталат. Негизги сервер <code>429</code> же <code>503</code> берсе, резервдик серверге которулат.
       </div>
       <label for="adminApiBase">Негизги бэкенд сервер (Render URL)</label>
       <input id="adminApiBase" type="url" placeholder="https://tuygun-backend.onrender.com">
       <label for="adminFallbackApiBase">Резервдик бэкенд сервер (Failover URL)</label>
       <input id="adminFallbackApiBase" type="url" placeholder="https://tuygun-backup.onrender.com">
-      <label for="adminFallbackTtsUrl">Сервердик TTS прокси URL (ElevenLabs / милдеттүү эмес)</label>
+      <label for="adminFallbackTtsUrl">Сервердик TTS прокси URL (милдеттүү эмес)</label>
       <input id="adminFallbackTtsUrl" type="url" placeholder="https://tuygun-backend.onrender.com/api/tuygun/tts">
       <div class="btn-row">
         <button class="btn ok" type="button" onclick="saveAdminKeys()"><i class="fa-solid fa-floppy-disk"></i> Firebase'ге сактоо</button>
@@ -313,9 +313,8 @@ let nativeRecognition = null, nativeListeningWanted = false;
 let isPttHolding = false, pttDraftText = '', lastVoiceTranscript = '', lastVoiceAt = 0;
 let autoSendTimer = null, autoSpeechBuffer = '', wakeActiveUntil = 0;
 let mediaRecorder = null, audioChunks = [], lastBotReply = '';
-let sttLastError = '';
-let fallbackAudioEl = null;
-let fallbackAudioUrl = '';
+let sttLastError = '', sttQuotaBlockedUntil = 0;
+let fallbackAudioEl = null, fallbackAudioUrl = '';
 
 const normalizeEmail = (val) => String(val || '').replace(/[\u200B-\u200D\uFEFF]/g, '').trim().toLowerCase();
 const isDeleteIntent = (text) => /(өчүр|жоюу|жок кыл|удалит|delete|remove|drop)\b/i.test(String(text || ''));
@@ -344,13 +343,8 @@ const updateQuotaUI = () => {
   el.textContent = remP > 0 ? `Лимит: ${remP}/${DAILY_QUOTA}` : `Резерв: ${remF}/${DAILY_QUOTA}`;
 };
 
-function getMemoryKey() {
-  const uid = currentUser?.uid || 'guest';
-  return `tuygun_memory/${uid}`;
-}
-function getActivityLog() {
-  try { return JSON.parse(localStorage.getItem(ACTIVITY_LOG_KEY) || '[]'); } catch (_) { return []; }
-}
+function getMemoryKey() { return `tuygun_memory/${currentUser?.uid || 'guest'}`; }
+function getActivityLog() { try { return JSON.parse(localStorage.getItem(ACTIVITY_LOG_KEY) || '[]'); } catch (_) { return []; } }
 function recordActivity(type, detail) {
   const entry = { type, detail: String(detail || '').slice(0, 200), time: new Date().toLocaleTimeString('ky-KG', { hour: '2-digit', minute: '2-digit' }) };
   const list = [...getActivityLog(), entry].slice(-30);
@@ -397,7 +391,6 @@ function isQuotaOrTransientError(status, dataOrErr) {
   const msg = String(dataOrErr?.error || dataOrErr?.details || dataOrErr?.message || '').toLowerCase();
   return /quota|limit|rate|exhaust|credit|billing|timeout|abort|network|failed to fetch/.test(msg);
 }
-
 function extractWakeCommand(rawText) {
   const text = normalizeKyrgyzText(rawText);
   const wakeRe = /\b(туйгун|тойгун|түйгүн|туйкун|туйкум|duygu)\b/i;
@@ -408,7 +401,6 @@ function extractWakeCommand(rawText) {
   if (Date.now() < wakeActiveUntil) return { triggered: true, command: text };
   return { triggered: false, command: '' };
 }
-
 function buildLocalFallbackReply(text) {
   if (isHistoryCommand(text)) {
     const items = getActivityLog().slice(-8);
@@ -417,7 +409,6 @@ function buildLocalFallbackReply(text) {
   }
   return 'Сервер убактылуу жүктөлүп жатат. Каалаган бөлүмдү оң жактан ачсаңыз болот же суроону кайталап жибериңиз.';
 }
-
 function renderSectionsList() {
   const box = document.getElementById('vipSectionsList');
   if (!box) return;
@@ -437,7 +428,6 @@ function renderSectionsList() {
     btn.appendChild(left); btn.appendChild(right); box.appendChild(btn);
   });
 }
-
 async function syncCabinetSections(fetchDashboard = false) {
   if (!fetchDashboard) return;
   try {
@@ -462,7 +452,6 @@ async function syncCabinetSections(fetchDashboard = false) {
     renderSectionsList();
   } catch (_) {}
 }
-
 async function initFirebase() {
   if (fbInitPromise) return fbInitPromise;
   fbInitPromise = (async () => {
@@ -495,7 +484,6 @@ async function initFirebase() {
   })();
   return fbInitPromise;
 }
-
 async function syncHistoryFromFirebase() {
   if (!fbDb) return;
   try {
@@ -561,9 +549,7 @@ async function saveAdminKeys() {
   const fallbackTtsUrl = sanitizeHttpUrl(document.getElementById('adminFallbackTtsUrl').value);
   const payload = { apiBase, fallbackApiBase, fallbackTtsUrl, updatedAt: new Date().toISOString() };
   localStorage.setItem(CFG_KEY, JSON.stringify({ ...getCfg(), ...payload }));
-  publicApiBase = apiBase;
-  publicFallbackApiBase = fallbackApiBase;
-  publicFallbackTtsUrl = fallbackTtsUrl;
+  publicApiBase = apiBase; publicFallbackApiBase = fallbackApiBase; publicFallbackTtsUrl = fallbackTtsUrl;
   const statusEl = document.getElementById('adminSaveStatus');
   try {
     if (fbDb) {
@@ -606,29 +592,37 @@ function cleanTextForSpeech(raw) {
     .replace(/https?:\/\/\S+/gi, ' ')
     .replace(/\/[a-zA-Z0-9._/-]+\.(html|js|css|json)/gi, ' ')
     .replace(/```[\s\S]*?```/g, ' ')
+    .replace(/\b(H₂O|H2O)\b/gi, 'суу')
+    .replace(/\b(O₂|O2)\b/gi, 'кычкылтек')
+    .replace(/\b(CO₂|CO2)\b/gi, 'көмүр кычкыл газы')
+    .replace(/[₀₁₂₃₄₅₆₇₈₉]/g, ' ')
     .replace(/кириллица\s+горизонтальная/gi, ' ')
     .replace(/горизонтальная/gi, ' ')
-    .replace(/[^\p{L}\p{N}\s.,!?…:;()\-–—]/gu, ' ')
+    .replace(/[()[\]{}*#`_~]/g, ' ')
+    .replace(/[^\p{L}\p{N}\s.,!?…:;–—-]/gu, ' ')
     .replace(/\s+/g, ' ')
     .trim();
 }
 function pickBestMaleDeepVoice() {
   const voices = (window.speechSynthesis?.getVoices?.() || []).filter(v => v && v.lang);
   if (!voices.length) return null;
+  const blocked = /(горизонтал|horizontal|cyrillic|кириллиц)/i;
   const maleNames = /(dmitry|pavel|maxim|yuri|aidar|ruslan|male|boris|igor|alex|ivan|sergey|google русский)/i;
   const score = (v) => {
     const lang = v.lang.toLowerCase();
     const name = v.name.toLowerCase();
     let sc = 0;
+    if (blocked.test(name)) sc -= 300;
     if (lang.startsWith('ky')) sc += 110;
     if (lang.startsWith('kk')) sc += 80;
-    if (lang.startsWith('ru')) sc += 65;
-    if (maleNames.test(name)) sc += 65;
+    if (lang.startsWith('ru')) sc += 75;
+    if (maleNames.test(name)) sc += 75;
     if (name.includes('natural') || name.includes('neural') || name.includes('online')) sc += 35;
-    if (name.includes('female') || name.includes('irina') || name.includes('milena') || name.includes('svetlana')) sc -= 35;
+    if (name.includes('female') || name.includes('irina') || name.includes('milena') || name.includes('svetlana')) sc -= 45;
     return sc;
   };
-  return voices.slice().sort((a, b) => score(b) - score(a))[0];
+  const best = voices.slice().sort((a, b) => score(b) - score(a))[0];
+  return blocked.test(best?.name || '') ? null : best;
 }
 function updateTtsButtonUI() {
   const btn = document.getElementById('ttsToggleBtn');
@@ -664,7 +658,6 @@ async function speakViaServerProxy(text) {
   const customTts = getFallbackTtsUrl();
   if (customTts) candidates.push(customTts);
   for (const r of getApiCandidates()) candidates.push(`${r.base}/api/tuygun/tts`);
-
   for (const url of candidates) {
     try {
       const res = await fetch(url, {
@@ -686,9 +679,7 @@ async function speakViaServerProxy(text) {
       });
       releaseFallbackAudioUrl();
       return true;
-    } catch (_) {
-      releaseFallbackAudioUrl();
-    }
+    } catch (_) { releaseFallbackAudioUrl(); }
   }
   return false;
 }
@@ -705,8 +696,8 @@ function speakNextChunk() {
     const voice = pickBestMaleDeepVoice();
     if (voice) { u.voice = voice; u.lang = voice.lang; }
     else u.lang = 'ru-RU';
-    u.pitch = 0.68;
-    u.rate = 0.94;
+    u.pitch = 0.72;
+    u.rate = 0.96;
     u.volume = 1.0;
     let finished = false;
     const guard = setTimeout(() => {
@@ -725,7 +716,6 @@ async function speakText(text, force = false) {
   isSpeakingNow = true;
   stopNativeRecognition();
 
-  // 1) Сервердик TTS (ElevenLabs прокси) орнотулган болсо, алгач ошону колдонот
   if (getFallbackTtsUrl()) {
     const usedProxy = await speakViaServerProxy(cleaned);
     if (usedProxy) {
@@ -734,8 +724,6 @@ async function speakText(text, force = false) {
       return;
     }
   }
-
-  // 2) Браузердин жоон эркек үнү
   if ('speechSynthesis' in window && (window.speechSynthesis.getVoices?.() || []).length > 0) {
     const parts = [];
     let buf = '';
@@ -752,8 +740,6 @@ async function speakText(text, force = false) {
     speakNextChunk();
     return;
   }
-
-  // 3) Акыркы резерв: сервердик TTS прокси
   await speakViaServerProxy(cleaned);
   isSpeakingNow = false;
   if (nativeListeningWanted) startNativeRecognitionIfWanted();
@@ -900,7 +886,8 @@ async function handleCommand(raw, fromVoice = false) {
     return;
   }
   if (isSendingMsg) {
-    document.getElementById('assistantInput').value = text;
+    const inp = document.getElementById('assistantInput');
+    if (inp && !inp.value.includes('@')) inp.value = text;
     return;
   }
   isSendingMsg = true;
@@ -968,13 +955,18 @@ function sendAssistantMessage() {
   if (autoSendTimer) { clearTimeout(autoSendTimer); autoSendTimer = null; }
   autoSpeechBuffer = '';
   const input = document.getElementById('assistantInput');
-  const val = input.value;
+  const val = (input.value || '').trim();
   input.value = '';
+  if (!val || val.includes('@')) return;
   handleCommand(val, false);
 }
 
 async function transcribeAudioWithBackend(blob) {
   sttLastError = '';
+  if (Date.now() < sttQuotaBlockedUntil) {
+    sttLastError = 'STT лимити убактылуу бүттү (браузердик режим)';
+    return '';
+  }
   const candidates = getApiCandidates();
   if (!candidates.length || !blob || blob.size < 1200) {
     sttLastError = 'Аудио кыска же сервер URL жок';
@@ -993,7 +985,8 @@ async function transcribeAudioWithBackend(blob) {
       const data = await res.json().catch(() => ({}));
       clearTimeout(timer);
       if (!res.ok) {
-        sttLastError = `STT ${res.status} (${route.label}): ${data?.error || 'ката'}`;
+        sttLastError = `STT ${res.status} (${route.label})`;
+        if (res.status === 429) sttQuotaBlockedUntil = Date.now() + 120000;
         if (isQuotaOrTransientError(res.status, data)) continue;
         return '';
       }
@@ -1018,22 +1011,23 @@ async function startAudioCapture() {
       stream.getTracks().forEach(t => t.stop());
       const blob = new Blob(audioChunks, { type: mediaRecorder?.mimeType || 'audio/webm' });
       const liveEl = document.getElementById('voiceLiveStatus');
-      liveEl.textContent = 'Сервер аркылуу үн таанылууда...';
-      const serverText = await transcribeAudioWithBackend(blob);
+      liveEl.textContent = 'Үн таанылууда...';
+
       const fallbackText = normalizeKyrgyzText(pttDraftText);
       pttDraftText = '';
+      if (fallbackText && !isNoiseTranscript(fallbackText)) {
+        liveEl.textContent = `Таанылды: «${fallbackText}»`;
+        handleCommand(fallbackText, true);
+        return;
+      }
 
+      const serverText = await transcribeAudioWithBackend(blob);
       if (serverText && !isNoiseTranscript(serverText)) {
         liveEl.textContent = `Таанылды (STT): «${serverText}»`;
         handleCommand(serverText, true);
         return;
       }
-      if (fallbackText && !isNoiseTranscript(fallbackText)) {
-        liveEl.textContent = `Таанылды (резерв/браузер): «${fallbackText}»`;
-        handleCommand(fallbackText, true);
-        return;
-      }
-      liveEl.textContent = `Үн таанылган жок (${sttLastError || 'микрофонду текшериңиз'}).`;
+      liveEl.textContent = `Үн таанылган жок (${sttLastError || 'кайра сүйлөңүз'}).`;
     };
     mediaRecorder.start();
   } catch (err) {
@@ -1183,6 +1177,8 @@ function saveEditProject() {
 }
 
 window.addEventListener('DOMContentLoaded', async () => {
+  const inp = document.getElementById('assistantInput');
+  if (inp) { inp.value = ''; setTimeout(() => { if (inp.value.includes('@')) inp.value = ''; }, 300); }
   renderSectionsList(); restoreChatHistory(); updateQuotaUI(); updateTtsButtonUI();
   if ('speechSynthesis' in window) {
     window.speechSynthesis.getVoices();
