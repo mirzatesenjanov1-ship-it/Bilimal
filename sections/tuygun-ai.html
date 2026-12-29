@@ -136,7 +136,7 @@
         <div class="chat-box" id="chatBox">
           <div class="msg bot">
             <small>Туйгун ЖИ</small>
-            Салам! «Угуу: ON» режиминде ар бир сурооңузга толук кыргызча жооп берем, «маркетти ач», «чексиз тактага кир» сыяктуу буйруктар менен бөлүмдөрдү түз ачам.
+            Салам! «Угуу: ON» режиминде ар бир сурооңузга толук кыргызча жооп берип, үн менен окуп берем; «маркетти ач», «чексиз тактага кир» сыяктуу буйруктар менен бөлүмдөрдү түз ачам.
           </div>
         </div>
         <div class="input-row" role="search">
@@ -289,6 +289,11 @@ const HYBRID_FIXES = [
   [/\b(duygu|тойгун|түйгүн|туйкун|туйкум|kula\s*digin|kulağ)\b/gi, 'Туйгун'],
   [/\b(muhallebi|bölümünü|bölümü|bölüm)\b/gi, 'маркет бөлүмү'],
   [/\b(aç|açın|açınız)\b/gi, 'ач'],
+  [/\b(kıvgızlı|kıv gızlı|kırgızlı)\s+no\s+molo\b/gi, 'кыргызча маалымат'],
+  [/\bkara\s+delik\b/gi, 'кара тешик'],
+  [/\bdalga\b/gi, 'толкун'],
+  [/\batom\b/gi, 'атом'],
+  [/\bmolekula\b/gi, 'молекула'],
   [/\baytıp\b/gi, 'айтып'],
   [/\bboyunca\b/gi, 'боюнча'],
   [/\bhaydi\b/gi, 'айтып бер'],
@@ -427,7 +432,7 @@ function buildLocalFallbackReply(text) {
     if (!items.length) return 'Базада азырынча аракеттер тарыхы жок.';
     return 'Базадагы акыркы аракеттер:\n' + items.map(i => `• [${i.time || ''}] ${i.detail}`).join('\n');
   }
-  return `«${text}» сурооңуз кабыл алынды. Сервер убактылуу жүктөлүп жатат — кайра сурасаңыз дароо кыргызча жооп берем.`;
+  return `«${text}» сурооңуз кабыл алынды. Сервер убактылуу жүктөлүп жатат — кайра сурасаңыз дароо толук кыргызча жооп берем.`;
 }
 function renderSectionsList() {
   const box = document.getElementById('vipSectionsList');
@@ -644,6 +649,21 @@ function pickBestTurkishOrDeepVoice() {
   const best = voices.slice().sort((a, b) => score(b) - score(a))[0];
   return (best && score(best) > -200) ? best : null;
 }
+function waitForVoices(timeoutMs = 800) {
+  return new Promise((resolve) => {
+    if (!('speechSynthesis' in window)) return resolve([]);
+    const cur = window.speechSynthesis.getVoices?.() || [];
+    if (cur.length) return resolve(cur);
+    let done = false;
+    const finish = () => {
+      if (done) return;
+      done = true;
+      resolve(window.speechSynthesis.getVoices?.() || []);
+    };
+    window.speechSynthesis.addEventListener('voiceschanged', finish, { once: true });
+    setTimeout(finish, timeoutMs);
+  });
+}
 function updateTtsButtonUI() {
   const btn = document.getElementById('ttsToggleBtn');
   if (!btn) return;
@@ -744,7 +764,8 @@ async function speakText(text, force = false) {
       return;
     }
   }
-  if ('speechSynthesis' in window && (window.speechSynthesis.getVoices?.() || []).length > 0) {
+  const voices = await waitForVoices(700);
+  if ('speechSynthesis' in window && voices.length > 0) {
     const parts = [];
     let buf = '';
     for (const sentence of cleaned.split(/(?<=[.!?…])\s+/)) {
@@ -905,7 +926,8 @@ function drainVoiceQueue() {
 }
 
 async function handleCommand(raw, fromVoice = false) {
-  const text = normalizeKyrgyzText(raw);
+  const rawStr = String(raw || '').trim();
+  const text = normalizeKyrgyzText(rawStr);
   if (!text || looksLikeEmail(text)) return;
   if (fromVoice && isNoiseTranscript(text)) {
     document.getElementById('voiceLiveStatus').textContent = 'Үн так таанылган жок. Кайра аракет кылыңыз.';
@@ -950,9 +972,12 @@ async function handleCommand(raw, fromVoice = false) {
         section: matched.title, url: matched.url, prompt: text, at: Date.now()
       }));
     }
+    const voiceHint = (fromVoice && rawStr !== text)
+      ? ` (Үн таануу түп нускасы: "${rawStr}" — кыргызча маанисин тактап, толук жооп бер)`
+      : '';
     const promptForApi = (matched && hasContentRequest)
-      ? `[Бөлүм: ${matched.title}] Мугалимдин толук буйругу: ${text}. Ушул бөлүмгө ылайык так, даяр материалды (план/презентация/тест/маалымат) толук кыргызча жазып бер, үзбө.`
-      : `Суроого толук, үзбөй жана 100% кыргызча жооп бер: ${text}`;
+      ? `[Бөлүм: ${matched.title}] Мугалимдин толук буйругу: ${text}${voiceHint}. Ушул бөлүмгө ылайык так, даяр материалды (план/презентация/тест/маалымат) толук кыргызча жазып бер, үзбө.`
+      : `Суроого толук, үзбөй жана 100% кыргызча жооп бер: ${text}${voiceHint}`;
 
     const { data, route } = await sendChatWithFailover({
       message: promptForApi,
