@@ -322,6 +322,7 @@ try { ttsMuted = localStorage.getItem(TTS_MUTE_KEY) === '1'; } catch (_) {}
 let lastBotReply = '', lastBotSpeech = '';
 let convUntil = 0;
 let sttLastError = '';
+let activeRouteSource = '';
 
 const store = {
   get(k, d) { try { const v = localStorage.getItem(k); return v === null ? d : v; } catch (_) { return d; } },
@@ -332,7 +333,7 @@ const store = {
 
 const wb = (src, rep, tail = true) => [new RegExp('(^|[^\\p{L}\\p{N}])(?:' + src + ')' + (tail ? '(?![\\p{L}\\p{N}])' : ''), 'giu'), '$1' + rep];
 const STT_FIXES = [
-  wb('duygu|tuygun|тойгун|түйгүн|туйкун|туйкум|туйгын|туйгон|тюйгюн|туйгум', 'Туйгун'),
+  wb('duygu|tuygun|tuygon|тойгун|түйгүн|туйкун|туйкум|туйгын|туйгон|тюйгюн|туйгум', 'Туйгун'),
   wb('boyunca', 'боюнча'), wb('haydi', 'айтып бер'), wb('gölündü', 'жөнүндө'), wb('birç?', 'бир'),
   wb('k[ıi]rg[ıi]z[cç]a', 'кыргызча'), wb('suyla', 'сүйлө'), wb('yalans[ıi]n', 'аласың'),
   wb('интерференса', 'интерференция'), wb('дифракса', 'дифракция'), wb('тахт', 'такт', false),
@@ -341,6 +342,18 @@ const STT_FIXES = [
   wb('есть\\s+день\\s+модели\\s+двигания', 'кыймылдын модели', false)
 ];
 
+function stripJsonArtifacts(raw) {
+  let s = String(raw || '');
+  const m = s.match(/"reply"\s*:\s*"([\s\S]*?)"\s*(?:,\s*"speech"|,\s*"actions"|\})/);
+  if (m && m[1]) {
+    try { return JSON.parse('"' + m[1].replace(/"/g, '\\"') + '"'); } catch (_) { return m[1]; }
+  }
+  return s
+    .replace(/^\s*\{?\s*"?(?:reply|speech|actions)"?\s*:\s*/gi, '')
+    .replace(/,\s*"actions"\s*:\s*\[[\s\S]*?\]\s*\}?$/gi, '')
+    .replace(/"\s*:\s*\[\s*\]\s*\}?$/g, '')
+    .trim();
+}
 function normalizeText(raw) {
   let t = String(raw || '').replace(/[\u200B-\u200D\uFEFF]/g, '').replace(/\s+/g, ' ').trim();
   for (const [re, rep] of STT_FIXES) t = t.replace(re, rep);
@@ -353,11 +366,12 @@ const words = (t) => String(t || '').trim().split(/\s+/).filter(Boolean).length;
 
 function escHtml(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
 function mdToHtml(src) {
+  const cleaned = stripJsonArtifacts(src);
   const inline = (s) => escHtml(s)
     .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
     .replace(/`([^`]+)`/g, '<code>$1</code>')
     .replace(/\/sections\/[A-Za-z0-9_.-]+\.html/g, m => '<a class="chat-section-link" href="' + m + '">Бөлүмдү ачуу</a>');
-  const lines = String(src || '').replace(/```[a-z]*/gi, '').split('\n');
+  const lines = String(cleaned || '').replace(/```[a-z]*/gi, '').split('\n');
   let out = '', list = null;
   const close = () => { if (list) { out += '</' + list + '>'; list = null; } };
   for (const line of lines) {
@@ -371,9 +385,9 @@ function mdToHtml(src) {
   close();
   return out || '<p></p>';
 }
-function stripMd(s) { return String(s || '').replace(/```[a-z]*/gi, '').replace(/^\s*#{1,4}\s+/gm, '').replace(/\*\*([^*]+)\*\*/g, '$1').replace(/`([^`]+)`/g, '$1'); }
+function stripMd(s) { return stripJsonArtifacts(s).replace(/```[a-z]*/gi, '').replace(/^\s*#{1,4}\s+/gm, '').replace(/\*\*([^*]+)\*\*/g, '$1').replace(/`([^`]+)`/g, '$1'); }
 function speechClean(raw) {
-  return String(raw || '')
+  return stripJsonArtifacts(raw)
     .replace(/```[\s\S]*?```/g, ' ')
     .replace(/https?:\/\/\S+/gi, ' ')
     .replace(/\/sections\/[A-Za-z0-9_./-]+\.(?:html|js|css|json)/gi, ' ')
@@ -386,12 +400,18 @@ function speechClean(raw) {
 }
 
 function getCfg() { return store.json(CFG_KEY, {}) || {}; }
-function getEffectiveApiBase() {
+function getApiBases() {
   let q = '';
   try { q = new URLSearchParams(location.search).get('api') || ''; } catch (_) {}
-  return String(q || window.TUYGUN_API_BASE || getCfg().apiBase || publicApiBase || DEFAULT_API_BASE || '').trim().replace(/\/+$/, '');
+  const custom = String(q || window.TUYGUN_API_BASE || getCfg().apiBase || publicApiBase || DEFAULT_API_BASE || '').trim().replace(/\/+$/, '');
+  const list = [];
+  if (custom) list.push(custom);
+  if (!list.includes('')) list.push('');
+  return list;
 }
-async function fetchWithRetry(url, options, retries = 2, timeoutMs = 60000) {
+function getEffectiveApiBase() { return activeRouteSource || getApiBases()[0] || ''; }
+
+async function fetchWithRetry(url, options, retries = 1, timeoutMs = 45000) {
   let lastErr = null;
   for (let i = 0; i <= retries; i++) {
     const ctrl = new AbortController();
@@ -399,14 +419,32 @@ async function fetchWithRetry(url, options, retries = 2, timeoutMs = 60000) {
     try {
       const res = await fetch(url, { ...options, signal: ctrl.signal });
       clearTimeout(timer);
-      if ((res.status === 502 || res.status === 503 || res.status === 504) && i < retries) { await sleep(1200 * (i + 1)); continue; }
+      if ((res.status === 502 || res.status === 503 || res.status === 504) && i < retries) { await sleep(800 * (i + 1)); continue; }
       return res;
     } catch (err) {
       clearTimeout(timer); lastErr = err;
-      if (i < retries) await sleep(1200 * (i + 1));
+      if (i < retries) await sleep(800 * (i + 1));
     }
   }
   throw lastErr || new Error('Failed to fetch');
+}
+
+async function fetchApiWithFailover(path, options, timeoutMs = 45000) {
+  const bases = getApiBases();
+  let lastRes = null, lastErr = null;
+  for (const base of bases) {
+    try {
+      const res = await fetchWithRetry(base + path, options, 0, timeoutMs);
+      lastRes = res;
+      if (res.ok) {
+        activeRouteSource = base;
+        return res;
+      }
+      if (![429, 404, 500, 502, 503, 504].includes(res.status)) return res;
+    } catch (err) { lastErr = err; }
+  }
+  if (lastRes) return lastRes;
+  throw lastErr || new Error('Сервер жооп берген жок');
 }
 
 const quotaKey = () => 'tuygun_quota_' + new Date().toISOString().slice(0, 10);
@@ -582,17 +620,18 @@ function checkReminders() {
 
 function addMessage(text, role = 'bot', persist = true) {
   const box = $('chatBox'); const div = document.createElement('div');
-  div.className = 'msg ' + role; div.dataset.rawText = String(text || '');
-  if (role === 'sys') { div.textContent = text; }
+  const safeText = role === 'bot' ? stripJsonArtifacts(text) : String(text || '');
+  div.className = 'msg ' + role; div.dataset.rawText = safeText;
+  if (role === 'sys') { div.textContent = safeText; }
   else {
     const small = document.createElement('small');
     small.textContent = role === 'user' ? 'Сиз' : (role === 'err' ? 'Диагностика' : 'Туйгун ЖИ');
     div.appendChild(small);
-    if (role === 'user') div.appendChild(document.createTextNode(text));
-    else { const wrap = document.createElement('div'); wrap.innerHTML = mdToHtml(text); div.appendChild(wrap); }
+    if (role === 'user') div.appendChild(document.createTextNode(safeText));
+    else { const wrap = document.createElement('div'); wrap.innerHTML = mdToHtml(safeText); div.appendChild(wrap); }
   }
   box.appendChild(div); box.scrollTop = box.scrollHeight;
-  if (role === 'bot' && text) lastBotReply = String(text);
+  if (role === 'bot' && safeText) lastBotReply = safeText;
   if (persist) saveChatHistory();
   return div;
 }
@@ -614,7 +653,7 @@ function restoreChatHistory() {
   $('chatBox').innerHTML = '';
   list.forEach(i => { if (i && i.text) addMessage(i.text, i.role === 'user' || i.role === 'err' || i.role === 'sys' ? i.role : 'bot', false); });
   const lastBot = [...list].reverse().find(i => i.role === 'bot');
-  if (lastBot) lastBotReply = lastBot.text;
+  if (lastBot) lastBotReply = stripJsonArtifacts(lastBot.text);
 }
 function clearChat() { stopSpeaking(); store.del(CHAT_HISTORY_KEY); $('chatBox').innerHTML = ''; lastBotReply = ''; addMessage('Маек тазаланды.', 'bot'); }
 
@@ -628,14 +667,18 @@ function setSpeaking(v) { Orb.speaking = v; if (!v) Cap.resumeAt = performance.n
 function pickVoice() {
   const voices = (window.speechSynthesis?.getVoices?.() || []).filter(v => v && v.lang);
   if (!voices.length) return null;
-  const male = /(dmitry|pavel|maxim|yuri|aidar|ruslan|male|boris|igor|alex|ivan|sergey|google русский)/i;
+  const blocked = /(горизонтал|horizontal|cyrillic|кириллиц)/i;
+  const male = /(dmitry|pavel|maxim|yuri|aidar|ruslan|male|boris|igor|alex|ivan|sergey|tolga|ahmet)/i;
   const score = (v) => {
-    const l = v.lang.toLowerCase(), n = v.name.toLowerCase(); let s = 0;
-    if (l.startsWith('ky')) s += 110; if (l.startsWith('kk')) s += 80; if (l.startsWith('ru')) s += 65;
+    const l = v.lang.toLowerCase(), n = v.name.toLowerCase();
+    if (blocked.test(l) || blocked.test(n)) return -500;
+    let s = 0;
+    if (l.startsWith('ky')) s += 110; if (l.startsWith('tr')) s += 95; if (l.startsWith('kk')) s += 80; if (l.startsWith('ru')) s += 65;
     if (male.test(n)) s += 65; if (/natural|neural|online/.test(n)) s += 35; if (/female|irina|milena|svetlana/.test(n)) s -= 35;
     return s;
   };
-  return voices.slice().sort((a, b) => score(b) - score(a))[0];
+  const sorted = voices.slice().sort((a, b) => score(b) - score(a));
+  return score(sorted[0]) > -200 ? sorted[0] : null;
 }
 function splitSpeech(text, max = 300) {
   const sentences = text.match(/[^.!?…]+[.!?…]\s*/g) || [text];
@@ -645,10 +688,9 @@ function splitSpeech(text, max = 300) {
   return parts.flatMap(p => p.length > max * 1.6 ? p.match(new RegExp('.{1,' + max + '}(\\s|$)', 'g')).map(x => x.trim()) : [p]).slice(0, 5);
 }
 async function fetchTts(text) {
-  const base = getEffectiveApiBase();
-  if (!base || (!TTS.serverOk && Date.now() < TTS.retryAt)) return null;
+  if (!TTS.serverOk && Date.now() < TTS.retryAt) return null;
   try {
-    const res = await fetchWithRetry(base + '/api/tuygun/tts', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text }) }, 0, 30000);
+    const res = await fetchApiWithFailover('/api/tuygun/tts', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text }) }, 30000);
     if (!res.ok) { if ([404, 501, 502].includes(res.status)) { TTS.serverOk = false; TTS.retryAt = Date.now() + 5 * 60e3; } return null; }
     TTS.serverOk = true;
     const blob = await res.blob();
@@ -668,8 +710,8 @@ function speakBrowser(text, gen) {
     if (!('speechSynthesis' in window) || gen !== TTS.gen) return resolve();
     try {
       const u = new SpeechSynthesisUtterance(text);
-      const v = pickVoice(); if (v) { u.voice = v; u.lang = v.lang; } else u.lang = 'ru-RU';
-      u.pitch = 0.72; u.rate = 0.95; u.volume = 1;
+      const v = pickVoice(); if (v) { u.voice = v; u.lang = v.lang; } else u.lang = 'tr-TR';
+      u.pitch = 0.78; u.rate = 0.96; u.volume = 1;
       u.onend = u.onerror = () => resolve();
       window.speechSynthesis.speak(u);
     } catch (_) { resolve(); }
@@ -740,11 +782,10 @@ async function processCommand(text, fromVoice) {
   let result = localIntent(text);
   if (!result) {
     if (getQuotaUsed() >= DAILY_QUOTA) { addMessage('Бүгүнкү лимит түгөндү (00:00дө жаңыланат).', 'err'); return; }
-    const base = getEffectiveApiBase();
     const typing = showTyping();
     try {
       const matched = matchSection(text);
-      const res = await fetchWithRetry(base + '/api/tuygun/chat', {
+      const res = await fetchApiWithFailover('/api/tuygun/chat', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           message: text, language: 'ky', fromVoice,
@@ -754,11 +795,11 @@ async function processCommand(text, fromVoice) {
           tasks: tasks.slice(-30).map(t => ({ id: t.id, title: t.title, due: t.due, done: !!t.done })),
           context: { now: new Date().toISOString().slice(0, 16).replace('T', ' ') + ' (UTC) / жергиликтүү: ' + new Date().toLocaleString('ky-KG'), tz: Intl.DateTimeFormat().resolvedOptions().timeZone, tab: lastPublicTab, matchedSection: matched?.id || null, video: { loaded: !!videoEl.src, duration: isFinite(videoEl.duration) ? Number(videoEl.duration.toFixed(1)) : 0 } }
         })
-      }, 2, 70000);
+      }, 65000);
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error('HTTP ' + res.status + ' (' + (data?.details || data?.error || 'Ката') + ')');
       consumeQuota();
-      result = { reply: data.reply || 'Жооп алынды.', speech: data.speech || '', actions: Array.isArray(data.actions) ? data.actions : [] };
+      result = { reply: stripJsonArtifacts(data.reply || 'Жооп алынды.'), speech: stripJsonArtifacts(data.speech || ''), actions: Array.isArray(data.actions) ? data.actions : [] };
       const mm = result.actions.find(a => a.type === 'open_section') ? null : matched;
       if (mm && CONTENT_RE.test(text) && result.reply.length > 200) {
         try { sessionStorage.setItem('tuygun_pending_task', JSON.stringify({ section: mm.title, url: mm.url, prompt: text, content: result.reply.slice(0, 20000), at: Date.now() })); } catch (_) {}
@@ -900,16 +941,47 @@ function encodeWav16k(chunks, srcRate) {
   for (let i = 0; i < pcm.length; i++) { const v = Math.max(-1, Math.min(1, pcm[i] * gain)); dv.setInt16(44 + i * 2, v < 0 ? v * 0x8000 : v * 0x7fff, true); }
   return { blob: new Blob([buf], { type: 'audio/wav' }), seconds: pcm.length / target };
 }
-async function transcribe(blob) {
-  sttLastError = ''; const base = getEffectiveApiBase();
-  try {
-    const fd = new FormData(); fd.append('audio', blob, 'voice.wav'); fd.append('lang', $('sttLangSelect').value || 'ky');
-    const res = await fetchWithRetry(base + '/api/tuygun/stt', { method: 'POST', body: fd }, 1, 30000);
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) { sttLastError = 'STT ' + res.status + ': ' + (data?.error || 'ката'); return ''; }
-    return normalizeText(data.text || '');
-  } catch (err) { sttLastError = err?.name === 'AbortError' ? 'STT таймаут' : 'STT байланыш катасы'; return ''; }
+
+function recognizeBrowserSpeechOnce(langCode, timeoutMs = 2200) {
+  return new Promise((resolve) => {
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SR) return resolve('');
+    try {
+      const rec = new SR();
+      rec.lang = langCode === 'ru' ? 'ru-RU' : langCode === 'kk' ? 'kk-KZ' : langCode === 'en' ? 'en-US' : 'ky-KG';
+      rec.interimResults = false; rec.maxAlternatives = 1;
+      let done = false;
+      const finish = (txt) => { if (done) return; done = true; clearTimeout(t); try { rec.stop(); } catch (_) {} resolve(normalizeText(txt || '')); };
+      const t = setTimeout(() => finish(''), timeoutMs);
+      rec.onresult = (e) => finish(e?.results?.[0]?.[0]?.transcript || '');
+      rec.onerror = () => finish('');
+      rec.onend = () => finish('');
+      rec.start();
+    } catch (_) { resolve(''); }
+  });
 }
+
+async function transcribe(blob) {
+  sttLastError = '';
+  const lang = $('sttLangSelect').value || 'ky';
+  try {
+    const fd = new FormData(); fd.append('audio', blob, 'voice.wav'); fd.append('lang', lang);
+    const res = await fetchApiWithFailover('/api/tuygun/stt', { method: 'POST', body: fd }, 30000);
+    const data = await res.json().catch(() => ({}));
+    if (res.ok) {
+      const t = normalizeText(data.text || '');
+      if (t) return t;
+    } else {
+      sttLastError = 'STT ' + res.status + ': ' + (data?.error || 'ката');
+    }
+  } catch (err) {
+    sttLastError = err?.name === 'AbortError' ? 'STT таймаут' : 'STT байланыш катасы';
+  }
+  const localText = await recognizeBrowserSpeechOnce(lang, 2200);
+  if (localText) { sttLastError = ''; return localText; }
+  return '';
+}
+
 function extractWake(raw) {
   const t = normalizeText(raw);
   const m = t.match(/(?:^|[^\p{L}\p{N}])(туйгун\p{L}{0,3}|tuygun)(?![\p{L}\p{N}])/iu);
@@ -1022,7 +1094,7 @@ async function submitAdminPassword() {
 async function saveAdminKeys() {
   if (!adminUnlocked || normalizeEmail(currentUser?.email) !== normalizeEmail(ADMIN_EMAIL)) return;
   const apiBase = $('adminApiBase').value.trim().replace(/\/+$/, '');
-  store.set(CFG_KEY, JSON.stringify({ apiBase, updatedAt: new Date().toISOString() })); publicApiBase = apiBase;
+  store.set(CFG_KEY, JSON.stringify({ apiBase, updatedAt: new Date().toISOString() })); publicApiBase = apiBase; activeRouteSource = apiBase;
   const st = $('adminSaveStatus');
   try {
     if (fbDb) { await fbDb.ref('tuygun_config').set({ apiBase, updatedAt: new Date().toISOString() }); if (apiBase) await fbDb.ref('tuygun_config_public').set({ apiBase, enabled: true }).catch(() => {}); }
@@ -1032,16 +1104,16 @@ async function saveAdminKeys() {
 }
 async function testServer() {
   const st = $('adminSaveStatus'), base = ($('adminApiBase').value.trim() || getEffectiveApiBase()).replace(/\/+$/, '');
-  st.textContent = 'Текшерилүүдө (Render уктап жатса 30-60 сек күтүңүз)...';
+  st.textContent = 'Текшерилүүдө...';
   try {
-    const r = await fetchWithRetry(base + '/health', {}, 1, 60000);
+    const r = await fetchWithRetry((base || '') + '/health', {}, 1, 25000);
     const d = await r.json();
     st.textContent = 'Сервер иштейт ✔ · Gemini: ' + (d.geminiConfigured ? 'бар' : 'жок') + ' · OpenAI: ' + (d.openaiConfigured ? 'бар' : 'жок') + ' · STT: ' + (d.stt ? 'ооба' : 'жок') + ' · TTS: ' + (d.tts ? 'ооба' : 'жок');
   } catch (e) { st.textContent = 'Серверге жете алган жокмун: ' + (e?.message || e); }
 }
 function updateBridgeStatus() {
   const base = getEffectiveApiBase();
-  $('aiBridgeStatus').textContent = 'Статус: ' + (base ? 'сервер активдүү (' + base + ')' : 'Vercel /api/tuygun активдүү') + ' · база: ' + getActivityLog().length + ' жазуу';
+  $('aiBridgeStatus').textContent = 'Статус: ' + (base ? 'сервер активдүү (' + base + ') + Vercel резерв' : 'Vercel /api/tuygun активдүү') + ' · база: ' + getActivityLog().length + ' жазуу';
 }
 
 function sendAssistantMessage() { unlockAudio(); const input = $('assistantInput'), val = input.value; input.value = ''; handleCommand(val, { fromVoice: false }); }
