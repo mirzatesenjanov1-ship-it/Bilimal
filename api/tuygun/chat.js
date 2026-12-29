@@ -8,8 +8,7 @@ function cleanReply(raw) {
 }
 function plainForSpeech(raw) {
   return String(raw || '')
-    .replace(/```[\s\S]*?```/g, ' ')
-    .replace(/https?:\/\/\S+/gi, ' ')
+    .replace(/```[\s\S]*?```/g, ' ').replace(/https?:\/\/\S+/gi, ' ')
     .replace(/\/sections\/[A-Za-z0-9_./-]+\.(?:html|js|css|json)/gi, ' ')
     .replace(/кириллица\s+горизонтальная/gi, ' ')
     .replace(/\b(горизонтальная|вертикальная|кириллица|латиница|horizontal|cyrillic)\b/gi, ' ')
