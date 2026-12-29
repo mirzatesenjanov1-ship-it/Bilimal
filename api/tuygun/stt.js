@@ -4,6 +4,12 @@ const OPENAI_API_KEY = (process.env.OPENAI_API_KEY || '').trim();
 const GEMINI_BASE = (process.env.GEMINI_BASE || 'https://generativelanguage.googleapis.com').replace(/\/+$/, '');
 const OPENAI_BASE = (process.env.OPENAI_BASE || 'https://api.openai.com').replace(/\/+$/, '');
 
+function setCors(res) {
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+}
+
 function extractMultipartAudio(bodyBuf, contentType) {
   const m = String(contentType || '').match(/boundary=([^\s;]+)/i);
   if (!m) return null;
@@ -29,40 +35,58 @@ function extractMultipartAudio(bodyBuf, contentType) {
 }
 
 export default async function handler(req, res) {
+  setCors(res);
+  if (req.method === 'OPTIONS') return res.status(200).end();
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
   if (!GEMINI_API_KEY && !OPENAI_API_KEY) return res.status(501).json({ error: 'STT ачкычы коюлган эмес' });
+
   try {
     const chunks = [];
     for await (const ch of req) chunks.push(ch);
     const bodyBuf = Buffer.concat(chunks);
     const parsed = extractMultipartAudio(bodyBuf, req.headers['content-type'] || '');
-    if (!parsed || parsed.buffer.length < 400) return res.json({ text: '' });
+    if (!parsed || parsed.buffer.length < 400) return res.status(200).json({ text: '', provider: 'none' });
 
     if (GEMINI_API_KEY) {
       const r = await fetch(`${GEMINI_BASE}/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(GEMINI_API_KEY)}`, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          contents: [{ role: 'user', parts: [
-            { text: 'Бул аудиодогу кыргызча сөздү так транскрипциялап, кирилл тамгалары менен жаз. Башка эч нерсе кошпо.' },
-            { inline_data: { mime_type: parsed.mime, data: parsed.buffer.toString('base64') } }
-          ] }],
+          contents: [{
+            role: 'user',
+            parts: [
+              { text: 'Бул аудиодогу кыргызча сөздү так транскрипциялап, кирилл тамгалары менен жаз. Башка эч нерсе кошпо.' },
+              { inline_data: { mime_type: parsed.mime, data: parsed.buffer.toString('base64') } }
+            ]
+          }],
           generationConfig: { temperature: 0 }
         })
       });
       if (r.ok) {
         const d = await r.json();
         const text = (d?.candidates?.[0]?.content?.parts || []).map(p => p.text || '').join(' ').trim();
-        return res.status(200).json({ text });
+        return res.status(200).json({ text, provider: 'gemini' });
       }
     }
+
     if (OPENAI_API_KEY) {
       const ext = parsed.mime.includes('mp4') || parsed.mime.includes('m4a') ? 'm4a' : parsed.mime.includes('ogg') ? 'ogg' : parsed.mime.includes('webm') ? 'webm' : 'wav';
       const form = new FormData();
       form.append('file', new Blob([parsed.buffer], { type: parsed.mime }), `voice.${ext}`);
       form.append('model', 'whisper-1');
-      const r = await fetch(`${OPENAI_BASE}/v1/audio/transcriptions`, { method: 'POST', headers: { Authorization: `Bearer ${OPENAI_API_KEY}` }, body: form });
-      if (r.ok) { const d = await r.json(); return res.status(200).json({ text: String(d.text || '').trim() }); }
+      const r = await fetch(`${OPENAI_BASE}/v1/audio/transcriptions`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${OPENAI_API_KEY}` },
+        body: form
+      });
+      if (r.ok) {
+        const d = await r.json();
+        return res.status(200).json({ text: String(d.text || '').trim(), provider: 'openai' });
+      }
     }
+
     return res.status(502).json({ error: 'STT катасы' });
-  } catch (err) { return res.status(500).json({ error: err.message || 'Сервер катасы' }); }
+  } catch (err) {
+    return res.status(500).json({ error: err.message || 'Сервер катасы' });
+  }
 }
