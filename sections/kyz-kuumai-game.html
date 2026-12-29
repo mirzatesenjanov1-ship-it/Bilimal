@@ -834,8 +834,9 @@
             if (!activeQuestions.length) return alert("Алгач тест тандаңыз же түзүңүз!");
             myRole = "boy";
             const code = Math.floor(100 + Math.random() * 899);
+            const waitEl = document.getElementById('wait-status');
             document.getElementById('room-controls').style.display = "none";
-            document.getElementById('wait-status').innerHTML = `БӨЛМӨ КОДУ: <b>${code}</b><br>Кызды күтүңүз...`;
+            waitEl.innerHTML = `БӨЛМӨ КОДУ: <b>${code}</b><br>Кызды күтүңүз...`;
             sessionRef = firebase.database().ref('rooms/' + code);
 
             const roomData = {
@@ -846,28 +847,46 @@
                 turn: "boy",
                 aiQuestions: activeQuestions
             };
-            sessionRef.set(roomData);
-            sessionRef.child('players/girl').on('value', s => { if (s.exists()) startSync(); });
+            sessionRef.set(roomData).catch(err => {
+                waitEl.innerHTML = `БӨЛМӨ КОДУ: <b>${code}</b><br><span style="color:#f87171;">Firebase катасы: ${escapeHtml(err.message || err)}</span>`;
+            });
+            sessionRef.child('players/girl').on('value', s => {
+                if (s.exists() && String(s.val() || "").trim()) startSync();
+            });
         }
 
-        function joinRoom() {
+        async function joinRoom() {
             myName = document.getElementById('player-name').value.trim();
             const code = document.getElementById('room-input').value.trim();
+            const waitEl = document.getElementById('wait-status');
             if (!myName || !code) return alert("Атыңызды жана кодду жазыңыз!");
             myRole = "girl";
             sessionRef = firebase.database().ref('rooms/' + code);
-            sessionRef.once('value', s => {
+            waitEl.innerHTML = "Бөлмөгө кошулууда...";
+
+            try {
+                const s = await sessionRef.once('value');
                 const data = s.val();
-                if (s.exists() && data.players && !data.players.girl) {
-                    selectedTestTitle = data.title || "Тест";
-                    activeQuestions = Array.isArray(data.aiQuestions) ? data.aiQuestions : [];
-                    window.tempAIQuestions = activeQuestions;
-                    sessionRef.child('players/girl').set(myName);
-                    startSync();
-                } else {
-                    alert("Бөлмө табылган жок же толгон!");
+                if (!s.exists() || !data || !data.players) {
+                    waitEl.innerHTML = '<span style="color:#f87171;">Бөлмө табылган жок! Кодду текшериңиз.</span>';
+                    return alert("Бөлмө табылган жок!");
                 }
-            });
+                const existingGirl = String(data.players.girl || "").trim();
+                if (existingGirl && existingGirl !== myName) {
+                    waitEl.innerHTML = '<span style="color:#f87171;">Бөлмө толуп калган!</span>';
+                    return alert("Бөлмө толгон!");
+                }
+                selectedTestTitle = data.title || "Тест";
+                activeQuestions = Array.isArray(data.aiQuestions) ? data.aiQuestions : [];
+                window.tempAIQuestions = activeQuestions;
+                await sessionRef.child('players/girl').set(myName);
+                await sessionRef.child('sync/girl').set(false);
+                startSync();
+            } catch (err) {
+                console.error("JOIN_ROOM_ERR", err);
+                waitEl.innerHTML = `<span style="color:#f87171;">Кошулуу катасы: ${escapeHtml(err.message || err)}. Firebase Database Rules текшериңиз.</span>`;
+                alert("Кошулуу катасы: " + (err.message || err));
+            }
         }
 
         function startSync() {
