@@ -50,7 +50,7 @@
     .msg small{display:block;font-size:10px;color:var(--muted);margin-bottom:3px;font-weight:700}
     .msg a.chat-section-link{color:var(--cyan);text-decoration:underline;font-weight:700}
     .input-row{display:flex;gap:8px;flex-wrap:wrap}
-    input[type="text"],input[type="email"],input[type="password"],input[type="number"],input[type="url"],select,textarea{width:100%;background:var(--card-soft);color:var(--text);border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:13px;outline:none}
+    input[type="text"],input[type="search"],input[type="email"],input[type="password"],input[type="number"],input[type="url"],select,textarea{width:100%;background:var(--card-soft);color:var(--text);border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:13px;outline:none}
     input:focus,select:focus,textarea:focus{border-color:var(--cyan)}
     .input-row input{flex:1;min-width:180px}
     .mini-select{width:auto;min-width:170px;padding:8px 10px;font-size:12px}
@@ -88,8 +88,8 @@
       <span class="quota-pill" id="dailyQuotaBadge">Лимит: 50/50</span>
       <button class="pill" id="roleBadge" type="button" onclick="openAdminGate()">VIP · Админ</button>
       <select class="mini-select" id="sttLangSelect" title="Үн таануу тили" onchange="onSttLangChange(this.value)">
-        <option value="ky-KG" selected>Угуу: Кыргыз (STT)</option>
-        <option value="ru-RU">Угуу: Орус (RU)</option>
+        <option value="tr-TR" selected>Угуу: Түркчө сөздүк (TR)</option>
+        <option value="ky-KG">Угуу: Кыргыз (KY)</option>
         <option value="kk-KZ">Угуу: Казак (KK)</option>
         <option value="en-US">Угуу: Англис (EN)</option>
       </select>
@@ -135,11 +135,13 @@
         <div class="chat-box" id="chatBox">
           <div class="msg bot">
             <small>Туйгун ЖИ</small>
-            Салам! «Бас-сүйлө» баскычын кармап сүйлөсөңүз дароо угам; «Угуу: ON» режиминде «Туйгун» деп чакырыңыз. Лимит түгөнсө автоматтык түрдө резервдик жакка которулам.
+            Салам! «Бас-сүйлө» баскычын кармап сүйлөсөңүз дароо угам; «Угуу: ON» режиминде «Туйгун» деп чакырыңыз. Түркчө сөздүк (TR) активдүү, лимит түгөнсө резервдик серверге которулам.
           </div>
         </div>
-        <div class="input-row">
-          <input id="assistantInput" name="tuygun_prompt_field" type="search" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" data-lpignore="true" data-form-type="other"
+        <div class="input-row" role="search">
+          <input id="assistantInput" name="bilimal_chat_query_x9" type="search"
+            autocomplete="new-password" autocorrect="off" autocapitalize="off" spellcheck="false"
+            data-lpignore="true" data-1p-ignore="true" data-bwignore="true" data-form-type="other"
             placeholder="Мисалы: Буга чейин эмне кылдым эле?, 9-класс оптика 3С+1Е план..."
             onkeydown="if(event.key==='Enter'){event.preventDefault();sendAssistantMessage();}">
           <button class="btn amber" type="button" onclick="sendAssistantMessage()"><i class="fa-solid fa-paper-plane"></i> Жөнөтүү</button>
@@ -255,6 +257,7 @@ const CFG_KEY = 'tuygun_admin_cfg_v1';
 const CHAT_HISTORY_KEY = 'tuygun_chat_history_v1';
 const ACTIVITY_LOG_KEY = 'tuygun_activity_log_v1';
 const TTS_MUTE_KEY = 'tuygun_tts_muted_v1';
+const STT_LANG_KEY = 'tuygun_stt_lang';
 const DAILY_QUOTA = 50;
 const AUTO_SEND_DELAY_MS = 1800;
 const WAKE_ACTIVE_WINDOW_MS = 15000;
@@ -317,6 +320,7 @@ let sttLastError = '', sttQuotaBlockedUntil = 0;
 let fallbackAudioEl = null, fallbackAudioUrl = '';
 
 const normalizeEmail = (val) => String(val || '').replace(/[\u200B-\u200D\uFEFF]/g, '').trim().toLowerCase();
+const looksLikeEmail = (val) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/i.test(String(val || '').trim());
 const isDeleteIntent = (text) => /(өчүр|жоюу|жок кыл|удалит|delete|remove|drop)\b/i.test(String(text || ''));
 const isReadCommand = (text) => {
   const s = String(text || '').trim().toLowerCase();
@@ -342,6 +346,29 @@ const updateQuotaUI = () => {
   const remF = Math.max(0, DAILY_QUOTA - getQuotaUsed('fallback'));
   el.textContent = remP > 0 ? `Лимит: ${remP}/${DAILY_QUOTA}` : `Резерв: ${remF}/${DAILY_QUOTA}`;
 };
+
+function sanitizeChatInputField() {
+  const inp = document.getElementById('assistantInput');
+  if (!inp) return;
+  if (looksLikeEmail(inp.value) || inp.value.includes('@')) {
+    inp.value = '';
+    inp.setAttribute('value', '');
+  }
+}
+function guardChatInputAgainstAutofill() {
+  const inp = document.getElementById('assistantInput');
+  if (!inp) return;
+  sanitizeChatInputField();
+  inp.addEventListener('input', () => {
+    if (looksLikeEmail(inp.value) && document.activeElement !== inp) {
+      inp.value = '';
+    }
+  });
+  const obs = new MutationObserver(() => sanitizeChatInputField());
+  obs.observe(inp, { attributes: true, attributeFilter: ['value'] });
+  setTimeout(sanitizeChatInputField, 250);
+  setTimeout(sanitizeChatInputField, 1000);
+}
 
 function getMemoryKey() { return `tuygun_memory/${currentUser?.uid || 'guest'}`; }
 function getActivityLog() { try { return JSON.parse(localStorage.getItem(ACTIVITY_LOG_KEY) || '[]'); } catch (_) { return []; } }
@@ -603,26 +630,26 @@ function cleanTextForSpeech(raw) {
     .replace(/\s+/g, ' ')
     .trim();
 }
-function pickBestMaleDeepVoice() {
+function pickBestTurkishOrDeepVoice() {
   const voices = (window.speechSynthesis?.getVoices?.() || []).filter(v => v && v.lang);
   if (!voices.length) return null;
-  const blocked = /(горизонтал|horizontal|cyrillic|кириллиц)/i;
-  const maleNames = /(dmitry|pavel|maxim|yuri|aidar|ruslan|male|boris|igor|alex|ivan|sergey|google русский)/i;
+  const blocked = /(горизонтал|horizontal|cyrillic|кириллиц|русск|ru-ru)/i;
+  const preferredNames = /(tolga|ahmet|emre|kerem|yavuz|turkish|türkçe|aidar|male)/i;
   const score = (v) => {
     const lang = v.lang.toLowerCase();
     const name = v.name.toLowerCase();
     let sc = 0;
-    if (blocked.test(name)) sc -= 300;
-    if (lang.startsWith('ky')) sc += 110;
+    if (blocked.test(lang) || blocked.test(name)) sc -= 500;
+    if (lang.startsWith('tr')) sc += 140;
+    if (lang.startsWith('ky')) sc += 120;
     if (lang.startsWith('kk')) sc += 80;
-    if (lang.startsWith('ru')) sc += 75;
-    if (maleNames.test(name)) sc += 75;
+    if (preferredNames.test(name)) sc += 70;
     if (name.includes('natural') || name.includes('neural') || name.includes('online')) sc += 35;
-    if (name.includes('female') || name.includes('irina') || name.includes('milena') || name.includes('svetlana')) sc -= 45;
+    if (name.includes('female') || name.includes('yelda') || name.includes('emel')) sc -= 35;
     return sc;
   };
   const best = voices.slice().sort((a, b) => score(b) - score(a))[0];
-  return blocked.test(best?.name || '') ? null : best;
+  return (best && score(best) > -200) ? best : null;
 }
 function updateTtsButtonUI() {
   const btn = document.getElementById('ttsToggleBtn');
@@ -663,7 +690,7 @@ async function speakViaServerProxy(text) {
       const res = await fetch(url, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ text: text.slice(0, 600), lang: 'ky' })
+        body: JSON.stringify({ text: text.slice(0, 600), lang: 'tr' })
       });
       if (!res.ok) continue;
       const blob = await res.blob();
@@ -693,11 +720,11 @@ function speakNextChunk() {
   }
   try {
     const u = new SpeechSynthesisUtterance(chunk);
-    const voice = pickBestMaleDeepVoice();
+    const voice = pickBestTurkishOrDeepVoice();
     if (voice) { u.voice = voice; u.lang = voice.lang; }
-    else u.lang = 'ru-RU';
-    u.pitch = 0.72;
-    u.rate = 0.96;
+    else u.lang = 'tr-TR';
+    u.pitch = 0.78;
+    u.rate = 0.98;
     u.volume = 1.0;
     let finished = false;
     const guard = setTimeout(() => {
@@ -880,7 +907,7 @@ async function sendChatWithFailover(payload) {
 
 async function handleCommand(raw, fromVoice = false) {
   const text = normalizeKyrgyzText(raw);
-  if (!text) return;
+  if (!text || looksLikeEmail(text)) return;
   if (fromVoice && isNoiseTranscript(text)) {
     document.getElementById('voiceLiveStatus').textContent = 'Үн так таанылган жок. Кайра аракет кылыңыз.';
     return;
@@ -950,21 +977,26 @@ async function handleCommand(raw, fromVoice = false) {
   }
 }
 
-function quickPrompt(text) { document.getElementById('assistantInput').value = text; sendAssistantMessage(); }
+function quickPrompt(text) {
+  const inp = document.getElementById('assistantInput');
+  inp.value = text;
+  sendAssistantMessage();
+}
 function sendAssistantMessage() {
   if (autoSendTimer) { clearTimeout(autoSendTimer); autoSendTimer = null; }
   autoSpeechBuffer = '';
+  sanitizeChatInputField();
   const input = document.getElementById('assistantInput');
   const val = (input.value || '').trim();
   input.value = '';
-  if (!val || val.includes('@')) return;
+  if (!val || looksLikeEmail(val) || val.includes('@')) return;
   handleCommand(val, false);
 }
 
 async function transcribeAudioWithBackend(blob) {
   sttLastError = '';
   if (Date.now() < sttQuotaBlockedUntil) {
-    sttLastError = 'STT лимити убактылуу бүттү (браузердик режим)';
+    sttLastError = 'STT лимити убактылуу бүттү (түркчө/браузердик режим)';
     return '';
   }
   const candidates = getApiCandidates();
@@ -980,7 +1012,7 @@ async function transcribeAudioWithBackend(blob) {
       const mime = blob.type || 'audio/webm';
       const ext = mime.includes('mp4') ? 'mp4' : (mime.includes('ogg') ? 'ogg' : 'webm');
       fd.append('audio', blob, `voice.${ext}`);
-      fd.append('lang', (document.getElementById('sttLangSelect')?.value || 'ky-KG').slice(0, 2));
+      fd.append('lang', (document.getElementById('sttLangSelect')?.value || 'tr-TR').slice(0, 2));
       const res = await fetch(`${route.base}/api/tuygun/stt`, { method: 'POST', body: fd, signal: controller.signal });
       const data = await res.json().catch(() => ({}));
       clearTimeout(timer);
@@ -1035,7 +1067,7 @@ async function startAudioCapture() {
   }
 }
 function stopAudioCapture() { if (mediaRecorder && mediaRecorder.state !== 'inactive') { try { mediaRecorder.stop(); } catch (_) {} } }
-function onSttLangChange(val) { localStorage.setItem('tuygun_stt_lang', val); nativeRecognition = null; if (nativeListeningWanted && !isSpeakingNow) startNativeRecognitionIfWanted(); }
+function onSttLangChange(val) { localStorage.setItem(STT_LANG_KEY, val); nativeRecognition = null; if (nativeListeningWanted && !isSpeakingNow) startNativeRecognitionIfWanted(); }
 function setVoiceUI(active) {
   document.getElementById('voiceBtn').classList.toggle('voice-on', Boolean(active));
   document.getElementById('voiceBtnText').textContent = active ? 'Угуу: ON' : 'Угуу: OFF';
@@ -1047,7 +1079,7 @@ function createNativeRecognition() {
   const rec = new SR();
   rec.continuous = true;
   rec.interimResults = true;
-  rec.lang = document.getElementById('sttLangSelect')?.value || 'ky-KG';
+  rec.lang = document.getElementById('sttLangSelect')?.value || 'tr-TR';
 
   rec.onresult = (event) => {
     if (isSpeakingNow) return;
@@ -1177,15 +1209,20 @@ function saveEditProject() {
 }
 
 window.addEventListener('DOMContentLoaded', async () => {
-  const inp = document.getElementById('assistantInput');
-  if (inp) { inp.value = ''; setTimeout(() => { if (inp.value.includes('@')) inp.value = ''; }, 300); }
+  guardChatInputAgainstAutofill();
   renderSectionsList(); restoreChatHistory(); updateQuotaUI(); updateTtsButtonUI();
   if ('speechSynthesis' in window) {
     window.speechSynthesis.getVoices();
     window.speechSynthesis.onvoiceschanged = () => window.speechSynthesis.getVoices();
   }
-  const savedLang = localStorage.getItem('tuygun_stt_lang');
-  if (savedLang) document.getElementById('sttLangSelect').value = savedLang;
+  const savedLang = localStorage.getItem(STT_LANG_KEY);
+  const langSelect = document.getElementById('sttLangSelect');
+  if (savedLang && savedLang !== 'ru-RU' && Array.from(langSelect.options).some(o => o.value === savedLang)) {
+    langSelect.value = savedLang;
+  } else {
+    langSelect.value = 'tr-TR';
+    localStorage.setItem(STT_LANG_KEY, 'tr-TR');
+  }
   await initFirebase(); await syncCabinetSections(true); updateBridgeStatus();
   const wasAwake = sessionStorage.getItem('tuygun_awake') === '1';
   setVoiceUI(wasAwake);
