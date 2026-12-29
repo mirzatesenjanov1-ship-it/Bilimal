@@ -1,0 +1,762 @@
+<!DOCTYPE html>
+<html lang="ky">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Кыз Куумай - Физика & ИИ | BiliMal</title>
+    <style>
+        * { box-sizing: border-box; }
+        body {
+            overflow: hidden;
+            margin: 0;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: #060c18;
+            color: white;
+        }
+        .screen {
+            position: fixed;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            display: none;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            background:
+                linear-gradient(rgba(0,0,0,0.68), rgba(0,0,0,0.78)),
+                url('/sections/kyz-jygyt.png') center/cover no-repeat,
+                #060c18;
+            z-index: 200;
+            padding: 20px;
+            overflow-y: auto;
+        }
+        .panel-box {
+            background: rgba(12, 23, 43, 0.88);
+            backdrop-filter: blur(8px);
+            padding: 25px;
+            border-radius: 20px;
+            text-align: center;
+            border: 1px solid #f1c40f;
+            width: 92%;
+            max-width: 440px;
+            box-shadow: 0 12px 32px rgba(0,0,0,0.5);
+        }
+        .btn {
+            width: 90%;
+            max-width: 320px;
+            padding: 14px;
+            margin: 7px auto;
+            border-radius: 14px;
+            border: none;
+            font-size: 16px;
+            font-weight: bold;
+            cursor: pointer;
+            transition: 0.2s;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.3);
+            text-align: center;
+            display: block;
+            text-decoration: none;
+        }
+        .btn:hover { transform: translateY(-2px); opacity: 0.95; }
+        .btn:disabled { opacity: 0.55; cursor: not-allowed; transform: none; }
+        .level-btn { background: #2ecc71; color: white; border-bottom: 4px solid #27ae60; }
+        .ai-section { background: #f1c40f !important; color: #000 !important; border-bottom: 4px solid #d4ac0d !important; }
+        .back-link {
+            position: fixed;
+            top: 16px;
+            left: 16px;
+            z-index: 500;
+            background: rgba(12,23,43,.85);
+            color: #eef6ff;
+            border: 1px solid rgba(251,191,36,.45);
+            border-radius: 10px;
+            padding: 8px 14px;
+            font-size: 13px;
+            font-weight: 700;
+            text-decoration: none;
+        }
+        .back-link:hover { border-color: #f1c40f; color: #f1c40f; }
+
+        input, select {
+            padding: 12px;
+            border-radius: 10px;
+            width: 90%;
+            max-width: 320px;
+            margin: 6px auto 10px;
+            border: 2px solid #f1c40f;
+            font-size: 15px;
+            display: block;
+            background: #0d1b33;
+            color: #fff;
+        }
+        label { display: block; font-size: 13px; color: #cbd5e1; margin-top: 6px; font-weight: 600; }
+
+        /* Оюн талаасы */
+        #game-field {
+            position: relative;
+            width: 100%;
+            height: 100vh;
+            background: linear-gradient(180deg, #1b3a57 0%, #3b6f8f 42%, #4a7c38 43%, #2e5922 100%);
+            display: none;
+            overflow: hidden;
+        }
+        .track-line {
+            position: absolute;
+            top: 52%;
+            left: 0;
+            right: 0;
+            height: 4px;
+            background: repeating-linear-gradient(90deg, rgba(255,255,255,0.6) 0 28px, transparent 28px 56px);
+        }
+        .runner {
+            position: absolute;
+            bottom: 34vh;
+            width: 140px;
+            height: 140px;
+            transition: left 0.45s ease-out;
+            z-index: 10;
+        }
+        .runner video {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            border-radius: 18px;
+            border: 3px solid #f1c40f;
+            background: #000;
+        }
+        .runner-tag {
+            text-align: center;
+            font-size: 12px;
+            font-weight: 800;
+            background: rgba(0,0,0,0.7);
+            padding: 3px 8px;
+            border-radius: 8px;
+            margin-top: 4px;
+        }
+        .emoji-bar {
+            position: fixed;
+            top: 14px;
+            right: 14px;
+            z-index: 400;
+            display: flex;
+            gap: 6px;
+        }
+        .emoji-btn {
+            background: rgba(0,0,0,0.65);
+            border: 1px solid #f1c40f;
+            border-radius: 50%;
+            width: 40px;
+            height: 40px;
+            font-size: 20px;
+            cursor: pointer;
+        }
+
+        #ui-bottom {
+            position: fixed;
+            bottom: 0;
+            width: 100%;
+            background: rgba(6, 12, 24, 0.94);
+            display: none;
+            flex-direction: column;
+            padding: 14px;
+            border-top: 3px solid #f1c40f;
+            z-index: 300;
+        }
+        #q-text {
+            font-size: 17px;
+            font-weight: 700;
+            text-align: center;
+            margin-bottom: 10px;
+            color: #fde68a;
+        }
+        #options {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+            gap: 8px;
+            max-width: 900px;
+            width: 100%;
+            margin: 0 auto;
+        }
+        .opt-btn {
+            width: 100% !important;
+            max-width: none !important;
+            margin: 0 !important;
+            padding: 12px !important;
+            background: #163259;
+            color: #fff;
+            border: 1px solid #38bdf8;
+        }
+        .disabled-overlay { pointer-events: none; opacity: 0.5; }
+
+        /* Модалдык терезе */
+        #api-modal {
+            position: fixed;
+            inset: 0;
+            background: rgba(0,0,0,0.85);
+            display: none;
+            align-items: center;
+            justify-content: center;
+            z-index: 1000;
+            padding: 20px;
+        }
+
+        /* Жыйынтык экраны */
+        #leaderboard-screen {
+            display: none;
+            z-index: 10000;
+            position: fixed;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            align-items: center;
+            justify-content: center;
+        }
+
+        @keyframes floatUp {
+            0% { opacity: 1; transform: translate(-50%, 0) scale(1); }
+            100% { opacity: 0; transform: translate(-50%, -70px) scale(1.4); }
+        }
+        .contact-note {
+            margin-top: 12px;
+            font-size: 11px;
+            color: #cbd5e1;
+            line-height: 1.5;
+        }
+    </style>
+</head>
+<body>
+
+    <a class="back-link" href="/sections/national-games.html">← Артка</a>
+
+    <!-- АУДИО -->
+    <audio id="menuMusic" loop>
+        <source src="/sections/music-menu.mp3" type="audio/mpeg">
+    </audio>
+    <audio id="gameMusic" loop>
+        <source src="/sections/music-menu.mp3" type="audio/mpeg">
+    </audio>
+
+    <!-- 1. БАШКЫ ЭКРАН -->
+    <div id="start-screen" class="screen" style="display: flex;">
+        <img src="/sections/kyz-jygyt.png" alt="Кыз Куумай" style="width: 150px; height: 150px; object-fit: cover; border-radius: 50%; border: 4px solid #f1c40f; margin-bottom: 18px;">
+        <h1 style="text-align: center; color: #f1c40f; margin: 0 0 10px;">КЫЗ КУУМАЙ</h1>
+        <button class="btn" style="background: #f1c40f; color: #000;" onclick="initGame()">ОЮНДУ БАШТОО</button>
+        <div class="contact-note">
+            Байланыш: mirzatesenjanov1@gmail.com · GitHub: mirzatesenjanov1-ship-it
+        </div>
+    </div>
+
+    <!-- 2. ДЕҢГЭЭЛДЕР -->
+    <div id="level-screen" class="screen">
+        <div class="panel-box">
+            <h2 style="margin-top: 0; color: #f1c40f;">БӨЛҮМДҮ ТАНДАҢЫЗ</h2>
+            <button class="btn level-btn" onclick="selectLevel(0)">1. МЕХАНИКА</button>
+            <button class="btn level-btn" onclick="selectLevel(1)">2. МОЛЕКУЛАЛЫК ФИЗИКА</button>
+            <button class="btn level-btn" onclick="selectLevel(2)">3. ЭЛЕКТРОДИНАМИКА</button>
+            <button class="btn level-btn" onclick="selectLevel(3)">4. ТЕРМЕЛҮҮЛӨР</button>
+            <button class="btn level-btn" onclick="selectLevel(4)">5. ОПТИКА</button>
+            <button class="btn level-btn" onclick="selectLevel(5)">6. АТОМДУК ФИЗИКА</button>
+            <button class="btn level-btn" onclick="selectLevel(6)">7. АСТРОНОМИЯ</button>
+            <button class="btn ai-section" onclick="showAISetup()">🤖 ИИ ТЕСТ ТҮЗҮҮЧҮ</button>
+            <button class="btn" style="background: #64748b; color: #fff;" onclick="goBackToStart()">АРТКА</button>
+        </div>
+    </div>
+
+    <!-- 3. ИИ ОРНОТУУ -->
+    <div id="ai-setup-screen" class="screen">
+        <div class="panel-box">
+            <h2 style="margin-top: 0; color: #f1c40f;">🤖 ИИ МЕНЕН ТЕСТ</h2>
+            <label for="ai-subject">Предмет:</label>
+            <select id="ai-subject">
+                <option value="Физика">Физика</option>
+                <option value="Математика">Математика</option>
+                <option value="Кыргыз тили">Кыргыз тили</option>
+                <option value="Тарых">Тарых</option>
+                <option value="Биология">Биология</option>
+            </select>
+
+            <label for="ai-grade">Класс:</label>
+            <select id="ai-grade">
+                <option value="5">5-класс</option>
+                <option value="6">6-класс</option>
+                <option value="7">7-класс</option>
+                <option value="8">8-класс</option>
+                <option value="9">9-класс</option>
+                <option value="10">10-класс</option>
+                <option value="11">11-класс</option>
+            </select>
+
+            <label for="ai-topic">Тема:</label>
+            <input type="text" id="ai-topic" placeholder="Мисалы: Механика же Манас эпосу">
+
+            <button id="ai-generate-btn" class="btn level-btn" onclick="generateAIQuiz()">ТЕСТ ТҮЗҮҮ ЖАНА БАШТОО</button>
+            <p id="loading-ai" style="display:none; color: #f1c40f; font-weight: bold;">Gemini ойлонууда... ⏳</p>
+            <button class="btn" style="background: #64748b; color: #fff;" onclick="backToLevels()">АРТКА</button>
+        </div>
+    </div>
+
+    <!-- 4. БӨЛМӨ ТҮЗҮҮ / КОШУЛУУ -->
+    <div id="setup-screen" class="screen">
+        <div class="panel-box">
+            <h2 id="display-level-name" style="margin-top: 0; color: #f1c40f;">БӨЛҮМ</h2>
+            <input type="text" id="player-name" placeholder="Атыңызды жазыңыз">
+            <div id="room-controls">
+                <button class="btn level-btn" onclick="createRoom()">БӨЛМӨ ТҮЗҮҮ (ЖИГИТ)</button>
+                <input type="text" id="room-input" placeholder="Бөлмө коду (мис: 452)">
+                <button class="btn" style="background: #38bdf8; color: #041224;" onclick="joinRoom()">КОШУЛУУ (КЫЗ)</button>
+            </div>
+            <p id="wait-status" style="color: #fde68a; font-size: 16px; margin: 12px 0;"></p>
+            <button class="btn" style="background: #64748b; color: #fff;" onclick="backToLevels()">АРТКА</button>
+        </div>
+    </div>
+
+    <!-- 5. ДАЯРДЫК ЖАНА ЭСЕПТӨӨ -->
+    <div id="sync-overlay" class="screen">
+        <div class="panel-box">
+            <h2 style="color: #f1c40f;">ОЮНЧУЛАР ДАЯРБЫ?</h2>
+            <div id="countdown" style="font-size: 48px; font-weight: 800; margin: 18px 0; color: #2ecc71;"></div>
+            <button id="ready-btn" class="btn level-btn" onclick="triggerReady()">ДАЯРМЫН!</button>
+        </div>
+    </div>
+
+    <!-- 6. ОЮН ТАЛААСЫ -->
+    <div id="game-field">
+        <div class="emoji-bar">
+            <button class="emoji-btn" onclick="sendEmoji('🔥')">🔥</button>
+            <button class="emoji-btn" onclick="sendEmoji('😂')">😂</button>
+            <button class="emoji-btn" onclick="sendEmoji('🐎')">🐎</button>
+            <button class="emoji-btn" onclick="sendEmoji('👏')">👏</button>
+        </div>
+
+        <div class="track-line"></div>
+
+        <div id="boy-container" class="runner" style="left: 5%;">
+            <video id="boyVideo" src="/sections/boy_run.mp4" loop muted playsinline></video>
+            <div class="runner-tag">ЖИГИТ</div>
+        </div>
+
+        <div id="girl-container" class="runner" style="left: 45%;">
+            <video id="girlVideo" src="/sections/girl_run.mp4" loop muted playsinline></video>
+            <div class="runner-tag">КЫЗ</div>
+        </div>
+    </div>
+
+    <div id="ui-bottom">
+        <div id="q-text"></div>
+        <div id="options"></div>
+    </div>
+
+    <!-- 7. ЖЫЙЫНТЫК -->
+    <div id="leaderboard-screen"></div>
+
+    <!-- 8. GEMINI API АЧКЫЧ МОДАЛЫ -->
+    <div id="api-modal">
+        <div class="panel-box">
+            <h3 style="color: #f1c40f; margin-top: 0;">Gemini API ачкыч</h3>
+            <p style="font-size: 13px; color: #cbd5e1;">ИИ тест түзүү үчүн ачкычыңызды киргизиңиз (браузерде сакталат):</p>
+            <input type="text" id="api-input" placeholder="AIza...">
+            <button class="btn level-btn" onclick="saveApiKeyAndStart()">Сактоо жана баштоо</button>
+            <button class="btn" style="background: #64748b; color: #fff;" onclick="document.getElementById('api-modal').style.display='none'">Жабуу</button>
+        </div>
+    </div>
+
+    <!-- FIREBASE SDK v8 -->
+    <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-app.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-database.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-analytics.js"></script>
+
+    <script>
+        // Firebase конфигурациясы (bilimal-org)
+        const firebaseConfig = {
+            apiKey: "AIzaSyAsRjj_5VoQwZA7hSBWhkQ58UvUnct-b28",
+            authDomain: "bilimal-org.firebaseapp.com",
+            databaseURL: "https://bilimal-org-default-rtdb.europe-west1.firebasedatabase.app",
+            projectId: "bilimal-org",
+            storageBucket: "bilimal-org.firebasestorage.app",
+            messagingSenderId: "241750360816",
+            appId: "1:241750360816:web:a991434eb5afbc470d7835",
+            measurementId: "G-9GSQV60QV0"
+        };
+
+        const app = firebase.apps.length ? firebase.app() : firebase.initializeApp(firebaseConfig);
+        try {
+            if (typeof firebase.analytics === "function") {
+                firebase.analytics(app);
+            }
+        } catch (e) {
+            console.log("Analytics өткөрүлдү:", e);
+        }
+
+        let myRole = "", myName = "", sessionRef = null, gameActive = false;
+        let selectedLevelIdx = 0;
+        let isAIGame = false;
+        const levelNames = [
+            "МЕХАНИКА",
+            "МОЛЕКУЛАЛЫК ФИЗИКА",
+            "ЭЛЕКТРОДИНАМИКА",
+            "ТЕРМЕЛҮҮЛӨР",
+            "ОПТИКА",
+            "АТОМДУК ФИЗИКА",
+            "АСТРОНОМИЯ"
+        ];
+
+        // Базалык суроолор
+        const allQuestions = {
+            0: [
+                { q: "Ылдамдыктын формуласы кайсы?", a: ["v = s / t", "F = m * a", "A = F * s"], c: "v = s / t" },
+                { q: "Күчтүн SI системасындагы бирдиги?", a: ["Ньютон (Н)", "Джоуль (Дж)", "Ватт (Вт)"], c: "Ньютон (Н)" }
+            ]
+        };
+
+        // --- МУЗЫКА ---
+        function playMenuMusic() {
+            const music = document.getElementById('menuMusic');
+            if (music) {
+                music.currentTime = 0;
+                music.play().catch(e => console.log("Музыка ойноо катасы:", e));
+            }
+        }
+        function stopMenuMusic() {
+            const music = document.getElementById('menuMusic');
+            if (music) music.pause();
+        }
+        function playGameMusic() {
+            const gMusic = document.getElementById('gameMusic');
+            if (gMusic) {
+                gMusic.volume = 0.5;
+                gMusic.play().catch(() => {});
+            }
+        }
+        function stopGameMusic() {
+            const gMusic = document.getElementById('gameMusic');
+            if (gMusic) {
+                gMusic.pause();
+                gMusic.currentTime = 0;
+            }
+        }
+
+        // --- НАВИГАЦИЯ ---
+        function initGame() {
+            document.getElementById('start-screen').style.display = "none";
+            document.getElementById('level-screen').style.display = "flex";
+            playMenuMusic();
+        }
+        function goBackToStart() {
+            document.getElementById('level-screen').style.display = "none";
+            document.getElementById('start-screen').style.display = "flex";
+        }
+        function backToLevels() {
+            document.getElementById('ai-setup-screen').style.display = "none";
+            document.getElementById('setup-screen').style.display = "none";
+            document.getElementById('level-screen').style.display = "flex";
+        }
+        function showAISetup() {
+            document.getElementById('level-screen').style.display = "none";
+            document.getElementById('ai-setup-screen').style.display = "flex";
+        }
+        function selectLevel(idx) {
+            selectedLevelIdx = idx;
+            isAIGame = false;
+            playMenuMusic();
+            document.getElementById('level-screen').style.display = "none";
+            document.getElementById('setup-screen').style.display = "flex";
+            document.getElementById('display-level-name').innerText = levelNames[idx];
+        }
+
+        // --- ЭМОЦИЯЛАР ---
+        function sendEmoji(emoji) {
+            if (!sessionRef) return;
+            sessionRef.child('reactions').set({
+                sender: myRole,
+                emoji: emoji,
+                time: Date.now()
+            });
+        }
+        function listenReactions() {
+            sessionRef.child('reactions').on('value', s => {
+                const data = s.val();
+                if (!data) return;
+                const containerId = data.sender === "boy" ? "boy-container" : "girl-container";
+                const container = document.getElementById(containerId);
+                if (!container) return;
+                const el = document.createElement('div');
+                el.className = 'emoji-pop';
+                el.innerText = data.emoji;
+                el.style.cssText = "position:absolute; top:-60px; left:50%; transform:translateX(-50%); font-size:50px; animation:floatUp 1.5s forwards; z-index:1000;";
+                container.appendChild(el);
+                setTimeout(() => el.remove(), 1500);
+            });
+        }
+
+        // --- GEMINI AI ИНТЕГРАЦИЯСЫ ---
+        const PROXY_URL = "https://script.google.com/macros/s/AKfycbxXyOdkOc36ynkbBQYMoMpMh49E6f4BKkMQlRD8vmXVtrhoQWaJamVp3LBk9eAbfmYf/exec";
+
+        async function generateAIQuiz() {
+            let GEMINI_API_KEY = localStorage.getItem('MY_GEMINI_KEY');
+            if (!GEMINI_API_KEY || GEMINI_API_KEY.trim() === "") {
+                document.getElementById('api-modal').style.display = 'flex';
+                return;
+            }
+            startAIGeneration(GEMINI_API_KEY);
+        }
+
+        function saveApiKeyAndStart() {
+            const input = document.getElementById('api-input').value.trim();
+            if (input.length > 20) {
+                localStorage.setItem('MY_GEMINI_KEY', input);
+                document.getElementById('api-modal').style.display = 'none';
+                startAIGeneration(input);
+            } else {
+                alert("Сураныч, туура API ачкыч киргизиңиз!");
+            }
+        }
+
+        async function startAIGeneration(GEMINI_API_KEY) {
+            const subject = document.getElementById('ai-subject')?.value || "Физика";
+            const grade = document.getElementById('ai-grade')?.value || "9";
+            const topic = document.getElementById('ai-topic')?.value.trim() || "Жалпы суроолор";
+            const loading = document.getElementById('loading-ai');
+            const btn = document.getElementById('ai-generate-btn');
+
+            if (loading) loading.style.display = 'block';
+            if (btn) {
+                btn.disabled = true;
+                btn.innerText = "Генерацияланууда...";
+            }
+            isAIGame = true;
+
+            const promptText = `Сен кыргыз тилдүү профессионал мугалимсиң. ${subject} предметинен, ${grade}-класстын деңгээлинде "${topic}" темасына 10 суроодон турган тест түз. Формат ТАЗА JSON болушу керек, Markdown колдонбо: [{"q": "суроо", "a": ["вариант1", "вариант2", "вариант3"], "c": "туура жооп"}]`;
+            const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=${GEMINI_API_KEY}`;
+
+            try {
+                let response;
+                try {
+                    response = await fetch(url, {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({ contents: [{ parts: [{ text: promptText }] }] })
+                    });
+                } catch (_) {
+                    response = await fetch(PROXY_URL, {
+                        method: "POST",
+                        body: JSON.stringify({ prompt: promptText })
+                    });
+                }
+
+                if (!response.ok) {
+                    localStorage.removeItem('MY_GEMINI_KEY');
+                    throw new Error("Ачкыч жараксыз же мөөнөтү бүткөн.");
+                }
+
+                const data = await response.json();
+                let textResponse = data.candidates[0].content.parts[0].text;
+                textResponse = textResponse.split("```json").join("").split("```").join("").trim();
+                const startIdx = textResponse.indexOf('[');
+                const endIdx = textResponse.lastIndexOf(']');
+                if (startIdx === -1 || endIdx === -1) throw new Error("ИИ туура эмес форматта жооп берди.");
+
+                window.tempAIQuestions = JSON.parse(textResponse.slice(startIdx, endIdx + 1));
+
+                document.getElementById('ai-setup-screen').style.display = "none";
+                document.getElementById('setup-screen').style.display = "flex";
+                document.getElementById('display-level-name').innerText = `ИИ ТЕСТ: ${topic}`;
+            } catch (error) {
+                alert("Ката: " + error.message);
+            } finally {
+                if (loading) loading.style.display = 'none';
+                if (btn) {
+                    btn.disabled = false;
+                    btn.innerText = "ТЕСТ ТҮЗҮҮ ЖАНА БАШТОО";
+                }
+            }
+        }
+
+        // --- БӨЛМӨ ЖАНА ОЮН ЛОГИКАСЫ ---
+        function createRoom() {
+            myName = document.getElementById('player-name').value.trim();
+            if (!myName) return alert("Атыңызды жазыңыз!");
+            myRole = "boy";
+            const code = Math.floor(100 + Math.random() * 899);
+            document.getElementById('room-controls').style.display = "none";
+            document.getElementById('wait-status').innerHTML = `БӨЛМӨ КОДУ: <b>${code}</b><br>Кызды күтүңүз...`;
+            sessionRef = firebase.database().ref('rooms/' + code);
+
+            let roomData = {
+                players: { boy: myName },
+                sync: { boy: false, girl: false },
+                pos: { boy: 0, girl: 0 },
+                level: selectedLevelIdx,
+                turn: "boy",
+                isAI: isAIGame
+            };
+            if (isAIGame && window.tempAIQuestions) {
+                roomData.aiQuestions = window.tempAIQuestions;
+            }
+            sessionRef.set(roomData);
+            sessionRef.child('players/girl').on('value', s => { if (s.exists()) startSync(); });
+        }
+
+        function joinRoom() {
+            myName = document.getElementById('player-name').value.trim();
+            const code = document.getElementById('room-input').value.trim();
+            if (!myName || !code) return alert("Атыңызды жана кодду жазыңыз!");
+            myRole = "girl";
+            sessionRef = firebase.database().ref('rooms/' + code);
+            sessionRef.once('value', s => {
+                const data = s.val();
+                if (s.exists() && data.players && !data.players.girl) {
+                    selectedLevelIdx = data.level;
+                    isAIGame = data.isAI || false;
+                    if (isAIGame) window.tempAIQuestions = data.aiQuestions;
+                    sessionRef.child('players/girl').set(myName);
+                    startSync();
+                } else {
+                    alert("Бөлмө табылган жок же толгон!");
+                }
+            });
+        }
+
+        function startSync() {
+            document.getElementById('setup-screen').style.display = "none";
+            document.getElementById('sync-overlay').style.display = "flex";
+            sessionRef.child('sync').on('value', s => {
+                const sync = s.val();
+                if (sync && sync.boy && sync.girl && !gameActive) startCountdown();
+            });
+        }
+
+        function triggerReady() {
+            document.getElementById('ready-btn').innerText = "КҮТҮҮ...";
+            sessionRef.child('sync/' + myRole).set(true);
+        }
+
+        function startCountdown() {
+            gameActive = true;
+            let c = 3;
+            const timer = setInterval(() => {
+                document.getElementById('countdown').innerText = c > 0 ? c : "АЛГА!";
+                if (c === 0) {
+                    clearInterval(timer);
+                    setTimeout(launch, 500);
+                }
+                c--;
+            }, 1000);
+        }
+
+        function launch() {
+            stopMenuMusic();
+            playGameMusic();
+            listenReactions();
+            document.getElementById('sync-overlay').style.display = "none";
+            document.getElementById('game-field').style.display = "block";
+            document.getElementById('ui-bottom').style.display = "flex";
+
+            ["boyVideo", "girlVideo"].forEach(id => {
+                const v = document.getElementById(id);
+                if (v) v.play().catch(() => {});
+            });
+
+            renderGame();
+        }
+
+        function renderGame() {
+            let qIdx = 0;
+            let gameFinished = false;
+            const currentQuestions = isAIGame ? window.tempAIQuestions : (allQuestions[selectedLevelIdx] || []);
+
+            function showQ() {
+                if (gameFinished) return;
+                sessionRef.child('turn').once('value', s => {
+                    const turn = s.val();
+                    const q = currentQuestions[qIdx];
+                    if (!q) return checkWinner("Суроолор бүттү!");
+
+                    const optArea = document.getElementById('options');
+                    const qText = document.getElementById('q-text');
+                    if (!optArea || !qText) return;
+
+                    optArea.innerHTML = "";
+                    if (turn === myRole) {
+                        optArea.classList.remove('disabled-overlay');
+                        qText.innerText = q.q;
+                        [...q.a].sort(() => Math.random() - 0.5).forEach(txt => {
+                            const b = document.createElement('button');
+                            b.className = 'btn opt-btn';
+                            b.innerText = txt;
+                            b.onclick = () => {
+                                let step = (txt === q.c) ? 4 : -2;
+                                sessionRef.update({
+                                    ['pos/' + myRole]: firebase.database.ServerValue.increment(step),
+                                    turn: myRole === "boy" ? "girl" : "boy",
+                                    lastQ: qIdx
+                                });
+                            };
+                            optArea.appendChild(b);
+                        });
+                    } else {
+                        optArea.classList.add('disabled-overlay');
+                        qText.innerText = "АТААНДАШТЫ КҮТҮҮ...";
+                    }
+                });
+            }
+
+            sessionRef.child('turn').on('value', () => {
+                sessionRef.child('lastQ').once('value', s => {
+                    qIdx = (s.val() === null ? 0 : s.val() + 1);
+                    showQ();
+                });
+            });
+
+            sessionRef.child('pos').on('value', s => {
+                const p = s.val() || { boy: 0, girl: 0 };
+                const bPos = 5 + (p.boy || 0);
+                const gPos = 45 + (p.girl || 0);
+                const bCont = document.getElementById('boy-container');
+                const gCont = document.getElementById('girl-container');
+                if (bCont) bCont.style.left = bPos + "%";
+                if (gCont) gCont.style.left = gPos + "%";
+
+                if (bPos >= (gPos - 2)) checkWinner("Жигит кызга жетти! 🏇");
+                else if (gPos >= 90) checkWinner("Кыз качып кетти! 🐎");
+            });
+
+            function checkWinner(reason) {
+                if (gameFinished) return;
+                gameFinished = true;
+                sessionRef.child('pos').off();
+                sessionRef.child('turn').off();
+                stopGameMusic();
+                playMenuMusic();
+
+                sessionRef.child('players').once('value', snapshot => {
+                    const players = snapshot.val() || { boy: "Жигит", girl: "Кыз" };
+                    const isBoyWin = reason.includes("жетти");
+                    const winnerName = isBoyWin ? players.boy : players.girl;
+                    const loserName = isBoyWin ? players.girl : players.boy;
+
+                    document.getElementById('game-field').style.display = "none";
+                    document.getElementById('ui-bottom').style.display = "none";
+
+                    const lb = document.getElementById('leaderboard-screen');
+                    if (!lb) return;
+                    lb.style.display = "flex";
+
+                    const winnerVideo = isBoyWin ? "/sections/boy_run.mp4" : "/sections/girl_run.mp4";
+                    lb.innerHTML = `
+                        <div style="background: rgba(0,0,0,0.95); width:100%; height:100%; display:flex; flex-direction:column; align-items:center; justify-content:center; color:white; text-align:center; padding:20px;">
+                            <div style="position: relative; margin-bottom: 24px;">
+                                <div style="width: 240px; height: 240px; border-radius: 50%; overflow: hidden; border: 8px solid #f1c40f; box-shadow: 0 0 30px #f1c40f;">
+                                    <video src="${winnerVideo}" autoplay loop muted playsinline style="width:100%; height:100%; object-fit:cover;"></video>
+                                </div>
+                                <div style="position: absolute; bottom: 0; right: 0; background: #f1c40f; color: black; padding: 8px 18px; border-radius: 30px; font-weight: bold;">🏆 УТТУ!</div>
+                            </div>
+                            <h1 style="font-size: 40px; color: #f1c40f; margin: 0 0 10px;">${winnerName}</h1>
+                            <p style="font-size: 20px; margin-bottom: 30px;">${isBoyWin ? winnerName + " " + loserName + " аттуу кызды кууп жетти!" : winnerName + " " + loserName + " аттуу жигиттен качып кетти!"}</p>
+                            <button onclick="location.reload()" style="background: #f1c40f; color: black; font-size: 20px; padding: 14px 44px; border-radius: 50px; font-weight: bold; cursor: pointer; border: none;">🔄 КАЙРА БАШТОО</button>
+                        </div>`;
+                });
+            }
+        }
+    </script>
+</body>
+</html>
