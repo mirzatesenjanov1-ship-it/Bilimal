@@ -67,11 +67,16 @@ function extOf(name) {
 
 // Файлдын түрүн аты, MIME түрү жана ичиндеги белгилери боюнча аныктайт
 export async function detectKind(blob, fileName) {
-  const head = new Uint8Array(await blob.slice(0, 8).arrayBuffer());
+  const headBuf = new Uint8Array(await blob.slice(0, 4096).arrayBuffer());
+  const head = headBuf.slice(0, 8);
   const sig = String.fromCharCode(...head);
   const ext = extOf(fileName);
   const type = String(blob.type || "").toLowerCase();
-  if (sig.startsWith("%PDF") || type === "application/pdf") return "pdf";
+  // Текст сыяктуу баш бөлүгү (BOM жана боштуктар алынат)
+  const asText = new TextDecoder("latin1").decode(headBuf).replace(/^\uFEFF|^\xEF\xBB\xBF/, "").replace(/^[\s\0]+/, "");
+  const lower = asText.toLowerCase();
+
+  if (sig.startsWith("%PDF")) return "pdf";
   if (sig.startsWith("PK")) {
     // ZIP: docx болсо ичинде "word/" папкасы бар
     const probe = await blob.slice(0, Math.min(blob.size, 300000)).arrayBuffer();
@@ -81,11 +86,289 @@ export async function detectKind(blob, fileName) {
     if (txt.includes("xl/")) return "xlsx";
     return ext === "docx" ? "docx" : "zip";
   }
-  if (head[0] === 0xD0 && head[1] === 0xCF) return "doc"; // эски Word 97-2003
-  if (ext === "pdf") return "pdf";
+  if (head[0] === 0xD0 && head[1] === 0xCF && head[2] === 0x11 && head[3] === 0xE0) return "doc"; // Word 97-2003 (OLE)
+  if (lower.startsWith("{\\rtf")) return "rtf";                       // .doc деп сакталган RTF
+  if (/^mime-version:|^content-type:\s*multipart/m.test(lower.slice(0, 2000))) return "mht"; // "Веб-барак, бир файл" (.mht)
+  if (lower.startsWith("<?xml") && (lower.includes("w:worddocument") || lower.includes("pkg:package"))) return "wordxml"; // Word 2003 XML
+  if (lower.startsWith("<") && /<html|<!doctype html|<body|urn:schemas-microsoft-com:office/.test(lower)) return "html"; // .doc деп сакталган веб-барак
+  if (head[0] === 0xFE && head[1] === 0x37 && head[2] === 0x00 && head[3] === 0x23) return "word6"; // Word 6/95
+  if (type === "application/pdf" || ext === "pdf") return "pdf";
   if (type.includes("wordprocessingml") || ext === "docx") return "docx";
-  if (type.startsWith("text/") || ext === "txt") return "txt";
+  if (type.startsWith("text/plain") || ext === "txt") return "txt";
+  if (ext === "doc") return "doc-unknown";
   return ext || "белгисиз";
+}
+
+function hexHead(u8) {
+  return Array.from(u8.slice(0, 8)).map(b => b.toString(16).padStart(2, "0").toUpperCase()).join(" ");
+}
+
+// ---------- RTF (көп учурда .doc деп сакталат) ----------
+const CHARSET_CP = { 0: 1252, 1: 0, 2: 0, 77: 10000, 128: 932, 129: 949, 134: 936, 136: 950, 161: 1253, 162: 1254, 163: 1258, 177: 1255, 178: 1256, 186: 1257, 204: 1251, 222: 874, 238: 1250 };
+const decoderCache = {};
+function decodeByte(b, cp) {
+  if (b < 0x80) return String.fromCharCode(b);
+  const label = cp === 10000 ? "macintosh" : "windows-" + (cp || 1252);
+  try {
+    if (!decoderCache[label]) decoderCache[label] = new TextDecoder(label);
+    return decoderCache[label].decode(new Uint8Array([b]));
+  } catch (e) {
+    return String.fromCharCode(CP1252[b] || b);
+  }
+}
+
+export function rtfToHtml(rtf) {
+  const SKIP = new Set(["fonttbl", "colortbl", "stylesheet", "info", "pict", "object", "header", "headerl", "headerr", "headerf",
+    "footer", "footerl", "footerr", "footerf", "footnote", "annotation", "themedata", "colorschememapping", "latentstyles",
+    "datastore", "xmlnstbl", "listtable", "listoverridetable", "rsidtbl", "generator", "mmathPr", "pgdsctbl", "filetbl",
+    "revtbl", "bkmkstart", "bkmkend", "field_inst", "fldinst", "xe", "tc", "shppict", "nonshppict", "blipuid", "sp", "sn", "sv", "wgrffmtfilter", "passwordhash"]);
+  let defaultCp = 1252;
+  const m = rtf.match(/\\ansicpg(\d+)/);
+  if (m) defaultCp = Number(m[1]);
+  // Шрифттердин кодировкасы
+  const fontCp = {};
+  const ft = rtf.indexOf("{\\fonttbl");
+  if (ft >= 0) {
+    const re = /\\f(\d+)[^{}]*?\\fcharset(\d+)/g;
+    let mm;
+    const chunk = rtf.slice(ft, ft + 60000);
+    while ((mm = re.exec(chunk))) fontCp[mm[1]] = CHARSET_CP[Number(mm[2])] ?? defaultCp;
+  }
+
+  const blocks = []; // {type:"p", text} | {type:"table", rows}
+  let para = "", cell = [], row = [], table = null, inTbl = false;
+  const stack = [];
+  let st = { skip: false, uc: 1, cp: defaultCp };
+  let ucSkip = 0;
+  const addText = t => { if (!st.skip) para += t; };
+  const endPara = () => {
+    if (inTbl) { cell.push(para); }
+    else {
+      if (table) { if (row.length) table.rows.push(row); blocks.push(table); table = null; row = []; }
+      blocks.push({ type: "p", text: para });
+    }
+    para = "";
+  };
+  let i = 0;
+  const n = rtf.length;
+  while (i < n) {
+    const ch = rtf[i];
+    if (ch === "{") { stack.push({ ...st }); i++; continue; }
+    if (ch === "}") { st = stack.pop() || st; i++; continue; }
+    if (ch === "\r" || ch === "\n") { i++; continue; }
+    if (ch !== "\\") {
+      if (ucSkip > 0) { ucSkip--; i++; continue; }
+      addText(ch); i++; continue;
+    }
+    // басмакөзөмөл сөз
+    const next = rtf[i + 1];
+    if (next === "\\" || next === "{" || next === "}") { if (ucSkip > 0) ucSkip--; else addText(next); i += 2; continue; }
+    if (next === "'") {
+      const b = parseInt(rtf.substr(i + 2, 2), 16);
+      i += 4;
+      if (ucSkip > 0) { ucSkip--; continue; }
+      if (!isNaN(b)) addText(decodeByte(b, st.cp));
+      continue;
+    }
+    if (next === "*") { st.skip = true; i += 2; continue; }
+    if (next === "~") { addText(" "); i += 2; continue; }
+    if (next === "-") { i += 2; continue; }
+    if (next === "_") { addText("-"); i += 2; continue; }
+    const cw = /^\\([a-zA-Z]+)(-?\d+)? ?/.exec(rtf.slice(i, i + 40));
+    if (!cw) { i += 2; continue; }
+    i += cw[0].length;
+    const word = cw[1], arg = cw[2] !== undefined ? Number(cw[2]) : null;
+    if (SKIP.has(word)) { st.skip = true; continue; }
+    if (st.skip) continue;
+    switch (word) {
+      case "par": case "sect": case "page": endPara(); break;
+      case "line": addText("\n"); break;
+      case "tab": addText("\t"); break;
+      case "intbl": inTbl = true; if (!table && !st.skip) table = { type: "table", rows: [] }; break;
+      case "pard": inTbl = false; break;
+      case "cell": case "nestcell":
+        if (!st.skip) { if (!table) table = { type: "table", rows: [] }; cell.push(para); para = ""; row.push(cell.join("\n")); cell = []; }
+        break;
+      case "row": case "nestrow":
+        if (!st.skip) { if (!table) table = { type: "table", rows: [] }; if (row.length) table.rows.push(row); row = []; inTbl = false; }
+        break;
+      case "uc": st.uc = arg ?? 1; break;
+      case "u": {
+        let code = arg ?? 0;
+        if (code < 0) code += 65536;
+        addText(String.fromCharCode(code));
+        ucSkip = st.uc;
+        break;
+      }
+      case "f": st.cp = fontCp[String(arg)] ?? defaultCp; break;
+      case "emdash": addText("—"); break;
+      case "endash": addText("–"); break;
+      case "bullet": addText("•"); break;
+      case "lquote": addText("‘"); break;
+      case "rquote": addText("’"); break;
+      case "ldblquote": addText("“"); break;
+      case "rdblquote": addText("”"); break;
+      default: break;
+    }
+  }
+  if (para) endPara();
+  if (table) { if (row.length) table.rows.push(row); blocks.push(table); }
+  return blocksToHtml(blocks);
+}
+
+function blocksToHtml(blocks) {
+  return blocks.map(b => {
+    if (b.type === "p") {
+      const t = String(b.text || "").trim();
+      return t ? `<p>${escapeHtml(t).replace(/\n/g, "<br>")}</p>` : "";
+    }
+    const rows = (b.rows || []).filter(r => r.some(c => String(c).trim()));
+    if (!rows.length) return "";
+    return "<table><tbody>" + rows.map(r => "<tr>" + r.map(c => `<td>${escapeHtml(String(c).trim()).replace(/\n/g, "<br>")}</td>`).join("") + "</tr>").join("") + "</tbody></table>";
+  }).join("");
+}
+
+// ---------- HTML / MHT / Word 2003 XML (.doc деп сакталган) ----------
+function charsetOf(s) {
+  const m = /charset\s*=\s*"?([\w-]+)/i.exec(s);
+  return m ? m[1].toLowerCase() : "";
+}
+function decodeBytes(u8, charset) {
+  try { return new TextDecoder(charset || "utf-8").decode(u8); }
+  catch (e) { return new TextDecoder("utf-8").decode(u8); }
+}
+function htmlStringToPreview(html) {
+  const doc = new DOMParser().parseFromString(html, "text/html");
+  doc.querySelectorAll("style, script, head, xml, o\\:p").forEach(el => el.remove());
+  return (doc.body && doc.body.innerHTML) || "";
+}
+async function htmlFileToHtml(blob) {
+  const u8 = new Uint8Array(await blob.arrayBuffer());
+  const probe = new TextDecoder("latin1").decode(u8.slice(0, 4000));
+  return htmlStringToPreview(decodeBytes(u8, charsetOf(probe) || "utf-8"));
+}
+function qpDecodeToBytes(s) {
+  const out = [];
+  const t = s.replace(/=\r?\n/g, "");
+  for (let i = 0; i < t.length; i++) {
+    if (t[i] === "=" && /^[0-9A-Fa-f]{2}$/.test(t.substr(i + 1, 2))) { out.push(parseInt(t.substr(i + 1, 2), 16)); i += 2; }
+    else out.push(t.charCodeAt(i) & 0xFF);
+  }
+  return new Uint8Array(out);
+}
+async function mhtToHtml(blob) {
+  const raw = new TextDecoder("latin1").decode(new Uint8Array(await blob.arrayBuffer()));
+  const bm = /boundary="?([^"\r\n;]+)"?/i.exec(raw);
+  const parts = bm ? raw.split("--" + bm[1]) : [raw];
+  for (const part of parts) {
+    const sep = part.search(/\r?\n\r?\n/);
+    if (sep < 0) continue;
+    const headers = part.slice(0, sep);
+    if (!/content-type:\s*text\/html/i.test(headers)) continue;
+    let body = part.slice(sep).replace(/^\r?\n\r?\n/, "");
+    let bytes;
+    if (/content-transfer-encoding:\s*base64/i.test(headers)) {
+      const bin = atob(body.replace(/[^A-Za-z0-9+/=]/g, ""));
+      bytes = Uint8Array.from(bin, c => c.charCodeAt(0));
+    } else if (/content-transfer-encoding:\s*quoted-printable/i.test(headers)) {
+      bytes = qpDecodeToBytes(body);
+    } else {
+      bytes = Uint8Array.from(body, c => c.charCodeAt(0) & 0xFF);
+    }
+    return htmlStringToPreview(decodeBytes(bytes, charsetOf(headers) || "utf-8"));
+  }
+  throw new Error("MHT файлдын ичинен HTML бөлүгү табылган жок");
+}
+async function wordXmlToHtml(blob) {
+  const xml = new DOMParser().parseFromString(await blob.text(), "application/xml");
+  const blocks = [];
+  const textOf = el => Array.from(el.getElementsByTagName("*")).map(x =>
+    x.localName === "t" ? x.textContent : (x.localName === "br" || x.localName === "cr") ? "\n" : x.localName === "tab" ? "\t" : "").join("");
+  const body = Array.from(xml.getElementsByTagName("*")).find(x => x.localName === "body");
+  if (!body) throw new Error("Word XML файлынын ичинде документ табылган жок");
+  const walk = node => {
+    for (const el of Array.from(node.children)) {
+      if (el.localName === "p") blocks.push({ type: "p", text: textOf(el) });
+      else if (el.localName === "tbl") {
+        const rows = Array.from(el.children).filter(x => x.localName === "tr")
+          .map(tr => Array.from(tr.children).filter(x => x.localName === "tc")
+            .map(tc => Array.from(tc.children).filter(x => x.localName === "p").map(textOf).join("\n")));
+        blocks.push({ type: "table", rows });
+      } else walk(el);
+    }
+  };
+  walk(body);
+  return blocksToHtml(blocks);
+}
+
+// ---------- OLE (Compound File) окугуч — cfb.js ача албаса запас ----------
+export function readOleStreams(u8) {
+  const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
+  if (dv.getUint32(0, true) !== 0xE011CFD0) throw new Error("OLE белгиси жок");
+  const secShift = dv.getUint16(0x1E, true), miniShift = dv.getUint16(0x20, true);
+  const secSize = 1 << secShift, miniSize = 1 << miniShift;
+  const firstDir = dv.getInt32(0x30, true), cutoff = dv.getUint32(0x38, true);
+  const firstMiniFat = dv.getInt32(0x3C, true), firstDifat = dv.getInt32(0x44, true);
+  const sectorOff = sid => (sid + 1) * secSize;
+  // DIFAT → FAT
+  const fatSids = [];
+  for (let k = 0; k < 109; k++) { const sid = dv.getInt32(0x4C + k * 4, true); if (sid >= 0) fatSids.push(sid); }
+  let d = firstDifat, guard = 0;
+  while (d >= 0 && guard++ < 10000 && sectorOff(d) + secSize <= u8.length) {
+    for (let k = 0; k < secSize / 4 - 1; k++) { const sid = dv.getInt32(sectorOff(d) + k * 4, true); if (sid >= 0) fatSids.push(sid); }
+    d = dv.getInt32(sectorOff(d) + secSize - 4, true);
+  }
+  const fat = [];
+  for (const fs of fatSids) {
+    const off = sectorOff(fs);
+    for (let k = 0; k < secSize / 4 && off + k * 4 + 4 <= u8.length; k++) fat.push(dv.getInt32(off + k * 4, true));
+  }
+  const chain = start => {
+    const out = [];
+    let sid = start, g = 0;
+    while (sid >= 0 && sid < fat.length && g++ < 1000000) { out.push(sid); sid = fat[sid]; }
+    return out;
+  };
+  const readChain = (start, size) => {
+    const sids = chain(start);
+    const buf = new Uint8Array(sids.length * secSize);
+    sids.forEach((sid, k) => { const off = sectorOff(sid); buf.set(u8.subarray(off, Math.min(off + secSize, u8.length)), k * secSize); });
+    return size != null ? buf.subarray(0, size) : buf;
+  };
+  const dir = readChain(firstDir);
+  const ddv = new DataView(dir.buffer, dir.byteOffset, dir.byteLength);
+  const entries = [];
+  for (let off = 0; off + 128 <= dir.length; off += 128) {
+    const nameLen = ddv.getUint16(off + 64, true);
+    let name = "";
+    for (let k = 0; k < Math.max(0, nameLen / 2 - 1); k++) name += String.fromCharCode(ddv.getUint16(off + k * 2, true));
+    entries.push({ name, type: dir[off + 66], start: ddv.getInt32(off + 116, true), size: ddv.getUint32(off + 120, true) });
+  }
+  const root = entries.find(e => e.type === 5);
+  const miniStream = root ? readChain(root.start, root.size) : new Uint8Array(0);
+  const miniFat = [];
+  if (firstMiniFat >= 0) {
+    const mf = readChain(firstMiniFat);
+    const mdv = new DataView(mf.buffer, mf.byteOffset, mf.byteLength);
+    for (let k = 0; k + 4 <= mf.length; k += 4) miniFat.push(mdv.getInt32(k, true));
+  }
+  return name => {
+    const e = entries.find(x => x.type === 2 && x.name === name);
+    if (!e) return null;
+    if (e.size < cutoff) {
+      const out = new Uint8Array(e.size);
+      let sid = e.start, pos = 0, g = 0;
+      while (sid >= 0 && pos < e.size && g++ < 1000000) {
+        const off = sid * miniSize;
+        const len = Math.min(miniSize, e.size - pos);
+        out.set(miniStream.subarray(off, off + len), pos);
+        pos += len;
+        sid = miniFat[sid];
+      }
+      return out;
+    }
+    return readChain(e.start, e.size);
+  };
 }
 
 async function docxToHtml(arrayBuffer) {
@@ -129,18 +412,20 @@ function toU8(content) {
 // WordDocument агымынан негизги тексттин тизмегин (piece table аркылуу) чыгарат.
 // Кайтарат: { text, fcs (ар бир белгинин файлдагы орду), wd, tb, fcPlcfBtePapx, lcbPlcfBtePapx }
 export function docTextFromCfb(cfb, CFB) {
-  const wdEntry = CFB.find(cfb, "WordDocument");
-  if (!wdEntry) throw new Error("бул Word документи эмес окшойт (WordDocument табылган жок)");
-  const wd = toU8(wdEntry.content);
+  return docTextFromStreams(name => { const e = CFB.find(cfb, name); return e ? toU8(e.content) : null; });
+}
+
+export function docTextFromStreams(getStream) {
+  const wd = getStream("WordDocument");
+  if (!wd) throw new Error("бул Word документи эмес (ичинде WordDocument жок — .xls же .ppt болушу мүмкүн)");
   const dv = new DataView(wd.buffer, wd.byteOffset, wd.byteLength);
   if (dv.getUint16(0, true) !== 0xA5EC) throw new Error("Word документинин башы туура эмес");
   if (dv.getUint16(2, true) < 0x00C1) throw new Error("бул Word 6/95 форматы (өтө эски) — файлды Word'до .docx кылып сактап, «Файлдан жүктөө» менен кайра жүктөңүз");
   const flags = dv.getUint16(0x0A, true);
   if (flags & 0x0100) throw new Error("документ сырсөз менен корголгон — сырсөзсүз .docx кылып сактаңыз");
   const tableName = (flags & 0x0200) ? "1Table" : "0Table";
-  const tEntry = CFB.find(cfb, tableName);
-  if (!tEntry) throw new Error("документтин " + tableName + " бөлүгү табылган жок");
-  const tb = toU8(tEntry.content);
+  const tb = getStream(tableName);
+  if (!tb) throw new Error("документтин " + tableName + " бөлүгү табылган жок");
   const tv = new DataView(tb.buffer, tb.byteOffset, tb.byteLength);
 
   // FIB: csw → fibRgW, cslw → fibRgLw (ccpText), cbRgFcLcb → fibRgFcLcb (fcClx/lcbClx)
@@ -154,13 +439,13 @@ export function docTextFromCfb(cfb, CFB) {
   const lcbPlcfBtePapx = dv.getUint32(pos + 108, true);
   const fcClx = dv.getUint32(pos + 264, true);
   const lcbClx = dv.getUint32(pos + 268, true);
-  if (!lcbClx || fcClx + lcbClx > tb.length) throw new Error("документтин текст таблицасы табылган жок");
+  if (!lcbClx || fcClx + lcbClx > tb.length) return docTextFallback(wd, dv, ccpText, fcPlcfBtePapx, lcbPlcfBtePapx, tb);
 
   // Clx: Prc (0x01) бөлүктөрүн өткөрүп, Pcdt (0x02) табабыз
   let p = fcClx;
   const end = fcClx + lcbClx;
   while (p < end && tb[p] === 0x01) p += 3 + tv.getUint16(p + 1, true);
-  if (tb[p] !== 0x02) throw new Error("документтин текст бөлүктөрү (piece table) табылган жок");
+  if (tb[p] !== 0x02) return docTextFallback(wd, dv, ccpText, fcPlcfBtePapx, lcbPlcfBtePapx, tb);
   const lcb = tv.getUint32(p + 1, true);
   const plc = p + 5;
   const n = Math.floor((lcb - 4) / 12);
@@ -192,6 +477,21 @@ export function docTextFromCfb(cfb, CFB) {
     }
   }
   return { text: out, fcs, wd, tb, fcPlcfBtePapx, lcbPlcfBtePapx };
+}
+
+// Piece table окулбаса: текстти FIB'деги fcMin'ден түз окуйт (жөнөкөй, "fast save" эмес файлдар)
+function docTextFallback(wd, dv, ccpText, fcPlcfBtePapx, lcbPlcfBtePapx, tb) {
+  const fcMin = dv.getUint32(0x18, true);
+  const count = ccpText > 0 ? ccpText : Math.floor((wd.length - fcMin) / 2);
+  if (!fcMin || fcMin >= wd.length) throw new Error("документтин текстинин орду табылган жок");
+  let u16 = "", fcs16 = [];
+  for (let k = 0; k < count && fcMin + k * 2 + 1 < wd.length; k++) { u16 += String.fromCharCode(dv.getUint16(fcMin + k * 2, true)); fcs16.push(fcMin + k * 2); }
+  let b8 = "", fcs8 = [];
+  for (let k = 0; k < count && fcMin + k < wd.length; k++) { const b = wd[fcMin + k]; b8 += String.fromCharCode(CP1252[b] || b); fcs8.push(fcMin + k); }
+  // Кайсынысы "чыныгы текстке" көбүрөөк окшош
+  const score = t => (t.match(/[A-Za-zА-Яа-яЁёҮүӨөҢң0-9 .,\r]/g) || []).length / Math.max(1, t.length);
+  const use16 = score(u16) >= score(b8);
+  return { text: use16 ? u16 : b8, fcs: use16 ? fcs16 : fcs8, wd, tb, fcPlcfBtePapx, lcbPlcfBtePapx };
 }
 
 // Абзацтардын касиеттеринен (PAPX) "таблицада" жана "катардын аягы" белгилерин окуйт.
@@ -396,10 +696,25 @@ export function docTextToHtml(raw) {
 }
 
 export function docBinaryToHtml(u8, CFB) {
-  let cfb;
-  try { cfb = CFB.read(u8, { type: "array" }); }
-  catch (e) { throw new Error("эски Word файлын ачуу мүмкүн болгон жок (файл бузук болушу мүмкүн)"); }
-  const info = docTextFromCfb(cfb, CFB);
+  // 1-кадам: OLE контейнерин ачуу (cfb.js, болбосо өзүбүздүн окугуч)
+  let getStream = null, err1 = null;
+  if (CFB) {
+    try {
+      const cfb = CFB.read(u8, { type: "array" });
+      getStream = name => { const e = CFB.find(cfb, name); return e && e.content ? toU8(e.content) : null; };
+      if (!getStream("WordDocument")) getStream = null;
+    } catch (e) { err1 = e; }
+  }
+  if (!getStream) {
+    try { getStream = readOleStreams(u8); }
+    catch (e) {
+      throw new Error(`1-кадам (Word файлын ачуу) ийгиликсиз: ${(err1 && err1.message) || e.message}. Файлдын өлчөмү ${u8.length} байт, башы: ${hexHead(u8)}`);
+    }
+  }
+  // 2-кадам: тексттин бөлүктөрүн окуу
+  let info;
+  try { info = docTextFromStreams(getStream); }
+  catch (e) { throw new Error("2-кадам (тексти окуу) ийгиликсиз: " + e.message); }
   let html = null;
   try { html = docInfoToHtml(info); } catch (e) { html = null; }
   // Абзац касиеттери окулбаса — жөнөкөй ыкма менен (таблицалар болжолдуу бөлүнөт)
@@ -407,7 +722,9 @@ export function docBinaryToHtml(u8, CFB) {
 }
 
 async function docToHtml(arrayBuffer) {
-  const CFB = await loadScript("https://cdn.jsdelivr.net/npm/cfb@1.2.2/dist/cfb.min.js", "CFB");
+  let CFB = null;
+  try { CFB = await loadScript("https://cdn.jsdelivr.net/npm/cfb@1.2.2/dist/cfb.min.js", "CFB"); }
+  catch (e) { CFB = null; } // китепкана жүктөлбөсө да өзүбүздүн окугуч иштейт
   return docBinaryToHtml(new Uint8Array(arrayBuffer), CFB);
 }
 
@@ -415,12 +732,20 @@ async function docToHtml(arrayBuffer) {
 export async function buildPreview(blob, fileName) {
   if (!blob || !blob.size) throw new Error("файл бош");
   const kind = await detectKind(blob, fileName);
+  const head = new Uint8Array(await blob.slice(0, 8).arrayBuffer());
+  console.info("Bilimal превью:", { file: fileName, size: blob.size, type: blob.type, kind, head: hexHead(head) });
   let html = "";
   if (kind === "docx") html = await docxToHtml(await blob.arrayBuffer());
   else if (kind === "pdf") html = await pdfToHtml(await blob.arrayBuffer());
   else if (kind === "txt") html = textToHtml(await blob.text());
   else if (kind === "doc") html = await docToHtml(await blob.arrayBuffer());
-  else throw new Error(`.${kind} форматтан мазмун чыгарылбайт (.docx, .doc, .pdf же .txt гана) — витринада сүрөттөмө көрүнөт`);
+  else if (kind === "rtf") html = rtfToHtml(new TextDecoder("latin1").decode(new Uint8Array(await blob.arrayBuffer())));
+  else if (kind === "html") html = await htmlFileToHtml(blob);
+  else if (kind === "mht") html = await mhtToHtml(blob);
+  else if (kind === "wordxml") html = await wordXmlToHtml(blob);
+  else if (kind === "word6") throw new Error("бул Word 6/95 форматы (өтө эски) — файлды Word'до .docx кылып сактап, «Файлдан жүктөө» менен кайра жүктөңүз");
+  else if (kind === "doc-unknown") throw new Error(`файлдын аты .doc, бирок ичи белгисиз форматта (өлчөмү ${blob.size} байт, башы: ${hexHead(head)}) — Word'до «Сохранить как → .docx» кылып, «Файлдан жүктөө» менен кайра жүктөңүз`);
+  else throw new Error(`.${kind} форматтан мазмун чыгарылбайт (.docx, .doc, .rtf, .pdf же .txt гана) — витринада сүрөттөмө көрүнөт`);
   const out = capHtml(html);
   if (!out.replace(/<[^>]*>/g, "").trim()) throw new Error("документтин ичинен текст табылган жок (сүрөт же скан болушу мүмкүн)");
   return out;
