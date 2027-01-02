@@ -256,10 +256,31 @@
 
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
-    import { getDatabase, ref, get, onValue, query, orderByChild, equalTo } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-database.js";
+    import { getDatabase, ref, get, update, onValue, query, orderByChild, equalTo } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-database.js";
     import { getAuth, onAuthStateChanged, GoogleAuthProvider, signInWithPopup, signInWithRedirect, signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
-    import { submitOrder } from "./bilimal-checkout.js";
-    import { sanitizePreview, previewToText } from "./bilimal-preview.js";
+
+    // Кошумча модулдар өзүнчө жүктөлөт: бирөө жүктөлбөй калса да витрина иштей берет
+    let submitOrder = null;
+    let previewMod = null;
+    const checkoutReady = import("./bilimal-checkout.js")
+      .then(m => { submitOrder = m.submitOrder; })
+      .catch(e => console.error("bilimal-checkout.js жүктөлгөн жок:", e));
+    const previewReady = import("./bilimal-preview.js")
+      .then(m => { previewMod = m; })
+      .catch(e => console.error("bilimal-preview.js жүктөлгөн жок:", e));
+
+    // Документтин мазмунун коопсуз HTML кылуу (тазалагыч жүктөлбөсө — жөн текст катары)
+    function safePreviewHtml(html) {
+      if (!html) return "";
+      if (previewMod) return previewMod.sanitizePreview(html);
+      const doc = new DOMParser().parseFromString(String(html), "text/html");
+      return `<p style="white-space:pre-wrap">${escapeHtml(doc.body.textContent || "")}</p>`;
+    }
+    function previewToText(html) {
+      if (!html) return "";
+      if (previewMod) return previewMod.previewToText(html);
+      return new DOMParser().parseFromString(String(html), "text/html").body.textContent || "";
+    }
 
     const firebaseConfig = {
       apiKey: "AIzaSyAsRjj_5VoQwZA7hSBWhkQ58UvUnct-b28",
@@ -390,6 +411,7 @@
 
     async function fetchShowcase() {
       try {
+        await previewReady;
         const snap = await get(ref(db, "market_items"));
         allItems = [];
         if (snap.exists()) {
@@ -404,6 +426,7 @@
         }
         itemsLoaded = true;
         renderShowcase();
+        autoFillPreviews();
       } catch (err) {
         if ($("vStatus")) $("vStatus").textContent = "Материалдарды жүктөөдө ката чыкты.";
         if ($("vContainer")) $("vContainer").innerHTML = '<p class="text-xs text-slate-500">Материалдар табылган жок.</p>';
@@ -438,7 +461,7 @@
           const matType = item.type || "Окуу материалы";
           const rawDesc = item.description || "Бул материал үчүн сүрөттөмө жазылган эмес.";
           // Документтин толук мазмуну (бар болсо) баарына көрүнөт; ар дайым тазаланып көрсөтүлөт
-          const previewHtml = item.previewHtml ? sanitizePreview(item.previewHtml) : "";
+          const previewHtml = item.previewHtml ? safePreviewHtml(item.previewHtml) : "";
           const safeFileName = item.fileName || "DOCX";
 
           return `
@@ -699,6 +722,7 @@
           });
           renderShowcase();
         }, () => {});
+        autoFillPreviews();
       }
       renderShowcase();
     });
@@ -726,6 +750,8 @@
           const toBuy = cart.filter(i => Number(i.price) > 0 && !purchased[i.id] && !pendingMap[i.id]);
           if (!toBuy.length) throw new Error("Себетте төлөнө турган жаңы материал жок.");
 
+          await checkoutReady;
+          if (!submitOrder) throw new Error("Төлөм модулу (bilimal-checkout.js) жүктөлгөн жок. Баракты жаңылап, кайра аракет кылыңыз.");
           const result = await submitOrder({
             db,
             user: currentUser,
@@ -762,6 +788,48 @@
     if ($("vSearch")) $("vSearch").oninput = renderShowcase;
     if ($("vSubject")) $("vSubject").onchange = renderShowcase;
     if ($("vGrade")) $("vGrade").onchange = renderShowcase;
+
+    // ===== МАЗМУНУ ЖОК МАТЕРИАЛДАР ҮЧҮН ПРЕВЬЮНУ ӨЗҮНӨН-ӨЗҮ ТҮЗҮҮ =====
+    // Сайт ээси же материалдын автору ушул баракты ачканда, алардын файлына уруксаты бар
+    // болгондуктан, мазмуну жок материалдардын документи окулуп, витринага сакталат.
+    let autoFillRunning = false;
+    const autoFillTried = new Set();
+    async function autoFillPreviews() {
+      if (autoFillRunning || !currentUser || !itemsLoaded) return;
+      await previewReady;
+      if (!previewMod) return;
+      let isAdmin = String(currentUser.email || "").toLowerCase() === "mirzatestebesov51@gmail.com";
+      if (!isAdmin) {
+        try { isAdmin = (await get(ref(db, `admins/${currentUser.uid}`))).val() === true; } catch (e) {}
+      }
+      const todo = allItems.filter(i => !i.previewHtml && !autoFillTried.has(i.id) && (isAdmin || i.authorUid === currentUser.uid));
+      if (!todo.length) return;
+      autoFillRunning = true;
+      const failed = [];
+      for (let n = 0; n < todo.length; n++) {
+        const item = todo[n];
+        autoFillTried.add(item.id);
+        if ($("vStatus")) $("vStatus").textContent = `Документтердин мазмуну витрина үчүн даярдалууда: ${n + 1} / ${todo.length}...`;
+        try {
+          let fileUrl = "", fileName = item.fileName || "";
+          const pf = await get(ref(db, `private_files/${item.id}`));
+          if (pf.exists()) { fileUrl = (pf.val() || {}).fileUrl || ""; fileName = (pf.val() || {}).fileName || fileName; }
+          if (!fileUrl) fileUrl = item.fileUrl || "";
+          const html = await previewMod.buildPreviewFromUrl(fileUrl, fileName);
+          await update(ref(db), { [`market_items/${item.id}/previewHtml`]: html });
+          item.previewHtml = html;
+          item._previewText = previewToText(html);
+        } catch (e) {
+          failed.push(`${item.title || item.id}: ${(e && e.message) || e}`);
+        }
+      }
+      autoFillRunning = false;
+      renderShowcase();
+      if (failed.length) {
+        console.warn("Мазмуну түзүлбөгөн материалдар:\n" + failed.join("\n"));
+        if ($("vStatus")) $("vStatus").textContent += ` · ${failed.length} материалдын мазмуну түзүлгөн жок (себептерин admin-orders.html → «Файлдарды коргоо» бөлүгүнөн көрүңүз).`;
+      }
+    }
 
     fetchShowcase();
   </script>
