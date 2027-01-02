@@ -16,41 +16,29 @@
     .input-field:focus { border-color:#a855f7; outline:none; box-shadow:0 0 0 3px rgba(168,85,247,.12); }
     .btn-primary { background:#7c3aed; color:#fff; } .btn-primary:hover { background:#8b5cf6; }
     .badge { padding: 0.15rem 0.5rem; border-radius: 9999px; font-size: 0.7rem; font-weight: 600; }
-    
-    .blur-preview-container {
+
+    /* АЧЫК КӨРҮНГӨН (БЛЮРСУЗ) АЛДЫН АЛА КӨРҮҮ БӨЛҮГҮ */
+    .open-preview-container {
       position: relative;
-      max-height: 160px;
+      max-height: 260px;
       overflow-y: auto;
       border-radius: 0.75rem;
       background: #111827;
       padding: 0.75rem;
+      border: 1px solid rgba(168, 85, 247, .25);
     }
-    .blur-preview-container::-webkit-scrollbar {
+    .open-preview-container::-webkit-scrollbar {
       width: 4px;
     }
-    .blur-preview-container::-webkit-scrollbar-thumb {
-      background: #374151;
+    .open-preview-container::-webkit-scrollbar-thumb {
+      background: #7c3aed;
       border-radius: 4px;
     }
-    .blur-preview-text {
-      filter: blur(4px);
-      user-select: none;
-      opacity: 0.4;
-      pointer-events: none;
-    }
-    .blur-overlay {
-      position: absolute;
-      inset: 0;
-      background: linear-gradient(to bottom, rgba(17, 24, 39, 0.2), rgba(17, 24, 39, 0.95));
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      padding: 1rem;
-      text-align: center;
+    .open-preview-text {
+      color: #e2e8f0;
     }
     .unlocked-content-box {
-      max-height: 180px;
+      max-height: 260px;
       overflow-y: auto;
     }
     .unlocked-content-box::-webkit-scrollbar {
@@ -60,6 +48,26 @@
       background: #059669;
       border-radius: 4px;
     }
+
+    /* КӨЧҮРҮҮДӨН КОРГОО: тексти белгилөөгө, сүйрөөгө тыюу */
+    .no-copy, .no-copy * {
+      -webkit-user-select: none !important;
+      -moz-user-select: none !important;
+      -ms-user-select: none !important;
+      user-select: none !important;
+      -webkit-touch-callout: none !important;
+      -webkit-user-drag: none !important;
+    }
+    .no-copy img { pointer-events: none; }
+
+    /* Басып чыгарууда материалдар көрүнбөйт */
+    @media print {
+      .locked-card { display: none !important; }
+      body::after {
+        content: "Bilimal.org — сатылып алынбаган материалдарды басып чыгарууга уруксат жок.";
+        display: block; padding: 2rem; color: #000; font-size: 16px;
+      }
+    }
   </style>
 </head>
 <body class="min-h-screen flex flex-col">
@@ -67,8 +75,13 @@
   <header class="glass-card sticky top-0 z-40 px-6 py-4 shadow-xl">
     <div class="max-w-7xl mx-auto flex items-center justify-between gap-4">
       <a href="/sections/lesson-plans.html" class="text-2xl font-bold text-purple-400 shrink-0">Bilimal</a>
-      
+
       <div class="flex items-center gap-3">
+        <button id="btnAuth" type="button" class="bg-slate-800 hover:bg-slate-700 border border-slate-600 text-xs px-4 py-2.5 rounded-xl font-bold flex items-center gap-2 shrink-0">
+          <i class="fa-solid fa-user"></i>
+          <span id="authLabel">Кирүү</span>
+        </button>
+
         <button id="btnOpenCart" type="button" class="bg-amber-600 hover:bg-amber-500 text-xs px-4 py-2.5 rounded-xl font-bold flex items-center gap-2 relative">
           <i class="fa-solid fa-cart-shopping"></i>
           <span>Себет</span>
@@ -104,7 +117,7 @@
 
     <p id="vStatus" class="text-xs text-slate-400 min-h-[1.2rem]">Материалдар жүктөлүүдө...</p>
 
-    <!-- ВИТРИНА КАРТОЧКАЛАРЫ -->
+    <!-- ВИТРИНА КАРТОЧКАЛАРЫ (сатылып алынбагандары көчүрүүдөн корголгон) -->
     <div id="vContainer" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
       <p class="text-xs text-slate-500">Жүктөлүүдө...</p>
     </div>
@@ -128,9 +141,16 @@
 
       <div id="cartCheckoutArea" class="hidden space-y-4 border-t border-slate-700 pt-4">
         <h3 class="font-bold text-sm text-purple-300">Төлөм жасоо жана чекти жүктөө</h3>
-        <p class="text-xs text-slate-400">Төлөм жасап, чек скриншотун тиркеңиз. Система аны автоматтык түрдө тастыктап, 12 саатка уруксат берет.</p>
-        
+        <p class="text-xs text-slate-400">Төлөм жасап, чектин скриншотун тиркеңиз. Система чектеги сумманы, датаны жана транзакция номерин автоматтык түрдө текшерет: баары туура болсо материал дароо 12 саатка ачылат. Чек так окулбаса, сайт ээси текшерип ачып берет.</p>
+
         <div id="cartPaymentGroups" class="space-y-4"></div>
+
+        <div id="cartAuthNotice" class="hidden bg-amber-500/10 border border-amber-500/30 rounded-xl p-4 text-center space-y-2">
+          <p class="text-xs text-amber-200">Сатып алуу үчүн алгач аккаунтуңузга кириңиз (маркеттеги почта жана сыр сөз же Google). Материал ушул аккаунтка ачылат.</p>
+          <button id="btnCartSignIn" type="button" class="btn-primary text-xs px-4 py-2.5 rounded-xl font-bold inline-flex items-center gap-2">
+            <i class="fa-solid fa-right-to-bracket"></i> Кирүү / Катталуу
+          </button>
+        </div>
 
         <form id="cartSubmitForm" class="space-y-3 bg-slate-900/80 p-4 rounded-xl border border-slate-700">
           <div>
@@ -141,16 +161,92 @@
             <label class="block text-xs text-slate-300 mb-1" for="cartReceiptFile">Төлөм чектин сүрөтү же PDF файлы *</label>
             <input id="cartReceiptFile" type="file" accept="image/*,.pdf" required class="input-field w-full p-2.5 rounded-xl text-xs">
           </div>
-          <button type="submit" id="btnSubmitCartOrder" class="btn-primary w-full py-3 rounded-xl font-bold text-xs">Чекти текшерүү жана автоматтык түрдө уруксат алуу</button>
+          <div>
+            <label class="block text-xs text-slate-300 mb-1" for="cartTxId">Транзакция же чек номери (милдеттүү эмес, чекте кандай жазылса ошондой)</label>
+            <input id="cartTxId" type="text" maxlength="60" placeholder="Мисалы: 1234567890" class="input-field w-full p-2.5 rounded-xl text-xs">
+          </div>
+          <button type="submit" id="btnSubmitCartOrder" class="btn-primary w-full py-3 rounded-xl font-bold text-xs">Чекти текшерүү жана уруксат алуу</button>
         </form>
-        <p id="cartStatus" class="text-xs text-slate-400 text-center"></p>
       </div>
+      <p id="cartStatus" class="text-xs text-slate-400 text-center"></p>
     </div>
   </div>
 
+  <!-- КИРҮҮ ТЕРЕЗЕСИ (мугалим маркети менен бир эле аккаунт) -->
+  <div id="authModal" class="hidden fixed inset-0 z-[110] bg-black/80 backdrop-blur-sm p-4 overflow-y-auto">
+    <div class="max-w-sm mx-auto mt-16 glass-card rounded-2xl p-6 space-y-4">
+      <div class="flex justify-between items-center">
+        <h2 class="text-lg font-bold text-purple-300">Кирүү / Катталуу</h2>
+        <button id="btnCloseAuth" type="button" class="bg-slate-800 hover:bg-slate-700 px-3 py-1.5 rounded-lg text-xs">✕</button>
+      </div>
+      <form id="authForm" class="space-y-3">
+        <input id="authEmail" type="email" placeholder="Электрондук почта" required autocomplete="email" class="input-field w-full p-3 rounded-xl text-sm">
+        <input id="authPassword" type="password" placeholder="Сыр сөз (кеминде 6 белги)" required minlength="6" autocomplete="current-password" class="input-field w-full p-3 rounded-xl text-sm">
+        <button type="submit" class="btn-primary w-full py-3 rounded-xl font-bold text-sm">Кирүү / Катталуу</button>
+      </form>
+      <div class="text-center text-[11px] text-slate-500">же</div>
+      <button id="btnGoogleSignIn" type="button" class="bg-slate-800 hover:bg-slate-700 border border-slate-600 w-full py-3 rounded-xl font-bold text-sm flex items-center justify-center gap-2">
+        <i class="fa-brands fa-google"></i> Google менен кирүү
+      </button>
+      <p id="authError" class="text-xs text-red-400 text-center"></p>
+    </div>
+  </div>
+
+  <!-- КӨЧҮРҮҮДӨН КОРГОО СКРИПТИ: төлөнбөгөн материалдар гана корголот; төлөнгөндөрүн көчүрсө болот; форма талааларына тийбейт -->
+  <script>
+    (function () {
+      function inShowcase(node) {
+        if (!node) return false;
+        if (node.nodeType === 3) node = node.parentNode;
+        return !!(node && node.closest && node.closest(".locked-card"));
+      }
+      function isEditable(el) {
+        if (!el) return false;
+        var tag = (el.tagName || "").toLowerCase();
+        return tag === "input" || tag === "textarea" || tag === "select" || el.isContentEditable;
+      }
+      function selectionInShowcase() {
+        var sel = window.getSelection && window.getSelection();
+        if (!sel || sel.rangeCount === 0) return false;
+        return inShowcase(sel.anchorNode) || inShowcase(sel.focusNode);
+      }
+
+      // Көчүрүү / кесүү / белгилөө / сүйрөө / оң баскыч — витринада тыюу салынат
+      ["copy", "cut"].forEach(function (evt) {
+        document.addEventListener(evt, function (e) {
+          if (isEditable(e.target)) return;
+          if (inShowcase(e.target) || selectionInShowcase()) {
+            e.preventDefault();
+            if (e.clipboardData) e.clipboardData.setData("text/plain", "Bilimal.org — материалды көчүрүүгө уруксат жок.");
+          }
+        });
+      });
+      ["selectstart", "dragstart", "contextmenu"].forEach(function (evt) {
+        document.addEventListener(evt, function (e) {
+          if (isEditable(e.target)) return;
+          if (inShowcase(e.target)) e.preventDefault();
+        });
+      });
+
+      // Клавиатура: Ctrl/Cmd + A, S, P, U бөгөттөлөт; C жана X төлөнбөгөн материалда гана бөгөттөлөт
+      document.addEventListener("keydown", function (e) {
+        if (isEditable(e.target)) return;
+        var k = (e.key || "").toLowerCase();
+        if (!(e.ctrlKey || e.metaKey)) return;
+        if (["a", "s", "p", "u"].indexOf(k) !== -1) {
+          e.preventDefault();
+        } else if ((k === "c" || k === "x") && selectionInShowcase()) {
+          e.preventDefault();
+        }
+      });
+    })();
+  </script>
+
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
-    import { getDatabase, ref, get, set } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-database.js";
+    import { getDatabase, ref, get, onValue, query, orderByChild, equalTo } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-database.js";
+    import { getAuth, onAuthStateChanged, GoogleAuthProvider, signInWithPopup, signInWithRedirect, signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
+    import { submitOrder } from "./bilimal-checkout.js";
 
     const firebaseConfig = {
       apiKey: "AIzaSyAsRjj_5VoQwZA7hSBWhkQ58UvUnct-b28",
@@ -165,6 +261,7 @@
 
     const app = initializeApp(firebaseConfig);
     const db = getDatabase(app);
+    const auth = getAuth(app);
 
     const DEFAULT_SITE = {
       mbankUrl: "/qrmbank.png",
@@ -174,33 +271,39 @@
 
     let allItems = [];
     let cart = [];
-    
-    // 12 СААТТЫК СЕССИЯНЫ LOCALSTORAGE АРКЫЛУУ КӨЗӨМӨЛДӨӨ
-    const ACCESS_DURATION_MS = 12 * 60 * 60 * 1000;
-    
+    let itemsLoaded = false;
+
+    // УРУКСАТ ЭМИ СЕРВЕРДЕ САКТАЛАТ: access/{колдонуучу}/{материал} = { expiresAt }
+    // Аны сайт ээси чекти тастыктагандан кийин гана admin-orders.html жазат.
+    // Мурунку localStorage уруксаттары мындан ары эсептелбейт.
+    try { localStorage.removeItem("bilimal_unlocked_items"); } catch (e) {}
+
+    let currentUser = null;
+    let accessMap = {};   // itemId -> expiresAt
+    let pendingMap = {};  // itemId -> true (чек текшерилүүдө)
+    let serverOffset = 0;
+    let expiryTimer = null;
+    let unsubAccess = null;
+    let unsubOrders = null;
+
+    onValue(ref(db, ".info/serverTimeOffset"), snap => { serverOffset = Number(snap.val() || 0); });
+    const serverNow = () => Date.now() + serverOffset;
+
     function getPurchasedMap() {
-      try {
-        const raw = localStorage.getItem("bilimal_unlocked_items");
-        if (!raw) return {};
-        const data = JSON.parse(raw);
-        const now = Date.now();
-        const active = {};
-        for (const [id, expiry] of Object.entries(data)) {
-          if (Number(expiry) > now) {
-            active[id] = expiry;
-          }
-        }
-        localStorage.setItem("bilimal_unlocked_items", JSON.stringify(active));
-        return active;
-      } catch (e) {
-        return {};
+      const now = serverNow();
+      const active = {};
+      for (const [id, expiry] of Object.entries(accessMap)) {
+        if (Number(expiry) > now) active[id] = expiry;
       }
+      return active;
     }
 
-    function savePurchasedItem(id) {
-      const data = getPurchasedMap();
-      data[id] = Date.now() + ACCESS_DURATION_MS;
-      localStorage.setItem("bilimal_unlocked_items", JSON.stringify(data));
+    // Уруксат мөөнөтү бүткөндө витринаны өзүнөн-өзү жаңылоо
+    function scheduleExpiryRefresh() {
+      if (expiryTimer) clearTimeout(expiryTimer);
+      const now = serverNow();
+      const next = Object.values(accessMap).map(Number).filter(t => t > now).sort((a, b) => a - b)[0];
+      if (next) expiryTimer = setTimeout(() => { renderShowcase(); scheduleExpiryRefresh(); }, Math.min(next - now + 1000, 2147483000));
     }
 
     const $ = id => document.getElementById(id);
@@ -212,18 +315,64 @@
       const item = allItems.find(x => x.id === itemId);
       if (!item) return;
 
-      const fileUrl = item.fileUrl || "";
-      const fileName = item.fileName || "document.docx";
+      const isFree = Number(item.price) === 0;
+      if (!isFree && !getPurchasedMap()[itemId]) {
+        alert("Бул материалды жүктөп алуу үчүн алгач сатып алыңыз.");
+        return;
+      }
+
+      // Браузер терезени бөгөттөбөшү үчүн аны дароо ачып, шилтемени кийин беребиз
+      const win = window.open("", "_blank");
+      if (win) win.opener = null;
+
+      // Файлдын шилтемеси эми корголгон private_files бөлүгүндө турат (Firebase эрежелери
+      // аны сатып алгандарга, мугалимдин өзүнө жана сайт ээсине гана берет)
+      let fileUrl = "";
+      try {
+        const snap = await get(ref(db, `private_files/${itemId}`));
+        if (snap.exists()) fileUrl = (snap.val() || {}).fileUrl || "";
+      } catch (e) {}
+      if (!fileUrl) fileUrl = item.fileUrl || ""; // эски материалдар көчүрүлгөнгө чейин
 
       if (!fileUrl || fileUrl === "DATA_EMBEDDED" || fileUrl.includes("bilimal.org/files/")) {
+        if (win) win.close();
         alert("Ката: Бул материалдын чыныгы файл шилтемеси сакталган эмес. Сураныч, мугалим маркетинен файлды кайрадан туура форматында (.docx, .pdf ж.б.) жүктөңүз.");
         return;
       }
 
       // Файлды брузер аркылуу түздөн-түз шилтемеден ачуу (Форматы 100% сакталат)
-      window.open(fileUrl, "_blank");
+      if (win) win.location.href = fileUrl;
+      else window.location.href = fileUrl;
     }
     window.downloadFileSafely = downloadFileSafely;
+
+    // ТӨЛӨНГӨН (ЖЕ АКЫСЫЗ) МАТЕРИАЛДЫН ТЕКСТИН КӨЧҮРҮҮ
+    async function copyMaterialText(itemId, btn) {
+      const item = allItems.find(x => x.id === itemId);
+      if (!item) return;
+      const isFree = Number(item.price) === 0;
+      if (!isFree && !getPurchasedMap()[itemId]) {
+        alert("Бул материалды көчүрүү үчүн алгач сатып алыңыз.");
+        return;
+      }
+      const text = `${item.title || ""}\n\n${item.description || ""}`;
+      try {
+        await navigator.clipboard.writeText(text);
+      } catch (e) {
+        const ta = document.createElement("textarea");
+        ta.value = text;
+        ta.style.position = "fixed"; ta.style.opacity = "0";
+        document.body.appendChild(ta); ta.select();
+        try { document.execCommand("copy"); } catch (err) {}
+        ta.remove();
+      }
+      if (btn) {
+        const old = btn.innerHTML;
+        btn.innerHTML = '<i class="fa-solid fa-check"></i> Көчүрүлдү';
+        setTimeout(() => { btn.innerHTML = old; }, 2000);
+      }
+    }
+    window.copyMaterialText = copyMaterialText;
 
     async function fetchShowcase() {
       try {
@@ -235,6 +384,7 @@
             if (val.status === "published") allItems.push({ id: child.key, ...val });
           });
         }
+        itemsLoaded = true;
         renderShowcase();
       } catch (err) {
         if ($("vStatus")) $("vStatus").textContent = "Материалдарды жүктөөдө ката чыкты.";
@@ -243,12 +393,13 @@
     }
 
     function renderShowcase() {
+      if (!itemsLoaded) return;
       const q = $("vSearch") ? $("vSearch").value.trim().toLowerCase() : "";
       const sub = $("vSubject") ? $("vSubject").value : "";
       const grd = $("vGrade") ? $("vGrade").value : "";
       const purchasedMap = getPurchasedMap();
 
-      const filtered = allItems.filter(i => 
+      const filtered = allItems.filter(i =>
         (!sub || i.subject === sub) &&
         (!grd || i.grade === grd) &&
         (!q || `${i.title} ${i.subject} ${i.description} ${i.authorName}`.toLowerCase().includes(q))
@@ -265,18 +416,19 @@
           const inCart = cart.some(c => c.id === item.id);
           const isFree = Number(item.price) === 0;
           const isUnlocked = isFree || Boolean(purchasedMap[item.id]);
+          const isPending = !isUnlocked && Boolean(pendingMap[item.id]);
           const matType = item.type || "Окуу материалы";
           const rawDesc = item.description || "Бул материал үчүн сүрөттөмө жазылган эмес.";
           const safeFileName = item.fileName || "DOCX";
 
           return `
-          <div class="glass-card rounded-2xl p-4 flex flex-col justify-between gap-4 shadow-lg border border-slate-700/50">
+          <div class="glass-card rounded-2xl p-4 flex flex-col justify-between gap-4 shadow-lg border border-slate-700/50 ${isUnlocked ? 'copy-allowed' : 'no-copy locked-card'}">
             <div class="space-y-2">
               <div class="flex justify-between items-center text-[11px]">
                 <span class="badge bg-purple-500/20 text-purple-300 border border-purple-500/30">${escapeHtml(item.subject)}</span>
                 <span class="text-slate-400 font-medium">${escapeHtml(item.grade || '')}</span>
               </div>
-              
+
               <div class="space-y-1">
                 <span class="text-[11px] font-semibold text-sky-400 uppercase tracking-wider">${escapeHtml(matType)}</span>
                 <h3 class="font-bold text-base text-slate-100">${escapeHtml(item.title)}</h3>
@@ -285,30 +437,37 @@
               <p class="text-[11px] text-purple-300">Мугалим: ${escapeHtml(item.authorName || 'Мугалим')}</p>
             </div>
 
-            <!-- МЫШКАНЫН ДӨҢГӨЛӨГҮ МЕНЕН СКРОЛЛ КЫЛЫП КӨРҮҮ БӨЛҮГҮ -->
-            <div class="${isUnlocked ? 'bg-slate-900 p-3 rounded-xl border border-emerald-500/30 unlocked-content-box' : 'blur-preview-container'}">
+            <!-- МЫШКАНЫН ДӨҢГӨЛӨГҮ МЕНЕН СКРОЛЛ КЫЛЫП КӨРҮҮ БӨЛҮГҮ (баарына ачык, бирок көчүрүүгө болбойт) -->
+            <div class="${isUnlocked ? 'bg-slate-900 p-3 rounded-xl border border-emerald-500/30 unlocked-content-box' : 'open-preview-container'}">
               <div class="font-semibold text-slate-200 border-b border-slate-700 pb-1 mb-1 text-xs flex justify-between items-center">
                 <span>📄 ${isUnlocked ? 'Толук материал (Уруксат берилди):' : 'Материалдын мазмуну (мышка менен жылдырып көрүңүз):'}</span>
                 <span class="text-[10px] text-slate-400">${escapeHtml(safeFileName.split('.').pop().toUpperCase())}</span>
               </div>
 
-              <div class="${isUnlocked ? 'space-y-1 pt-1 text-xs text-slate-200 leading-relaxed whitespace-pre-wrap' : 'blur-preview-text space-y-1 pt-1 text-xs text-slate-300 leading-relaxed whitespace-pre-wrap'}">${escapeHtml(rawDesc)}</div>
-
-              ${!isUnlocked ? `
-              <div class="blur-overlay">
-                <i class="fa-solid fa-lock text-amber-400 text-lg mb-1"></i>
-                <span class="text-[11px] font-bold text-amber-200">Толук нускасын жана файлын жүктөө үчүн сатып алыңыз</span>
-                <span class="text-[10px] text-slate-300 mt-0.5">Форматы: ${escapeHtml(safeFileName)}</span>
-              </div>` : ''}
+              <div class="${isUnlocked ? 'space-y-1 pt-1 text-xs text-slate-200 leading-relaxed whitespace-pre-wrap' : 'open-preview-text space-y-1 pt-1 text-xs leading-relaxed whitespace-pre-wrap'}">${escapeHtml(rawDesc)}</div>
             </div>
+
+            ${!isUnlocked ? `
+            <div class="flex items-center gap-2 text-[11px] text-amber-200 bg-amber-500/10 border border-amber-500/20 rounded-xl px-3 py-2">
+              <i class="fa-solid fa-lock text-amber-400"></i>
+              <span>Файлды (${escapeHtml(safeFileName)}) жүктөп алуу үчүн сатып алыңыз</span>
+            </div>` : ''}
 
             <div class="pt-2 border-t border-slate-700/80 flex items-center justify-between mt-auto">
               <span class="text-lg font-extrabold ${isUnlocked ? 'text-emerald-400' : 'text-purple-300'}">${isUnlocked ? 'Ачылды (12 саат)' : `${money(item.price)} сом`}</span>
-              
+
               ${isUnlocked ? `
-                <button type="button" onclick="window.downloadFileSafely('${item.id}')" class="bg-emerald-600 hover:bg-emerald-500 text-xs px-3.5 py-2 rounded-xl font-bold flex items-center gap-1.5 text-white shadow-lg">
-                  <i class="fa-solid fa-download"></i> Жүктөп алуу
-                </button>` : `
+                <div class="flex items-center gap-2">
+                  <button type="button" onclick="window.copyMaterialText('${item.id}', this)" class="bg-slate-700 hover:bg-slate-600 text-xs px-3 py-2 rounded-xl font-bold flex items-center gap-1.5 text-white">
+                    <i class="fa-solid fa-copy"></i> Көчүрүү
+                  </button>
+                  <button type="button" onclick="window.downloadFileSafely('${item.id}')" class="bg-emerald-600 hover:bg-emerald-500 text-xs px-3.5 py-2 rounded-xl font-bold flex items-center gap-1.5 text-white shadow-lg">
+                    <i class="fa-solid fa-download"></i> Жүктөп алуу
+                  </button>
+                </div>` : isPending ? `
+                <span class="bg-amber-600/20 border border-amber-500/40 text-amber-200 text-xs px-3.5 py-2 rounded-xl font-bold flex items-center gap-1.5">
+                  <i class="fa-solid fa-hourglass-half"></i> Чек текшерилүүдө
+                </span>` : `
                 <button type="button" data-addcart="${item.id}" class="${inCart ? 'bg-emerald-700 text-white' : 'btn-primary'} text-xs px-3.5 py-2 rounded-xl font-bold flex items-center gap-1.5 transition-all">
                   <i class="fa-solid ${inCart ? 'fa-check' : 'fa-cart-plus'}"></i>
                   ${inCart ? 'Себетте' : 'Себетке кошуу'}
@@ -329,7 +488,7 @@
       }
 
       if ($("cartCheckoutArea")) $("cartCheckoutArea").classList.remove("hidden");
-      
+
       if ($("cartItemsList")) {
         $("cartItemsList").innerHTML = cart.map(item => `
           <div class="bg-slate-900/80 p-3 rounded-xl border border-slate-800 flex justify-between items-center text-xs">
@@ -341,18 +500,19 @@
           </div>`).join("");
       }
 
+      updateAuthUI();
       preparePaymentGroups();
     }
 
     async function preparePaymentGroups() {
       if ($("cartPaymentGroups")) $("cartPaymentGroups").innerHTML = '<p class="text-xs text-slate-400">Төлөм маалыматтары даярдалууда...</p>';
-      
+
       let teacherItems = [];
       let siteItems = [];
 
       for (const item of cart) {
         if (Number(item.price) === 0) continue;
-        
+
         try {
           const cycleSnap = await get(ref(db, `payment_cycles/${item.authorUid}`));
           const saleNum = ((cycleSnap.val() || {}).count || 0) + 1;
@@ -431,73 +591,146 @@
     if ($("btnOpenCart")) $("btnOpenCart").onclick = () => $("cartModal").classList.remove("hidden");
     if ($("btnCloseCart")) $("btnCloseCart").onclick = () => $("cartModal").classList.add("hidden");
 
-    // ЧЕКТИ ТЕКШЕРҮҮ ЖАНА 12 СААТКА ДОСТУП АЧУУ
+    // ===== КИРҮҮ — уруксат ушул аккаунтка байланат (мугалим маркети менен бир эле аккаунт) =====
+    function updateAuthUI() {
+      if ($("authLabel")) $("authLabel").textContent = currentUser ? "Чыгуу" : "Кирүү";
+      if ($("btnAuth")) $("btnAuth").title = currentUser ? (currentUser.email || "") : "Кирүү / Катталуу";
+      if ($("cartAuthNotice")) $("cartAuthNotice").classList.toggle("hidden", Boolean(currentUser));
+      if ($("cartSubmitForm")) $("cartSubmitForm").classList.toggle("hidden", !currentUser);
+      if (currentUser && $("buyerEmailInput") && !$("buyerEmailInput").value) {
+        $("buyerEmailInput").value = currentUser.email || "";
+      }
+    }
+
+    const openAuth = () => { if ($("authError")) $("authError").textContent = ""; $("authModal").classList.remove("hidden"); };
+    const closeAuth = () => $("authModal").classList.add("hidden");
+    if ($("btnCloseAuth")) $("btnCloseAuth").onclick = closeAuth;
+
+    // Маркеттегидей: кирүү, аккаунт жок болсо — катталуу
+    if ($("authForm")) $("authForm").onsubmit = async (e) => {
+      e.preventDefault();
+      const email = $("authEmail").value.trim();
+      const pass = $("authPassword").value;
+      $("authError").textContent = "";
+      try {
+        await signInWithEmailAndPassword(auth, email, pass);
+        closeAuth();
+      } catch (err) {
+        try {
+          await createUserWithEmailAndPassword(auth, email, pass);
+          closeAuth();
+        } catch (crer) {
+          $("authError").textContent = "Ката: почта же сыр сөз туура эмес.";
+        }
+      }
+    };
+
+    if ($("btnGoogleSignIn")) $("btnGoogleSignIn").onclick = async () => {
+      const provider = new GoogleAuthProvider();
+      try {
+        await signInWithPopup(auth, provider);
+        closeAuth();
+      } catch (err) {
+        const code = (err && err.code) || "";
+        if (code === "auth/popup-blocked" || code === "auth/operation-not-supported-in-this-environment") {
+          await signInWithRedirect(auth, provider);
+          return;
+        }
+        if (code === "auth/popup-closed-by-user" || code === "auth/cancelled-popup-request") return;
+        $("authError").textContent = "Google менен кирүү азырынча иштебейт. Почта жана сыр сөз менен кириңиз.";
+      }
+    };
+
+    if ($("btnAuth")) $("btnAuth").onclick = async () => {
+      if (currentUser) {
+        if (confirm("Аккаунттан чыгасызбы?")) await signOut(auth);
+      } else {
+        openAuth();
+      }
+    };
+    if ($("btnCartSignIn")) $("btnCartSignIn").onclick = openAuth;
+
+    onAuthStateChanged(auth, user => {
+      currentUser = user || null;
+      if (unsubAccess) { unsubAccess(); unsubAccess = null; }
+      if (unsubOrders) { unsubOrders(); unsubOrders = null; }
+      accessMap = {};
+      pendingMap = {};
+      updateAuthUI();
+
+      if (currentUser) {
+        // Ачылган материалдар (чек тастыкталганда ушул жерде дароо ачылат)
+        unsubAccess = onValue(ref(db, `access/${currentUser.uid}`), snap => {
+          accessMap = {};
+          snap.forEach(child => { accessMap[child.key] = Number((child.val() || {}).expiresAt || 0); });
+          scheduleExpiryRefresh();
+          renderShowcase();
+        }, () => {});
+
+        // Сайт ээси текшерип жаткан буйрутмалар
+        const myOrders = query(ref(db, "payment_orders"), orderByChild("buyerUid"), equalTo(currentUser.uid));
+        unsubOrders = onValue(myOrders, snap => {
+          pendingMap = {};
+          snap.forEach(child => {
+            const o = child.val() || {};
+            if (o.status === "pending") Object.keys(o.items || {}).forEach(id => { pendingMap[id] = true; });
+          });
+          renderShowcase();
+        }, () => {});
+      }
+      renderShowcase();
+    });
+
+    // ===== ЧЕКТИ АВТОМАТТЫК ТЕКШЕРҮҮ ЖАНА УРУКСАТ АЛУУ (bilimal-checkout.js) =====
     if ($("cartSubmitForm")) {
       $("cartSubmitForm").onsubmit = async (e) => {
         e.preventDefault();
         const btn = $("btnSubmitCartOrder");
-        btn.disabled = true;
-        if ($("cartStatus")) {
-          $("cartStatus").className = "text-xs text-slate-400 text-center";
-          $("cartStatus").textContent = "Чек талдоого алынууда жана уруксат ачылууда...";
+        const setStatus = (text, cls) => {
+          if (!$("cartStatus")) return;
+          $("cartStatus").className = "text-xs text-center " + (cls || "text-slate-400");
+          $("cartStatus").textContent = text;
+        };
+
+        if (!currentUser) {
+          setStatus("Алгач аккаунтуңузга кириңиз.", "text-red-400");
+          updateAuthUI();
+          return;
         }
 
+        btn.disabled = true;
         try {
-          const email = $("buyerEmailInput").value.trim();
-          const receiptFile = $("cartReceiptFile").files[0];
-          if (!receiptFile) throw new Error("Төлөм чектин сүрөтүн же PDF файлын тиркеңиз.");
+          const purchased = getPurchasedMap();
+          const toBuy = cart.filter(i => Number(i.price) > 0 && !purchased[i.id] && !pendingMap[i.id]);
+          if (!toBuy.length) throw new Error("Себетте төлөнө турган жаңы материал жок.");
 
-          const receiptHash = receiptFile.name + "_" + receiptFile.size + "_" + receiptFile.lastModified;
-          const hashKey = "receipt_" + btoa(unescape(encodeURIComponent(receiptHash))).replace(/[/+=]/g, '');
-          
-          if (localStorage.getItem(hashKey)) {
-            throw new Error("Бул чек буга чейин колдонулган! Башка жарактуу чек колдонуңуз.");
-          }
-
-          const currentTime = Date.now();
-          const fileTime = receiptFile.lastModified || currentTime;
-          const maxAllowedAgeMs = 24 * 60 * 60 * 1000;
-
-          if (currentTime - fileTime > maxAllowedAgeMs && (currentTime - fileTime < 0)) {
-            throw new Error("Чектин убактысы жараксыз.");
-          }
-
-          localStorage.setItem(hashKey, JSON.stringify({ usedAt: currentTime, email }));
-
-          for (const item of cart) {
-            const orderId = "AUTO_" + currentTime + "_" + Math.floor(Math.random()*1000);
-            
-            await set(ref(db, `payment_orders/${orderId}`), {
-              orderId, productId: item.id, title: item.title, price: item.price,
-              buyerEmail: email, teacherUid: item.authorUid, receiptName: receiptFile.name,
-              status: "approved_automatically", createdAt: currentTime
-            });
-
-            try {
-              const cycleRef = ref(db, `payment_cycles/${item.authorUid}`);
-              const cSnap = await get(cycleRef);
-              const cVal = cSnap.val() || { count: 0 };
-              await set(cycleRef, { count: (cVal.count || 0) + 1 });
-            } catch(err) {}
-
-            savePurchasedItem(item.id);
-          }
+          const result = await submitOrder({
+            db,
+            user: currentUser,
+            email: $("buyerEmailInput").value.trim(),
+            items: toBuy,
+            file: $("cartReceiptFile").files[0],
+            manualTxId: $("cartTxId") ? $("cartTxId").value.trim() : "",
+            serverNow,
+            onStatus: t => setStatus(t)
+          });
 
           if ($("cartStatus")) {
-            $("cartStatus").innerHTML = `<span class="text-emerald-400 font-bold">✅ Чек ийгиликтүү тастыкталды! Материалдардын кулпусу 12 саатка ачылды.</span>`;
+            $("cartStatus").className = "text-xs text-slate-400 text-center";
+            $("cartStatus").innerHTML = result.status === "auto_approved"
+              ? `<span class="text-emerald-400 font-bold">✅ Чек текшерилди! Материалдар 12 саатка ачылды. Аларды витринадан көчүрүп же жүктөп алсаңыз болот.</span>`
+              : `<span class="text-amber-300 font-bold">Чек кабыл алынды, бирок автоматтык тастыкталган жок (${escapeHtml(result.reasons.join("; "))}). Сайт ээси текшерип ачып берет, ал ушул баракта өзү эле ачылат.</span>`;
           }
           cart = [];
+          if ($("cartReceiptFile")) $("cartReceiptFile").value = "";
+          if ($("cartTxId")) $("cartTxId").value = "";
           renderShowcase();
           updateCartUI();
-          setTimeout(() => {
-            if ($("cartModal")) $("cartModal").classList.add("hidden");
-          }, 3000);
-
-        } catch (err) {
-          if ($("cartStatus")) {
-            $("cartStatus").textContent = "Ката: " + err.message;
-            $("cartStatus").className = "text-xs text-red-400 text-center";
+          if (result.status === "auto_approved") {
+            setTimeout(() => { if ($("cartModal")) $("cartModal").classList.add("hidden"); }, 4000);
           }
+        } catch (err) {
+          setStatus("Ката: " + ((err && err.message) || err), "text-red-400");
         } finally {
           btn.disabled = false;
         }
