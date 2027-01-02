@@ -62,7 +62,7 @@
     <!-- АДМИН ЭМЕС -->
     <section id="notAdminBox" class="hidden glass-card rounded-2xl p-6 space-y-3 max-w-2xl">
       <h2 class="font-bold text-lg text-amber-300"><i class="fa-solid fa-user-shield mr-1"></i> Бул аккаунтка тастыктоо укугу берилген эмес</h2>
-      <p class="text-xs text-slate-300">Эгер бул сиздин (сайт ээсинин) аккаунтуңуз болсо, төмөнкү ID'ни көчүрүп, Firebase консолунда <b>admins</b> бөлүгүнө кошуңуз. Андан кийин бул баракты жаңылаңыз.</p>
+      <p class="text-xs text-slate-300">Сайт ээсинин почтасы (mirzatestebesov51@gmail.com) менен кирсеңиз, укук өзү эле берилет. Башка аккаунтка укук берүү керек болсо, төмөнкү ID'ни көчүрүп, Firebase консолунда <b>admins</b> бөлүгүнө кошуңуз. Андан кийин бул баракты жаңылаңыз.</p>
       <div class="flex items-center gap-2">
         <code id="myUid" class="bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-emerald-300 break-all flex-grow"></code>
         <button id="btnCopyUid" type="button" class="bg-slate-700 hover:bg-slate-600 text-xs px-3 py-2 rounded-xl font-bold shrink-0"><i class="fa-solid fa-copy"></i> Көчүрүү</button>
@@ -115,10 +115,12 @@
 
         <div class="glass-card rounded-2xl p-5 space-y-3">
           <h3 class="font-bold text-purple-300">Витрина үчүн документтин мазмунун түзүү (бир жолу)</h3>
-          <p class="text-xs text-slate-300">Мурун жүктөлгөн материалдардын витринада сүрөттөмөсү гана көрүнөт. Бул баскыч ар бир .docx, .pdf жана .txt файлды окуп, анын толук мазмунун витринага чыгарат (окууга гана, көчүрүү корголгон). Жаңы материалдар үчүн бул өзү эле жасалат. Алгач жогорудагы «Шилтемелерди көчүрүү» баскычын басыңыз.</p>
+          <p class="text-xs text-slate-300">Бул баскыч ар бир .docx, .pdf жана .txt материалдын файлын окуп, толук мазмунун витринага чыгарат (баары окуй алат, көчүрүү корголгон). Файл базадан окулбай калса (мис., Google Drive'да же Storage'да турса), ошол материалдын тушундагы «Файлдан жүктөө» баскычын басып, документти компьютериңизден тандаңыз. Жаңы материалдар үчүн бул өзү эле жасалат.</p>
           <p id="previewInfo" class="text-xs text-slate-400"></p>
-          <button id="btnPreviews" type="button" class="btn-primary text-xs px-4 py-2.5 rounded-xl font-bold"><i class="fa-solid fa-file-lines mr-1"></i> Мазмунду түзүү</button>
+          <button id="btnPreviews" type="button" class="btn-primary text-xs px-4 py-2.5 rounded-xl font-bold"><i class="fa-solid fa-file-lines mr-1"></i> Мазмунду түзүү (баарына)</button>
           <p id="previewStatus" class="text-xs text-slate-400 whitespace-pre-wrap"></p>
+          <div id="previewList" class="space-y-2"></div>
+          <input id="previewFileInput" type="file" accept=".docx,.pdf,.txt" class="hidden">
         </div>
       </div>
     </section>
@@ -131,7 +133,6 @@
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
     import { getDatabase, ref, get, update, onValue, query, orderByChild, equalTo, limitToLast, serverTimestamp, increment } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-database.js";
-    import { makePreviewFromUrl } from "./bilimal-preview.js";
     import { getAuth, onAuthStateChanged, GoogleAuthProvider, signInWithPopup, signInWithRedirect, signInWithEmailAndPassword, signOut } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
 
     const firebaseConfig = {
@@ -145,12 +146,19 @@
       measurementId: "G-9GSQV60QV0"
     };
 
+    // Превью модулу өзүнчө жүктөлөт: жүктөлбөсө да тастыктоо барагы иштей берет
+    let previewMod = null;
+    const previewReady = import("./bilimal-preview.js")
+      .then(m => { previewMod = m; })
+      .catch(e => console.error("bilimal-preview.js жүктөлгөн жок:", e));
+
     const app = initializeApp(firebaseConfig);
     const db = getDatabase(app);
     const auth = getAuth(app);
 
     // Тастыкталгандан кийин материал канча убакытка ачылат (витринадагы "12 саат" менен бирдей)
     const ACCESS_DURATION_MS = 12 * 60 * 60 * 1000;
+    const OWNER_EMAIL = "mirzatestebesov51@gmail.com"; // сайт ээсинин почтасы (Firebase эрежелериндегидей)
 
     const $ = id => document.getElementById(id);
     const money = n => new Intl.NumberFormat("ky-KG", { maximumFractionDigits: 2 }).format(Number(n || 0));
@@ -212,10 +220,13 @@
       }
 
       setPageStatus("Укук текшерилүүдө...");
-      let isAdmin = false;
-      try {
-        isAdmin = (await get(ref(db, `admins/${currentUser.uid}`))).val() === true;
-      } catch (e) { isAdmin = false; }
+      // Сайт ээсинин почтасы автоматтык түрдө админ; admins/{uid} да иштей берет
+      let isAdmin = String(currentUser.email || "").toLowerCase() === OWNER_EMAIL;
+      if (!isAdmin) {
+        try {
+          isAdmin = (await get(ref(db, `admins/${currentUser.uid}`))).val() === true;
+        } catch (e) { isAdmin = false; }
+      }
 
       if (!isAdmin) {
         setPageStatus("Кирдиңиз: " + (currentUser.email || ""));
@@ -512,41 +523,114 @@
       }
       $("filesInfo").innerHTML = html;
       const noPreview = Object.values(itemsMap).filter(v => !v.previewHtml).length;
-      $("previewInfo").textContent = `Витринада толук мазмуну жок материалдар: ${noPreview}.`;
+      $("previewInfo").textContent = `Витринада толук мазмуну жок материалдар: ${noPreview} / ${Object.keys(itemsMap).length}.`;
+      renderPreviewList();
+    }
+
+    // ===== ВИТРИНА ҮЧҮН ДОКУМЕНТТИН МАЗМУНУ =====
+    const previewErrors = {};   // itemId -> себеп
+    let previewTargetId = null;
+
+    function renderPreviewList() {
+      const ids = Object.keys(itemsMap).sort((a, b) => Number(Boolean(itemsMap[a].previewHtml)) - Number(Boolean(itemsMap[b].previewHtml)));
+      $("previewList").innerHTML = ids.map(id => {
+        const v = itemsMap[id];
+        const has = Boolean(v.previewHtml);
+        return `
+        <div class="bg-slate-900/70 border border-slate-800 rounded-xl p-3 text-xs flex flex-wrap items-center justify-between gap-2">
+          <div class="min-w-0">
+            <p class="font-semibold text-slate-200">${escapeHtml(v.title || id)}</p>
+            <p class="${has ? 'text-emerald-400' : 'text-amber-300'}">${has ? "✅ Мазмуну витринада бар" : "⚠ Мазмуну жок" + (previewErrors[id] ? ": " + escapeHtml(previewErrors[id]) : "")}</p>
+          </div>
+          <div class="flex gap-2 shrink-0">
+            <button type="button" data-pv-auto="${escapeHtml(id)}" class="bg-slate-700 hover:bg-slate-600 px-3 py-1.5 rounded-lg font-bold">${has ? "Кайра түзүү" : "Түзүү"}</button>
+            <button type="button" data-pv-file="${escapeHtml(id)}" class="bg-purple-700 hover:bg-purple-600 px-3 py-1.5 rounded-lg font-bold"><i class="fa-solid fa-upload mr-1"></i> Файлдан жүктөө</button>
+          </div>
+        </div>`;
+      }).join("");
+    }
+
+    async function savePreview(id, html) {
+      await update(ref(db), { [`market_items/${id}/previewHtml`]: html });
+      if (itemsMap[id]) itemsMap[id].previewHtml = html;
+      delete previewErrors[id];
+    }
+
+    // Базада сакталган файлдан түзүү. Ийгиликтүү болсо true, болбосо себебин жазат.
+    async function buildFromStored(id) {
+      await previewReady;
+      if (!previewMod) { previewErrors[id] = "bilimal-preview.js модулу жүктөлгөн жок (файл сайтта барбы?)"; return false; }
+      const v = itemsMap[id] || {};
+      try {
+        let url = "", name = v.fileName || "";
+        const pf = await get(ref(db, `private_files/${id}`));
+        if (pf.exists()) { url = (pf.val() || {}).fileUrl || ""; name = (pf.val() || {}).fileName || name; }
+        if (!url) url = v.fileUrl || "";
+        const html = await previewMod.buildPreviewFromUrl(url, name);
+        await savePreview(id, html);
+        return true;
+      } catch (e) {
+        previewErrors[id] = (e && e.message) || String(e);
+        return false;
+      }
     }
 
     $("btnPreviews").onclick = async () => {
       const ids = Object.keys(itemsMap).filter(id => !itemsMap[id].previewHtml);
       if (!ids.length) { $("previewStatus").textContent = "Бардык материалдардын мазмуну бар."; return; }
-      if (!confirm(`${ids.length} материал үчүн мазмун түзүлсүнбү? Бир аз убакыт кетиши мүмкүн.`)) return;
       $("btnPreviews").disabled = true;
       let ok = 0;
-      const failed = [];
       for (let n = 0; n < ids.length; n++) {
-        const id = ids[n];
-        const v = itemsMap[id];
-        $("previewStatus").textContent = `${n + 1} / ${ids.length}: ${v.title || id}`;
-        try {
-          const pf = (await get(ref(db, `private_files/${id}`))).val() || {};
-          const url = pf.fileUrl || v.fileUrl || "";
-          const name = pf.fileName || v.fileName || "";
-          const html = await makePreviewFromUrl(url, name);
-          if (html) {
-            await update(ref(db), { [`market_items/${id}/previewHtml`]: html });
-            ok++;
-          } else {
-            failed.push(`${v.title || id} (${name || "файл жок"})`);
-          }
-        } catch (e) {
-          failed.push(`${v.title || id}: ${e.message}`);
-        }
+        $("previewStatus").className = "text-xs text-slate-400 whitespace-pre-wrap";
+        $("previewStatus").textContent = `${n + 1} / ${ids.length}: ${itemsMap[ids[n]].title || ids[n]}`;
+        if (await buildFromStored(ids[n])) ok++;
       }
       $("btnPreviews").disabled = false;
+      const failed = ids.filter(id => previewErrors[id]);
       $("previewStatus").className = "text-xs whitespace-pre-wrap " + (failed.length ? "text-amber-300" : "text-emerald-400");
       $("previewStatus").textContent = `✅ Мазмуну түзүлдү: ${ok}.` + (failed.length
-        ? `\nТүзүлбөгөндөр (${failed.length}) — формат .docx/.pdf/.txt эмес же файл сырткы шилтемеде (Google Drive ж.б.) турат. Алар үчүн мугалим материалды .docx кылып кайра жүктөсө болот, же витринада сүрөттөмө көрүнө берет:\n- ` + failed.join("\n- ")
+        ? `\nТүзүлбөгөндөр: ${failed.length}. Себептери төмөндө ар бир материалдын тушунда жазылган; алар үчүн «Файлдан жүктөө» баскычын колдонуңуз:\n- ` + failed.map(id => `${itemsMap[id].title || id}: ${previewErrors[id]}`).join("\n- ")
         : "");
-      setTimeout(checkFiles, 1000);
+      checkFiles();
+    };
+
+    document.addEventListener("click", async e => {
+      const a = e.target.closest("[data-pv-auto]");
+      if (a) {
+        const id = a.dataset.pvAuto;
+        a.disabled = true;
+        a.textContent = "Түзүлүүдө...";
+        await buildFromStored(id);
+        checkFiles();
+      }
+      const f = e.target.closest("[data-pv-file]");
+      if (f) {
+        previewTargetId = f.dataset.pvFile;
+        $("previewFileInput").value = "";
+        $("previewFileInput").click();
+      }
+    });
+
+    // Компьютерден тандалган документтен түзүү (CORS, Google Drive ж.б. көйгөйлөрүнө көз каранды эмес)
+    $("previewFileInput").onchange = async () => {
+      const file = $("previewFileInput").files[0];
+      const id = previewTargetId;
+      if (!file || !id) return;
+      await previewReady;
+      $("previewStatus").className = "text-xs text-slate-400 whitespace-pre-wrap";
+      $("previewStatus").textContent = `«${itemsMap[id] ? itemsMap[id].title : id}» үчүн мазмун түзүлүүдө...`;
+      try {
+        if (!previewMod) throw new Error("bilimal-preview.js модулу жүктөлгөн жок");
+        const html = await previewMod.buildPreview(file, file.name);
+        await savePreview(id, html);
+        $("previewStatus").className = "text-xs text-emerald-400 whitespace-pre-wrap";
+        $("previewStatus").textContent = `✅ «${itemsMap[id].title || id}» мазмуну витринага чыкты.`;
+      } catch (err) {
+        previewErrors[id] = (err && err.message) || String(err);
+        $("previewStatus").className = "text-xs text-red-400 whitespace-pre-wrap";
+        $("previewStatus").textContent = "Ката: " + previewErrors[id];
+      }
+      checkFiles();
     };
 
     $("btnMigrate").onclick = async () => {
