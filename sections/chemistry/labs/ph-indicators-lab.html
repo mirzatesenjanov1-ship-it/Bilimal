@@ -363,6 +363,20 @@ class Lab2DController {
             '5. Журналды текшериңиз'
         ];
         this.muted = false;
+        this.animState = {
+            lastTime: performance.now(),
+            tubes: Array.from({length:4}, () => ({
+                displayH: 0, targetH: 0, velH: 0,
+                wavePhase: Math.random()*Math.PI*2, waveAmp: 0,
+                displayColor: {r:56, g:189, b:248}, targetColor: {r:56, g:189, b:248},
+                mixGlow: 0, mixTimer: 0,
+                bubbles: [], splashRings: [], tilt: 0, targetTilt: 0, lift: 0, targetLift: 0
+            })),
+            drops: [],
+            streams: [],
+            probeX: null, probeY: null, probeTargetX: null, probeTargetY: null, probeImmersed: 0,
+            pipetteX: null, pipetteY: null, pipetteTargetX: null, pipetteTargetY: null, pipetteActive: 0
+        };
         this.initUI(); this.initChart(); this.setupUnknownTarget(); this.bindCanvas(); this.resize();
         this.logEvent('Система', 'Лаборатория ишке кирди', '—');
         this.refreshAll(); this.loop();
@@ -468,7 +482,10 @@ class Lab2DController {
         if (!actual) return;
         const r = REAGENTS[this.selectedReagentId];
         const st = computeTubeState(this.tubes[idx]);
-        this.tubes[idx].color = getIndicatorHex(this.tubes[idx].indicator, st, r.color);
+        const nextCol = getIndicatorHex(this.tubes[idx].indicator, st, r.color);
+        this.tubes[idx].color = nextCol;
+        this.spawnPourStream(idx, r.color);
+        this.triggerDiffusionAnim(idx, nextCol, 0.85);
         if (this.selectedReagentId === 'naoh' && this.chart) {
             this.chartPoints.push({ x:this.naohAddedTotal, y:st.pH ?? 7 });
             this.chart.data.datasets[0].data = this.chartPoints;
@@ -484,18 +501,35 @@ class Lab2DController {
         tube.indicator = this.selectedIndicatorId;
         this.pipette.dropsCount++;
         const st = computeTubeState(tube);
-        tube.color = getIndicatorHex(tube.indicator, st);
+        const nextCol = getIndicatorHex(tube.indicator, st);
+        tube.color = nextCol;
+        this.spawnIndicatorDrop(idx, nextCol);
+        setTimeout(() => this.triggerDiffusionAnim(idx, nextCol, 1.35), 340);
         this.logEvent(INDICATORS[tube.indicator].name, '0.05 мл', st.pH ?? '—');
         if (this.mode==='guided' && this.guidedStep===2) this.guidedStep=3;
         this.refreshAll();
     }
-    mixActiveTube() { this.toast('Аралаштырылды.'); }
+    mixActiveTube() {
+        const idx = this.activeTubeIdx;
+        const tAnim = this.animState.tubes[idx];
+        tAnim.waveAmp = 1.0;
+        tAnim.mixGlow = Math.max(tAnim.mixGlow, 0.75);
+        for (let i = 0; i < 16; i++) {
+            tAnim.bubbles.push({
+                x: (Math.random()-0.5)*42, y: 8 + Math.random()*80,
+                r: 1.4 + Math.random()*3.2, vy: 45 + Math.random()*65,
+                alpha: 0.85, life: 1.0
+            });
+        }
+        this.toast('Аралаштырылды.');
+    }
     attachProbeToTube(idx) {
         if (this.tubes[idx].volumeMl <= 0) { this.toast('Бош пробирка.'); return; }
         if (!this.probe.rinsed && this.probe.inTubeIdx !== null && this.probe.inTubeIdx !== idx) {
             document.getElementById('probeWarning').textContent = 'Электрод чайкалган жок!';
         } else document.getElementById('probeWarning').textContent = '';
         this.probe.inTubeIdx = idx; this.probe.rinsed = false;
+        this.animState.tubes[idx].waveAmp = Math.min(1, this.animState.tubes[idx].waveAmp + 0.35);
         this.measureActiveTube();
     }
     measureActiveTube() {
@@ -587,30 +621,348 @@ class Lab2DController {
         if (!silent) this.toast('Кайра башталды.');
         this.refreshAll();
     }
+    hexToRgb(hex) {
+        const clean = (hex || '#38bdf8').replace('#', '');
+        const n = parseInt(clean.length === 3 ? clean.split('').map(c=>c+c).join('') : clean, 16);
+        return { r: (n>>16)&255, g: (n>>8)&255, b: n&255 };
+    }
+    spawnPourStream(idx, colorHex) {
+        const st = this.animState;
+        st.streams.push({ tubeIdx: idx, color: colorHex, life: 1.0, maxLife: 1.0, width: 5.5 });
+        const tAnim = st.tubes[idx];
+        tAnim.waveAmp = Math.min(1, tAnim.waveAmp + 0.65);
+        tAnim.targetTilt = -0.07;
+        clearTimeout(tAnim._tiltTimer);
+        tAnim._tiltTimer = setTimeout(() => { tAnim.targetTilt = 0; }, 420);
+        for (let i = 0; i < 6; i++) {
+            tAnim.bubbles.push({
+                x: (Math.random()-0.5)*36, y: Math.random()*40,
+                r: 1.5 + Math.random()*2.6, vy: 28 + Math.random()*38,
+                alpha: 0.75, life: 1.0
+            });
+        }
+    }
+    spawnIndicatorDrop(idx, colorHex) {
+        const st = this.animState;
+        st.drops.push({ tubeIdx: idx, color: colorHex, t: 0, speed: 2.35 });
+        st.pipetteActive = 1.0;
+    }
+    triggerDiffusionAnim(idx, colorHex, mixDuration = 1.1) {
+        const tAnim = this.animState.tubes[idx];
+        tAnim.targetColor = this.hexToRgb(colorHex);
+        tAnim.mixGlow = 1.0;
+        tAnim.mixTimer = mixDuration;
+        tAnim.waveAmp = Math.min(1, tAnim.waveAmp + 0.55);
+    }
     loop() {
         const c = document.getElementById('fallback2DCanvas');
+        if (!c) { requestAnimationFrame(()=>this.loop()); return; }
         const ctx = c.getContext('2d');
-        ctx.clearRect(0,0,c.width,c.height);
-        // Bench
-        ctx.fillStyle = '#1e293b'; ctx.fillRect(0, c.height-96, c.width, 96);
-        // Rack
-        const rackW = Math.min(520, c.width*0.72);
-        const rackX = (c.width - rackW)/2;
-        const baseY = c.height - 96;
-        ctx.fillStyle = '#475569'; ctx.fillRect(rackX, baseY-16, rackW, 16);
+        const now = performance.now();
+        const dt = Math.min(0.05, Math.max(0.001, (now - this.animState.lastTime) / 1000));
+        this.animState.lastTime = now;
+
+        const w = c.width, h = c.height;
+        ctx.clearRect(0, 0, w, h);
+
+        // Ambient lab backdrop gradient
+        const bgGrad = ctx.createRadialGradient(w*0.5, h*0.36, 40, w*0.5, h*0.5, Math.max(w, h)*0.75);
+        bgGrad.addColorStop(0, '#1e3557');
+        bgGrad.addColorStop(0.65, '#112038');
+        bgGrad.addColorStop(1, '#071122');
+        ctx.fillStyle = bgGrad;
+        ctx.fillRect(0, 0, w, h);
+
+        // Subtle lab wall grid lines
+        ctx.strokeStyle = 'rgba(148, 163, 184, 0.06)';
+        ctx.lineWidth = 1;
+        for (let gx = 0; gx < w; gx += 48) { ctx.beginPath(); ctx.moveTo(gx, 0); ctx.lineTo(gx, h); ctx.stroke(); }
+        for (let gy = 0; gy < h; gy += 48) { ctx.beginPath(); ctx.moveTo(0, gy); ctx.lineTo(w, gy); ctx.stroke(); }
+
+        // Lab bench with specular edge
+        const benchH = Math.max(84, Math.min(112, h * 0.17));
+        const benchY = h - benchH;
+        const benchGrad = ctx.createLinearGradient(0, benchY, 0, h);
+        benchGrad.addColorStop(0, '#2a3c57');
+        benchGrad.addColorStop(0.14, '#1b2940');
+        benchGrad.addColorStop(1, '#0b1322');
+        ctx.fillStyle = benchGrad;
+        ctx.fillRect(0, benchY, w, benchH);
+        ctx.fillStyle = 'rgba(32, 214, 160, 0.28)';
+        ctx.fillRect(0, benchY, w, 2);
+
+        // Rack geometry
+        const rackW = Math.min(540, Math.max(280, w * 0.72));
+        const rackX = (w - rackW) / 2;
         const slotW = rackW / 4;
-        this.tubes.forEach((t,i)=>{
-            const cx = rackX + i*slotW + slotW/2;
+        const tubeW = Math.min(64, slotW * 0.56);
+        const tubeH = Math.min(205, Math.max(125, h * 0.34));
+        const baseY = benchY - 14;
+
+        // Rack shadow on bench
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.42)';
+        ctx.beginPath();
+        ctx.ellipse(w/2, benchY + 6, rackW*0.52, 11, 0, 0, Math.PI*2);
+        ctx.fill();
+
+        // Rack back rail & pillars
+        ctx.fillStyle = '#334155';
+        ctx.fillRect(rackX + 14, baseY - tubeH + 24, 8, tubeH - 24);
+        ctx.fillRect(rackX + rackW - 22, baseY - tubeH + 24, 8, tubeH - 24);
+        ctx.fillStyle = 'rgba(148,163,184,0.22)';
+        ctx.fillRect(rackX + 10, baseY - tubeH + 58, rackW - 20, 9);
+
+        // Rack base
+        const rackGrad = ctx.createLinearGradient(0, baseY - 16, 0, baseY);
+        rackGrad.addColorStop(0, '#64748b');
+        rackGrad.addColorStop(1, '#334155');
+        ctx.fillStyle = rackGrad;
+        ctx.beginPath();
+        ctx.roundRect(rackX, baseY - 16, rackW, 16, 5);
+        ctx.fill();
+
+        const tubeCenters = [];
+
+        // Draw tubes with spring liquid physics, meniscus, diffusion swirl, bubbles & glass highlights
+        this.tubes.forEach((t, i) => {
+            const cx = rackX + i * slotW + slotW / 2;
+            tubeCenters.push({ x: cx, topY: baseY - tubeH - 16, bottomY: baseY - 16 });
             const isAct = i === this.activeTubeIdx;
-            ctx.strokeStyle = isAct ? '#20D6A0' : '#e2e8f0';
-            ctx.lineWidth = isAct ? 3.5 : 2.5;
-            ctx.strokeRect(cx-30, baseY-195, 60, 180);
-            const h = (t.volumeMl / this.maxTubeMl) * 165;
-            ctx.fillStyle = t.color;
-            ctx.fillRect(cx-27, baseY-17-h, 54, h);
-            ctx.fillStyle = '#fff'; ctx.font = 'bold 13px sans-serif'; ctx.textAlign = 'center';
-            ctx.fillText(`#${t.id} · ${t.volumeMl.toFixed(1)} мл`, cx, baseY+24);
+            const st = this.animState.tubes[i];
+
+            // Spring-damper height physics
+            const targetRatio = Math.max(0, Math.min(1, t.volumeMl / this.maxTubeMl));
+            const forceH = (targetRatio - st.displayH) * 85 - st.velH * 11;
+            st.velH += forceH * dt;
+            st.displayH = Math.max(0, Math.min(1.04, st.displayH + st.velH * dt));
+
+            // Smooth color diffusion
+            const tgtRgb = this.hexToRgb(t.color);
+            st.targetColor = tgtRgb;
+            const lerpRate = Math.min(1, dt * (st.mixTimer > 0 ? 3.2 : 6.0));
+            st.displayColor.r += (st.targetColor.r - st.displayColor.r) * lerpRate;
+            st.displayColor.g += (st.targetColor.g - st.displayColor.g) * lerpRate;
+            st.displayColor.b += (st.targetColor.b - st.displayColor.b) * lerpRate;
+            if (st.mixTimer > 0) st.mixTimer = Math.max(0, st.mixTimer - dt);
+            st.mixGlow = Math.max(0, st.mixGlow - dt * 0.72);
+
+            // Wave oscillation
+            st.wavePhase += dt * 7.2;
+            st.waveAmp = Math.max(0, st.waveAmp - dt * 0.65);
+
+            // Tilt & lift spring
+            st.tilt += (st.targetTilt - st.tilt) * Math.min(1, dt * 10);
+            st.targetLift = isAct ? -8 : 0;
+            st.lift += (st.targetLift - st.lift) * Math.min(1, dt * 10);
+
+            const tubeBottom = baseY - 16 + st.lift;
+            const tubeTop = tubeBottom - tubeH;
+            const rCorner = tubeW * 0.46;
+
+            ctx.save();
+            ctx.translate(cx, tubeBottom);
+            ctx.rotate(st.tilt);
+
+            // Active selection aura
+            if (isAct) {
+                ctx.shadowColor = 'rgba(32, 214, 160, 0.45)';
+                ctx.shadowBlur = 16;
+            }
+
+            // Clip inside volumetric tube silhouette
+            ctx.save();
+            ctx.beginPath();
+            ctx.moveTo(-tubeW/2, -tubeH);
+            ctx.lineTo(tubeW/2, -tubeH);
+            ctx.lineTo(tubeW/2, -rCorner);
+            ctx.quadraticCurveTo(tubeW/2, 0, 0, 0);
+            ctx.quadraticCurveTo(-tubeW/2, 0, -tubeW/2, -rCorner);
+            ctx.closePath();
+            ctx.clip();
+
+            // Liquid fill with wave surface & meniscus
+            const liqH = st.displayH * (tubeH - 14);
+            if (liqH > 1.5) {
+                const rC = Math.round(st.displayColor.r), gC = Math.round(st.displayColor.g), bC = Math.round(st.displayColor.b);
+                const liqGrad = ctx.createLinearGradient(-tubeW/2, 0, tubeW/2, 0);
+                liqGrad.addColorStop(0, `rgba(${Math.min(255,rC+35)}, ${Math.min(255,gC+35)}, ${Math.min(255,bC+35)}, 0.90)`);
+                liqGrad.addColorStop(0.35, `rgba(${rC}, ${gC}, ${bC}, 0.86)`);
+                liqGrad.addColorStop(1, `rgba(${Math.max(0,rC-40)}, ${Math.max(0,gC-40)}, ${Math.max(0,bC-40)}, 0.94)`);
+
+                const wavePx = st.waveAmp * 6.5;
+                ctx.beginPath();
+                ctx.moveTo(-tubeW/2 - 4, 4);
+                ctx.lineTo(-tubeW/2 - 4, -liqH);
+                for (let sx = -tubeW/2; sx <= tubeW/2; sx += 6) {
+                    const wy = -liqH + Math.sin(st.wavePhase + sx * 0.16) * wavePx;
+                    ctx.lineTo(sx, wy);
+                }
+                ctx.lineTo(tubeW/2 + 4, 4);
+                ctx.closePath();
+                ctx.fillStyle = liqGrad;
+                ctx.fill();
+
+                // Diffusion swirl highlight
+                if (st.mixGlow > 0.02) {
+                    ctx.fillStyle = `rgba(255, 255, 255, ${st.mixGlow * 0.24})`;
+                    ctx.beginPath();
+                    ctx.ellipse(Math.sin(st.wavePhase*0.7)*8, -liqH*0.55, tubeW*0.32, Math.min(26, liqH*0.35), 0.25, 0, Math.PI*2);
+                    ctx.fill();
+                }
+
+                // Meniscus top rim
+                ctx.strokeStyle = `rgba(255, 255, 255, 0.55)`;
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                ctx.moveTo(-tubeW/2 + 2, -liqH + Math.sin(st.wavePhase - tubeW*0.08)*wavePx);
+                ctx.quadraticCurveTo(0, -liqH - 3.5 + Math.cos(st.wavePhase)*wavePx*0.5, tubeW/2 - 2, -liqH + Math.sin(st.wavePhase + tubeW*0.08)*wavePx);
+                ctx.stroke();
+
+                // Rising micro-bubbles
+                for (let b = st.bubbles.length - 1; b >= 0; b--) {
+                    const bub = st.bubbles[b];
+                    bub.y += bub.vy * dt;
+                    bub.x += Math.sin(now*0.008 + b) * 14 * dt;
+                    bub.life -= dt * 0.7;
+                    if (bub.y >= liqH - 4 || bub.life <= 0) {
+                        st.splashRings.push({ x: bub.x, y: -liqH, r: 2, alpha: 0.65 });
+                        st.bubbles.splice(b, 1);
+                        continue;
+                    }
+                    ctx.fillStyle = `rgba(255,255,255,${bub.alpha * bub.life})`;
+                    ctx.beginPath();
+                    ctx.arc(bub.x, -bub.y, bub.r, 0, Math.PI*2);
+                    ctx.fill();
+                }
+
+                // Surface splash rings
+                for (let s = st.splashRings.length - 1; s >= 0; s--) {
+                    const sp = st.splashRings[s];
+                    sp.r += dt * 28;
+                    sp.alpha -= dt * 1.4;
+                    if (sp.alpha <= 0) { st.splashRings.splice(s, 1); continue; }
+                    ctx.strokeStyle = `rgba(255,255,255,${sp.alpha})`;
+                    ctx.lineWidth = 1.2;
+                    ctx.beginPath();
+                    ctx.ellipse(sp.x, sp.y, sp.r, sp.r*0.28, 0, 0, Math.PI*2);
+                    ctx.stroke();
+                }
+            }
+            ctx.restore();
+
+            // Glass outer outline & lip
+            ctx.shadowBlur = 0;
+            ctx.strokeStyle = isAct ? '#20D6A0' : 'rgba(226, 232, 240, 0.78)';
+            ctx.lineWidth = isAct ? 3.2 : 2.2;
+            ctx.beginPath();
+            ctx.moveTo(-tubeW/2, -tubeH);
+            ctx.lineTo(-tubeW/2, -rCorner);
+            ctx.quadraticCurveTo(-tubeW/2, 0, 0, 0);
+            ctx.quadraticCurveTo(tubeW/2, 0, tubeW/2, -rCorner);
+            ctx.lineTo(tubeW/2, -tubeH);
+            ctx.stroke();
+
+            // Glass flared rim
+            ctx.strokeStyle = isAct ? '#20D6A0' : '#f1f5f9';
+            ctx.lineWidth = 3.5;
+            ctx.beginPath();
+            ctx.moveTo(-tubeW/2 - 4, -tubeH);
+            ctx.lineTo(tubeW/2 + 4, -tubeH);
+            ctx.stroke();
+
+            // Specular glass highlight stripe
+            const gloss = ctx.createLinearGradient(-tubeW*0.38, 0, -tubeW*0.14, 0);
+            gloss.addColorStop(0, 'rgba(255,255,255,0.04)');
+            gloss.addColorStop(0.5, 'rgba(255,255,255,0.34)');
+            gloss.addColorStop(1, 'rgba(255,255,255,0.04)');
+            ctx.fillStyle = gloss;
+            ctx.fillRect(-tubeW*0.36, -tubeH + 10, tubeW*0.16, tubeH - 24);
+
+            // Graduation ticks
+            ctx.strokeStyle = 'rgba(226, 232, 240, 0.35)';
+            ctx.lineWidth = 1;
+            for (let g = 1; g <= 4; g++) {
+                const gy = -(g / 5) * (tubeH - 24) - 10;
+                ctx.beginPath(); ctx.moveTo(tubeW/2 - 10, gy); ctx.lineTo(tubeW/2 - 2, gy); ctx.stroke();
+            }
+
+            ctx.restore();
+
+            // Label under rack
+            ctx.fillStyle = isAct ? '#20D6A0' : '#e2e8f0';
+            ctx.font = 'bold 12.5px system-ui, sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText(`#${t.id} · ${t.volumeMl.toFixed(1)} мл`, cx, benchY + 26);
         });
+
+        // Animated pouring streams
+        for (let i = this.animState.streams.length - 1; i >= 0; i--) {
+            const strm = this.animState.streams[i];
+            strm.life -= dt * 1.85;
+            if (strm.life <= 0) { this.animState.streams.splice(i, 1); continue; }
+            const tc = tubeCenters[strm.tubeIdx];
+            if (!tc) continue;
+            const alpha = Math.min(1, strm.life * 1.3);
+            const rgb = this.hexToRgb(strm.color);
+            ctx.strokeStyle = `rgba(${rgb.r},${rgb.g},${rgb.b},${alpha*0.9})`;
+            ctx.lineWidth = strm.width * strm.life;
+            ctx.lineCap = 'round';
+            ctx.beginPath();
+            ctx.moveTo(tc.x + 26, tc.topY - 68);
+            ctx.quadraticCurveTo(tc.x + 8, tc.topY - 38, tc.x, tc.bottomY - 30);
+            ctx.stroke();
+        }
+
+        // Animated falling indicator drops
+        for (let i = this.animState.drops.length - 1; i >= 0; i--) {
+            const dr = this.animState.drops[i];
+            dr.t += dt * dr.speed;
+            if (dr.t >= 1) {
+                const tc = tubeCenters[dr.tubeIdx];
+                if (tc) this.animState.tubes[dr.tubeIdx].splashRings.push({ x: 0, y: -Math.max(12, (this.tubes[dr.tubeIdx].volumeMl/this.maxTubeMl)*(tubeH-14)), r: 3, alpha: 0.9 });
+                this.animState.drops.splice(i, 1);
+                continue;
+            }
+            const tc = tubeCenters[dr.tubeIdx];
+            if (!tc) continue;
+            const dy = tc.topY - 46 + dr.t * dr.t * (tubeH * 0.72);
+            const rgb = this.hexToRgb(dr.color);
+            ctx.fillStyle = `rgba(${rgb.r},${rgb.g},${rgb.b},0.95)`;
+            ctx.beginPath();
+            ctx.moveTo(tc.x, dy - 9);
+            ctx.quadraticCurveTo(tc.x + 6.5, dy + 2, tc.x, dy + 6);
+            ctx.quadraticCurveTo(tc.x - 6.5, dy + 2, tc.x, dy - 9);
+            ctx.fill();
+        }
+
+        // Animated pH electrode probe when measuring
+        const pIdx = this.probe.inTubeIdx;
+        const anim = this.animState;
+        if (pIdx !== null && tubeCenters[pIdx]) {
+            const tc = tubeCenters[pIdx];
+            anim.probeTargetX = tc.x;
+            anim.probeTargetY = tc.topY + 42;
+            anim.probeImmersed += (1 - anim.probeImmersed) * Math.min(1, dt * 8);
+        } else {
+            anim.probeTargetX = rackX + rackW + 36;
+            anim.probeTargetY = benchY - 120;
+            anim.probeImmersed += (0 - anim.probeImmersed) * Math.min(1, dt * 8);
+        }
+        if (anim.probeX === null) { anim.probeX = anim.probeTargetX; anim.probeY = anim.probeTargetY; }
+        anim.probeX += (anim.probeTargetX - anim.probeX) * Math.min(1, dt * 9);
+        anim.probeY += (anim.probeTargetY - anim.probeY) * Math.min(1, dt * 9);
+
+        ctx.save();
+        ctx.strokeStyle = anim.probeImmersed > 0.3 ? '#20D6A0' : '#cbd5e1';
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.moveTo(anim.probeX, anim.probeY - 95);
+        ctx.lineTo(anim.probeX, anim.probeY);
+        ctx.stroke();
+        ctx.fillStyle = '#0f172a';
+        ctx.fillRect(anim.probeX - 4, anim.probeY - 8, 8, 16);
+        ctx.restore();
+
         requestAnimationFrame(()=>this.loop());
     }
 }
