@@ -232,6 +232,7 @@
     import { getAuth, signInWithEmailAndPassword, createUserWithEmailAndPassword, onAuthStateChanged, signOut, setPersistence, browserLocalPersistence } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
     import { getDatabase, ref, set, get, update, push, remove } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-database.js";
     import { getStorage, ref as sRef, uploadBytes, getDownloadURL } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-storage.js";
+    import { submitOrder } from "./bilimal-checkout.js";
     const firebaseConfig = {
       apiKey: "AIzaSyAsRjj_5VoQwZA7hSBWhkQ58UvUnct-b28",
       authDomain: "bilimal-org.firebaseapp.com",
@@ -270,6 +271,30 @@
       el.classList.toggle("text-red-400", Boolean(err));
       el.classList.toggle("text-slate-400", !err);
     }
+    // Файлдын шилтемеси эми корголгон private_files бөлүгүндө (Firebase эрежелери аны
+    // сатып алгандарга, автордун өзүнө жана сайт ээсине гана берет)
+    async function getProtectedFile(itemId, fallbackItem) {
+      try {
+        const snap = await get(ref(db, `private_files/${itemId}`));
+        if (snap.exists()) {
+          const v = snap.val() || {};
+          return { fileUrl: v.fileUrl || "", fileName: v.fileName || (fallbackItem && fallbackItem.fileName) || "" };
+        }
+      } catch (e) {}
+      return { fileUrl: (fallbackItem && fallbackItem.fileUrl) || "", fileName: (fallbackItem && fallbackItem.fileName) || "" };
+    }
+    async function openProtectedFile(itemId) {
+      const win = window.open("", "_blank");
+      const item = publicItems.find(x => x.id === itemId);
+      const { fileUrl } = await getProtectedFile(itemId, item);
+      if (!fileUrl) {
+        if (win) win.close();
+        alert("Файлды ачууга уруксат жок же мөөнөтү бүткөн.");
+        return;
+      }
+      if (win) win.location.href = fileUrl; else window.location.href = fileUrl;
+    }
+    window.openProtectedFile = openProtectedFile;
     async function checkAdmin(user) {
       if (!user) return false;
       try {
@@ -460,8 +485,9 @@
         $("btnGetFree").onclick = async () => {
           const orderId = "FREE_" + Date.now();
           const expiresAt = Date.now() + ACCESS_DURATION_MS;
+          const f = await getProtectedFile(item.id, item);
           await set(ref(db, `users/${currentUser.uid}/purchases/${orderId}`), {
-            productId: item.id, title: item.title, fileUrl: item.fileUrl, fileName: item.fileName, status: "approved", expiresAt, purchasedAt: Date.now()
+            productId: item.id, title: item.title || "", fileUrl: f.fileUrl || "", fileName: f.fileName || "", status: "approved", expiresAt, purchasedAt: Date.now()
           });
           setMessage("pStatus", "Ийгиликтүү берилди!");
           loadPurchases();
@@ -496,10 +522,11 @@
           ${qrData.obalance ? `<p class="text-xs text-center text-emerald-300">O!Balance номери: <b>${escapeHtml(qrData.obalance)}</b></p>` : ""}
           
           <form id="receiptForm" class="space-y-3 border-t border-slate-700 pt-3">
-            <h3 class="font-bold text-xs">Төлөгөндөн кийин чек жүктөңүз</h3>
-            <input type="text" id="txId" placeholder="Транзакция ID же чек номери" required class="input-field w-full p-2.5 rounded-xl text-xs">
+            <h3 class="font-bold text-xs">Төлөгөндөн кийин чектин скриншотун жүктөңүз</h3>
+            <p class="text-[11px] text-slate-400">Система чектеги сумманы, датаны жана транзакция номерин автоматтык текшерет. Баары туура болсо материал дароо ачылат, так окулбаса сайт ээси текшерип ачат.</p>
             <input type="file" id="receiptFile" accept="image/*,.pdf" required class="input-field w-full p-2 rounded-xl text-xs">
-            <button type="submit" class="bg-sky-700 hover:bg-sky-600 w-full py-2.5 rounded-xl font-bold text-xs">Чекти жөнөтүү</button>
+            <input type="text" id="txId" maxlength="60" placeholder="Транзакция ID же чек номери (милдеттүү эмес)" class="input-field w-full p-2.5 rounded-xl text-xs">
+            <button type="submit" class="bg-sky-700 hover:bg-sky-600 w-full py-2.5 rounded-xl font-bold text-xs">Чекти текшерүү жана уруксат алуу</button>
           </form>
           <p id="pStatus" class="status-line text-xs text-slate-400"></p>`;
         
@@ -509,26 +536,25 @@
           btn.disabled = true;
           btn.textContent = "Жүктөлүүдө...";
           try {
-            const file = $("receiptFile").files[0];
-            let receiptUrl = "Чек тиркелди (Транзакция: " + $("txId").value.trim() + ")";
-            try {
-              const receiptRef = sRef(storage, `receipts/${currentUser.uid}_${Date.now()}_${file.name}`);
-              await uploadBytes(receiptRef, file);
-              receiptUrl = await getDownloadURL(receiptRef);
-            } catch (sErr) {}
-            const orderId = "ORD_" + Date.now();
-            await set(ref(db, `payment_orders/${orderId}`), {
-              orderId, productId: item.id, title: item.title, price: item.price,
-              buyerUid: currentUser.uid, buyerEmail: currentUser.email,
-              teacherUid: item.authorUid, target, saleNumber: saleNum,
-              transactionId: $("txId").value.trim(), receiptUrl,
-              status: "pending_review", createdAt: Date.now()
+            // Чекти автоматтык текшерүү (сумма, дата, кайталанбоо) — bilimal-checkout.js
+            const result = await submitOrder({
+              db,
+              user: currentUser,
+              email: currentUser.email,
+              items: [item],
+              file: $("receiptFile").files[0],
+              manualTxId: $("txId").value.trim(),
+              onStatus: t => setMessage("pStatus", t)
             });
-            await set(ref(db, `users/${currentUser.uid}/purchases/${orderId}`), {
-              productId: item.id, title: item.title, status: "pending_review", orderId, createdAt: Date.now()
+            const approved = result.status === "auto_approved";
+            await set(ref(db, `users/${currentUser.uid}/purchases/${result.orderId}`), {
+              productId: item.id, title: item.title || "", status: approved ? "approved" : "pending_review",
+              orderId: result.orderId, target, saleNumber: saleNum, createdAt: Date.now()
             });
-            setMessage("pStatus", "Чек ийгиликтүү жөнөтүлдү!");
-            setTimeout(() => $("marketPurchaseModal").classList.add("hidden"), 2000);
+            setMessage("pStatus", approved
+              ? "✅ Чек текшерилди! Материал 12 саатка ачылды, аны «Менин сатып алууларым» бөлүгүнөн жүктөп алыңыз."
+              : "Чек кабыл алынды, бирок автоматтык тастыкталган жок (" + result.reasons.join("; ") + "). Сайт ээси текшерип ачып берет.");
+            setTimeout(() => $("marketPurchaseModal").classList.add("hidden"), approved ? 2500 : 6000);
             loadPurchases();
           } catch (err) {
             setMessage("pStatus", "Ката: " + err.message, true);
@@ -547,18 +573,36 @@
         if (snap.exists()) {
           snap.forEach(child => { myPurchases.push({ id: child.key, ...child.val() }); });
         }
+        // Чек тастыкталган материалдар (витринадан сатып алынгандар да ушул жерде)
+        let accessMap = {};
+        try {
+          const aSnap = await get(ref(db, `access/${currentUser.uid}`));
+          if (aSnap.exists()) aSnap.forEach(c => { accessMap[c.key] = Number((c.val() || {}).expiresAt || 0); });
+        } catch (e) {}
+        const shown = new Set(myPurchases.map(p => p.productId));
+        for (const [productId, expiresAt] of Object.entries(accessMap)) {
+          if (shown.has(productId)) continue;
+          const it = publicItems.find(x => x.id === productId);
+          myPurchases.push({ id: "ACC_" + productId, productId, title: it ? it.title : "Материал", status: "approved", expiresAt });
+        }
         if (!myPurchases.length) {
           $("myPurchasesList").innerHTML = '<p class="text-xs text-slate-500">Сатып алуулар жок.</p>';
           return;
         }
+        const now = Date.now();
         $("myPurchasesList").innerHTML = myPurchases.map(p => {
-          const active = p.status === "approved" && Number(p.expiresAt || 0) > Date.now();
-          const expired = p.status === "approved" && Number(p.expiresAt || 0) <= Date.now();
+          const accessExp = accessMap[p.productId] || 0;
+          const active = accessExp > now || (p.status === "approved" && Number(p.expiresAt || 0) > now);
+          const expired = !active && (p.status === "approved" || accessExp > 0);
           let btnHtml = "";
-          if (active) {
-            btnHtml = `<a href="${p.fileUrl}" target="_blank" download="${p.fileName || 'material'}" class="bg-emerald-600 hover:bg-emerald-500 px-3 py-2 rounded-lg text-xs font-bold">Жүктөп алуу 📥</a>`;
+          if (active && p.fileUrl && p.fileUrl.startsWith("http")) {
+            btnHtml = `<a href="${escapeHtml(p.fileUrl)}" target="_blank" download="${escapeHtml(p.fileName || 'material')}" class="bg-emerald-600 hover:bg-emerald-500 px-3 py-2 rounded-lg text-xs font-bold">Жүктөп алуу 📥</a>`;
+          } else if (active) {
+            btnHtml = `<button type="button" onclick="window.openProtectedFile('${escapeHtml(p.productId)}')" class="bg-emerald-600 hover:bg-emerald-500 px-3 py-2 rounded-lg text-xs font-bold">Жүктөп алуу 📥</button>`;
           } else if (expired) {
-            btnHtml = `<span class="text-xs text-red-400">Мөөнөтү бүткөн (24 саат)</span>`;
+            btnHtml = `<span class="text-xs text-red-400">Мөөнөтү бүткөн</span>`;
+          } else if (p.status === "rejected") {
+            btnHtml = `<span class="text-xs text-red-400">Чек четке кагылды</span>`;
           } else {
             btnHtml = `<span class="text-xs text-amber-300">Чек текшерилүүдө...</span>`;
           }
@@ -566,7 +610,7 @@
           <div class="bg-slate-900/70 rounded-xl p-3 border border-slate-800 flex justify-between items-center gap-3 text-xs">
             <div>
               <b>${escapeHtml(p.title)}</b>
-              <p class="text-slate-400 mt-0.5">Статус: ${escapeHtml(p.status)}</p>
+              <p class="text-slate-400 mt-0.5">Статус: ${escapeHtml(active ? "approved" : p.status)}</p>
             </div>
             ${btnHtml}
           </div>`;
@@ -595,7 +639,8 @@
             }
           });
         }
-        box.innerHTML = html || '<p class="text-xs text-slate-500">Текшериле турган чектер жок.</p>';
+        box.innerHTML = `<a href="/sections/admin-orders.html" class="block bg-amber-600 hover:bg-amber-500 text-center text-xs px-3 py-2.5 rounded-xl font-bold"><i class="fa-solid fa-receipt mr-1"></i> Жаңы чектерди текшерүү барагы (автоматтык жана күтүүдөгүлөр)</a>`
+          + (html || '<p class="text-xs text-slate-500">Эски тартиптеги текшериле турган чектер жок.</p>');
       } catch (e) {}
     }
     document.addEventListener("click", async (e) => {
@@ -605,11 +650,13 @@
         appBtn.disabled = true;
         try {
           const itemSnap = await get(ref(db, `market_items/${prod}`));
-          const itemVal = itemSnap.val();
+          const itemVal = itemSnap.val() || {};
+          const f = await getProtectedFile(prod, itemVal);
           const expiresAt = Date.now() + ACCESS_DURATION_MS;
           await update(ref(db, `users/${user}/purchases/${orderId}`), {
-            status: "approved", fileUrl: itemVal.fileUrl, fileName: itemVal.fileName, expiresAt, approvedAt: Date.now()
+            status: "approved", fileUrl: f.fileUrl || "", fileName: f.fileName || "", expiresAt, approvedAt: Date.now()
           });
+          await set(ref(db, `access/${user}/${prod}`), { expiresAt, orderId });
           await update(ref(db, `payment_orders/${orderId}`), { status: "approved" });
           const cycleRef = ref(db, `payment_cycles/${teacher}`);
           const cSnap = await get(cycleRef);
@@ -631,7 +678,10 @@
       const delBtn = e.target.closest("[data-del]");
       if (delBtn) {
         if (confirm("Материалды өчүрөсүзбү?")) {
-          await remove(ref(db, `market_items/${delBtn.dataset.del}`));
+          await update(ref(db), {
+            [`market_items/${delBtn.dataset.del}`]: null,
+            [`private_files/${delBtn.dataset.del}`]: null
+          });
           loadMyMaterials();
           loadPublicMarket();
         }
@@ -676,19 +726,26 @@
         const price = Number($("matPrice").value);
         const newRef = push(ref(db, "market_items"));
         
-        await set(newRef, {
-          title: $("matTitle").value.trim(),
-          subject: $("matSubject").value,
-          grade: $("matGrade").value,
-          type: $("matType").value,
-          price,
-          description: $("matDesc").value.trim(),
-          fileUrl,
-          fileName,
-          authorUid: currentUser.uid,
-          authorName: currentUser.email.split("@")[0],
-          status: "published",
-          createdAt: Date.now()
+        // Материалдын маалыматы баарына ачык, ал эми файлдын шилтемеси корголгон private_files бөлүгүнө жазылат
+        await update(ref(db), {
+          [`market_items/${newRef.key}`]: {
+            title: $("matTitle").value.trim(),
+            subject: $("matSubject").value,
+            grade: $("matGrade").value,
+            type: $("matType").value,
+            price,
+            description: $("matDesc").value.trim(),
+            fileName,
+            authorUid: currentUser.uid,
+            authorName: currentUser.email.split("@")[0],
+            status: "published",
+            createdAt: Date.now()
+          },
+          [`private_files/${newRef.key}`]: {
+            fileUrl,
+            fileName,
+            authorUid: currentUser.uid
+          }
         });
         $("uploadProgress").style.width = "100%";
         setMessage("materialFormStatus", "Материал ийгиликтүү жарыяланды!");
