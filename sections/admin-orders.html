@@ -112,6 +112,14 @@
           <button id="btnMigrate" type="button" class="btn-primary text-xs px-4 py-2.5 rounded-xl font-bold"><i class="fa-solid fa-lock mr-1"></i> Шилтемелерди көчүрүү</button>
           <p id="migrateStatus" class="text-xs text-slate-400"></p>
         </div>
+
+        <div class="glass-card rounded-2xl p-5 space-y-3">
+          <h3 class="font-bold text-purple-300">Витрина үчүн документтин мазмунун түзүү (бир жолу)</h3>
+          <p class="text-xs text-slate-300">Мурун жүктөлгөн материалдардын витринада сүрөттөмөсү гана көрүнөт. Бул баскыч ар бир .docx, .pdf жана .txt файлды окуп, анын толук мазмунун витринага чыгарат (окууга гана, көчүрүү корголгон). Жаңы материалдар үчүн бул өзү эле жасалат. Алгач жогорудагы «Шилтемелерди көчүрүү» баскычын басыңыз.</p>
+          <p id="previewInfo" class="text-xs text-slate-400"></p>
+          <button id="btnPreviews" type="button" class="btn-primary text-xs px-4 py-2.5 rounded-xl font-bold"><i class="fa-solid fa-file-lines mr-1"></i> Мазмунду түзүү</button>
+          <p id="previewStatus" class="text-xs text-slate-400 whitespace-pre-wrap"></p>
+        </div>
       </div>
     </section>
   </main>
@@ -123,6 +131,7 @@
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
     import { getDatabase, ref, get, update, onValue, query, orderByChild, equalTo, limitToLast, serverTimestamp, increment } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-database.js";
+    import { makePreviewFromUrl } from "./bilimal-preview.js";
     import { getAuth, onAuthStateChanged, GoogleAuthProvider, signInWithPopup, signInWithRedirect, signInWithEmailAndPassword, signOut } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
 
     const firebaseConfig = {
@@ -502,7 +511,43 @@
         html += `<br><span class="text-amber-300">Эскертүү: бул материалдарда файлдын өзү ачык бөлүктө сакталгандай көрүнөт (көчүрүлбөйт, мугалим файлды кайра жүктөшү керек): ${escapeHtml(bigFields.join("; "))}</span>`;
       }
       $("filesInfo").innerHTML = html;
+      const noPreview = Object.values(itemsMap).filter(v => !v.previewHtml).length;
+      $("previewInfo").textContent = `Витринада толук мазмуну жок материалдар: ${noPreview}.`;
     }
+
+    $("btnPreviews").onclick = async () => {
+      const ids = Object.keys(itemsMap).filter(id => !itemsMap[id].previewHtml);
+      if (!ids.length) { $("previewStatus").textContent = "Бардык материалдардын мазмуну бар."; return; }
+      if (!confirm(`${ids.length} материал үчүн мазмун түзүлсүнбү? Бир аз убакыт кетиши мүмкүн.`)) return;
+      $("btnPreviews").disabled = true;
+      let ok = 0;
+      const failed = [];
+      for (let n = 0; n < ids.length; n++) {
+        const id = ids[n];
+        const v = itemsMap[id];
+        $("previewStatus").textContent = `${n + 1} / ${ids.length}: ${v.title || id}`;
+        try {
+          const pf = (await get(ref(db, `private_files/${id}`))).val() || {};
+          const url = pf.fileUrl || v.fileUrl || "";
+          const name = pf.fileName || v.fileName || "";
+          const html = await makePreviewFromUrl(url, name);
+          if (html) {
+            await update(ref(db), { [`market_items/${id}/previewHtml`]: html });
+            ok++;
+          } else {
+            failed.push(`${v.title || id} (${name || "файл жок"})`);
+          }
+        } catch (e) {
+          failed.push(`${v.title || id}: ${e.message}`);
+        }
+      }
+      $("btnPreviews").disabled = false;
+      $("previewStatus").className = "text-xs whitespace-pre-wrap " + (failed.length ? "text-amber-300" : "text-emerald-400");
+      $("previewStatus").textContent = `✅ Мазмуну түзүлдү: ${ok}.` + (failed.length
+        ? `\nТүзүлбөгөндөр (${failed.length}) — формат .docx/.pdf/.txt эмес же файл сырткы шилтемеде (Google Drive ж.б.) турат. Алар үчүн мугалим материалды .docx кылып кайра жүктөсө болот, же витринада сүрөттөмө көрүнө берет:\n- ` + failed.join("\n- ")
+        : "");
+      setTimeout(checkFiles, 1000);
+    };
 
     $("btnMigrate").onclick = async () => {
       const { withUrl } = scanItems();
