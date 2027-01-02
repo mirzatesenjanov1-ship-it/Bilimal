@@ -505,7 +505,7 @@
     let previewTargetId = null;
     const pvInput = document.createElement("input");
     pvInput.type = "file";
-    pvInput.accept = ".docx,.pdf,.txt";
+    pvInput.accept = ".docx,.doc,.pdf,.txt";
     pvInput.className = "hidden";
     document.body.appendChild(pvInput);
 
@@ -783,7 +783,7 @@
       $("uploadProgress").style.width = "40%";
       setMessage("materialFormStatus", "Файл сакталууда...");
       try {
-        let fileUrl = "", fileName = "", previewHtml = "";
+        let fileUrl = "", fileName = "", previewHtml = "", previewError = "";
         const isFile = document.querySelector('input[name="uploadSource"]:checked').value === 'file';
         
         if (isFile) {
@@ -793,7 +793,11 @@
 
           // Витринада баарына окулуучу мазмун (docx, pdf, txt) — файлдын өзү корголгон бойдон калат
           setMessage("materialFormStatus", "Документтин мазмуну даярдалууда...");
-          previewHtml = await makePreviewFromBlob(file, file.name);
+          try {
+            previewHtml = await buildPreview(file, file.name);
+          } catch (pvErr) {
+            previewError = (pvErr && pvErr.message) || String(pvErr);
+          }
           setMessage("materialFormStatus", "Файл сакталууда...");
           
           try {
@@ -840,7 +844,11 @@
           }
         });
         $("uploadProgress").style.width = "100%";
-        setMessage("materialFormStatus", "Материал ийгиликтүү жарыяланды!");
+        if (isFile && !previewHtml) {
+          setMessage("materialFormStatus", "Материал жарыяланды, бирок документтин мазмуну витринага чыккан жок: " + previewError + ". Витринада сүрөттөмө көрүнөт.", true);
+        } else {
+          setMessage("materialFormStatus", isFile ? "Материал ийгиликтүү жарыяланды! Документтин мазмуну витринада көрүнөт." : "Материал ийгиликтүү жарыяланды!");
+        }
         $("addMaterialForm").reset();
         loadPublicMarket();
         loadMyMaterials();
