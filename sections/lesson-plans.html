@@ -20,7 +20,7 @@
     /* АЧЫК КӨРҮНГӨН (БЛЮРСУЗ) АЛДЫН АЛА КӨРҮҮ БӨЛҮГҮ */
     .open-preview-container {
       position: relative;
-      max-height: 260px;
+      max-height: 420px;
       overflow-y: auto;
       border-radius: 0.75rem;
       background: #111827;
@@ -38,7 +38,7 @@
       color: #e2e8f0;
     }
     .unlocked-content-box {
-      max-height: 260px;
+      max-height: 420px;
       overflow-y: auto;
     }
     .unlocked-content-box::-webkit-scrollbar {
@@ -48,6 +48,18 @@
       background: #059669;
       border-radius: 4px;
     }
+
+    /* ДОКУМЕНТТИН МАЗМУНУ (docx/pdf'тен алынган) */
+    .doc-preview { font-size: 0.75rem; line-height: 1.6; color: #e2e8f0; word-break: break-word; }
+    .doc-preview p { margin: 0 0 0.45rem; }
+    .doc-preview h1, .doc-preview h2, .doc-preview h3, .doc-preview h4 { font-weight: 700; color: #f8fafc; margin: 0.6rem 0 0.35rem; }
+    .doc-preview h1 { font-size: 0.95rem; } .doc-preview h2 { font-size: 0.875rem; } .doc-preview h3, .doc-preview h4 { font-size: 0.8rem; }
+    .doc-preview ul { list-style: disc; padding-left: 1.2rem; margin: 0 0 0.45rem; }
+    .doc-preview ol { list-style: decimal; padding-left: 1.2rem; margin: 0 0 0.45rem; }
+    .doc-preview table { border-collapse: collapse; width: 100%; margin: 0.4rem 0 0.6rem; }
+    .doc-preview td, .doc-preview th { border: 1px solid #334155; padding: 0.3rem 0.4rem; vertical-align: top; }
+    .doc-preview th { background: #1e293b; }
+    .doc-preview strong, .doc-preview b { color: #fff; }
 
     /* КӨЧҮРҮҮДӨН КОРГОО: тексти белгилөөгө, сүйрөөгө тыюу */
     .no-copy, .no-copy * {
@@ -247,6 +259,7 @@
     import { getDatabase, ref, get, onValue, query, orderByChild, equalTo } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-database.js";
     import { getAuth, onAuthStateChanged, GoogleAuthProvider, signInWithPopup, signInWithRedirect, signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
     import { submitOrder } from "./bilimal-checkout.js";
+    import { sanitizePreview, previewToText } from "./bilimal-preview.js";
 
     const firebaseConfig = {
       apiKey: "AIzaSyAsRjj_5VoQwZA7hSBWhkQ58UvUnct-b28",
@@ -355,7 +368,8 @@
         alert("Бул материалды көчүрүү үчүн алгач сатып алыңыз.");
         return;
       }
-      const text = `${item.title || ""}\n\n${item.description || ""}`;
+      const body = item.previewHtml ? previewToText(item.previewHtml) : (item.description || "");
+      const text = `${item.title || ""}\n\n${body}`;
       try {
         await navigator.clipboard.writeText(text);
       } catch (e) {
@@ -381,7 +395,11 @@
         if (snap.exists()) {
           snap.forEach(child => {
             const val = child.val();
-            if (val.status === "published") allItems.push({ id: child.key, ...val });
+            if (val.status === "published") {
+              // Издөө документтин ичинен да иштеши үчүн
+              const previewText = val.previewHtml ? previewToText(val.previewHtml) : "";
+              allItems.push({ id: child.key, ...val, _previewText: previewText });
+            }
           });
         }
         itemsLoaded = true;
@@ -402,7 +420,7 @@
       const filtered = allItems.filter(i =>
         (!sub || i.subject === sub) &&
         (!grd || i.grade === grd) &&
-        (!q || `${i.title} ${i.subject} ${i.description} ${i.authorName}`.toLowerCase().includes(q))
+        (!q || `${i.title} ${i.subject} ${i.description} ${i.authorName} ${i._previewText || ""}`.toLowerCase().includes(q))
       );
 
       if ($("vStatus")) $("vStatus").textContent = `Табылды: ${filtered.length} материал`;
@@ -419,6 +437,8 @@
           const isPending = !isUnlocked && Boolean(pendingMap[item.id]);
           const matType = item.type || "Окуу материалы";
           const rawDesc = item.description || "Бул материал үчүн сүрөттөмө жазылган эмес.";
+          // Документтин толук мазмуну (бар болсо) баарына көрүнөт; ар дайым тазаланып көрсөтүлөт
+          const previewHtml = item.previewHtml ? sanitizePreview(item.previewHtml) : "";
           const safeFileName = item.fileName || "DOCX";
 
           return `
@@ -444,7 +464,9 @@
                 <span class="text-[10px] text-slate-400">${escapeHtml(safeFileName.split('.').pop().toUpperCase())}</span>
               </div>
 
-              <div class="${isUnlocked ? 'space-y-1 pt-1 text-xs text-slate-200 leading-relaxed whitespace-pre-wrap' : 'open-preview-text space-y-1 pt-1 text-xs leading-relaxed whitespace-pre-wrap'}">${escapeHtml(rawDesc)}</div>
+              ${previewHtml
+                ? `<div class="doc-preview pt-1">${previewHtml}</div>`
+                : `<div class="${isUnlocked ? 'space-y-1 pt-1 text-xs text-slate-200 leading-relaxed whitespace-pre-wrap' : 'open-preview-text space-y-1 pt-1 text-xs leading-relaxed whitespace-pre-wrap'}">${escapeHtml(rawDesc)}</div>`}
             </div>
 
             ${!isUnlocked ? `
