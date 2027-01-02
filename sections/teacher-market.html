@@ -233,6 +233,7 @@
     import { getDatabase, ref, set, get, update, push, remove } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-database.js";
     import { getStorage, ref as sRef, uploadBytes, getDownloadURL } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-storage.js";
     import { submitOrder } from "./bilimal-checkout.js";
+    import { makePreviewFromBlob } from "./bilimal-preview.js";
     const firebaseConfig = {
       apiKey: "AIzaSyAsRjj_5VoQwZA7hSBWhkQ58UvUnct-b28",
       authDomain: "bilimal-org.firebaseapp.com",
@@ -697,13 +698,18 @@
       $("uploadProgress").style.width = "40%";
       setMessage("materialFormStatus", "Файл сакталууда...");
       try {
-        let fileUrl = "", fileName = "";
+        let fileUrl = "", fileName = "", previewHtml = "";
         const isFile = document.querySelector('input[name="uploadSource"]:checked').value === 'file';
         
         if (isFile) {
           const file = $("matFile").files[0];
           if (!file) throw new Error("Файл тандалган жок.");
           fileName = file.name;
+
+          // Витринада баарына окулуучу мазмун (docx, pdf, txt) — файлдын өзү корголгон бойдон калат
+          setMessage("materialFormStatus", "Документтин мазмуну даярдалууда...");
+          previewHtml = await makePreviewFromBlob(file, file.name);
+          setMessage("materialFormStatus", "Файл сакталууда...");
           
           try {
             const fRef = sRef(storage, `materials/${currentUser.uid}_${Date.now()}_${file.name}`);
@@ -735,6 +741,7 @@
             type: $("matType").value,
             price,
             description: $("matDesc").value.trim(),
+            previewHtml,
             fileName,
             authorUid: currentUser.uid,
             authorName: currentUser.email.split("@")[0],
