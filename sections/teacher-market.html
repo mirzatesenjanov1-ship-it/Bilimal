@@ -232,8 +232,25 @@
     import { getAuth, signInWithEmailAndPassword, createUserWithEmailAndPassword, onAuthStateChanged, signOut, setPersistence, browserLocalPersistence } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
     import { getDatabase, ref, set, get, update, push, remove } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-database.js";
     import { getStorage, ref as sRef, uploadBytes, getDownloadURL } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-storage.js";
-    import { submitOrder } from "./bilimal-checkout.js";
-    import { makePreviewFromBlob } from "./bilimal-preview.js";
+    // Кошумча модулдар өзүнчө жүктөлөт: бирөө жүктөлбөй калса да маркет иштей берет
+    const checkoutMod = import("./bilimal-checkout.js").catch(e => { console.error("bilimal-checkout.js жүктөлгөн жок:", e); return null; });
+    const previewModP = import("./bilimal-preview.js").catch(e => { console.error("bilimal-preview.js жүктөлгөн жок:", e); return null; });
+    async function submitOrder(opts) {
+      const m = await checkoutMod;
+      if (!m) throw new Error("Төлөм модулу (bilimal-checkout.js) жүктөлгөн жок. Баракты жаңылаңыз.");
+      return m.submitOrder(opts);
+    }
+    async function makePreviewFromBlob(blob, name) { const m = await previewModP; return m ? m.makePreviewFromBlob(blob, name) : ""; }
+    async function buildPreview(blob, name) {
+      const m = await previewModP;
+      if (!m) throw new Error("bilimal-preview.js модулу жүктөлгөн жок (файл сайтта барбы?)");
+      return m.buildPreview(blob, name);
+    }
+    async function buildPreviewFromUrl(url, name) {
+      const m = await previewModP;
+      if (!m) throw new Error("bilimal-preview.js модулу жүктөлгөн жок (файл сайтта барбы?)");
+      return m.buildPreviewFromUrl(url, name);
+    }
     const firebaseConfig = {
       apiKey: "AIzaSyAsRjj_5VoQwZA7hSBWhkQ58UvUnct-b28",
       authDomain: "bilimal-org.firebaseapp.com",
@@ -298,6 +315,8 @@
     window.openProtectedFile = openProtectedFile;
     async function checkAdmin(user) {
       if (!user) return false;
+      // Сайт ээсинин почтасы автоматтык түрдө админ
+      if (String(user.email || "").toLowerCase() === "mirzatestebesov51@gmail.com") return true;
       try {
         const adminSnap = await get(ref(db, `admins/${user.uid}`));
         return adminSnap.exists() && adminSnap.val() === true;
@@ -469,11 +488,71 @@
             <div>
               <b>${escapeHtml(item.title)}</b>
               <p class="text-slate-400 mt-0.5">${money(item.price)} сом · ${escapeHtml(item.status)}</p>
+              <p class="${item.previewHtml ? 'text-emerald-400' : 'text-amber-300'} mt-0.5">${item.previewHtml ? "✅ Мазмуну витринада көрүнөт" : "⚠ Мазмуну витринада жок" + (previewErrors[item.id] ? ": " + escapeHtml(previewErrors[item.id]) : "")}</p>
             </div>
-            <button data-del="${item.id}" class="bg-red-900/70 hover:bg-red-800 px-3 py-1.5 rounded-lg h-fit">Өчүрүү</button>
+            <div class="flex flex-col gap-1.5 shrink-0">
+              <button type="button" data-pvfile="${item.id}" class="bg-purple-700 hover:bg-purple-600 px-3 py-1.5 rounded-lg h-fit"><i class="fa-solid fa-upload"></i> Мазмунду файлдан жүктөө</button>
+              <button data-del="${item.id}" class="bg-red-900/70 hover:bg-red-800 px-3 py-1.5 rounded-lg h-fit">Өчүрүү</button>
+            </div>
           </div>`).join("");
+        autoFillMyPreviews();
       } catch (e) {}
     }
+    // ===== ВИТРИНА ҮЧҮН ДОКУМЕНТТИН МАЗМУНУ (мугалимдин өз материалдары) =====
+    const previewErrors = {};
+    const previewTried = new Set();
+    let previewFillRunning = false;
+    let previewTargetId = null;
+    const pvInput = document.createElement("input");
+    pvInput.type = "file";
+    pvInput.accept = ".docx,.pdf,.txt";
+    pvInput.className = "hidden";
+    document.body.appendChild(pvInput);
+
+    // Мазмуну жок өз материалдары үчүн сакталган файлдан өзү түзөт
+    async function autoFillMyPreviews() {
+      if (previewFillRunning || !currentUser) return;
+      const todo = myItems.filter(i => !i.previewHtml && !previewTried.has(i.id));
+      if (!todo.length) return;
+      previewFillRunning = true;
+      let changed = false;
+      for (const item of todo) {
+        previewTried.add(item.id);
+        try {
+          let url = "", name = item.fileName || "";
+          const pf = await get(ref(db, `private_files/${item.id}`));
+          if (pf.exists()) { url = (pf.val() || {}).fileUrl || ""; name = (pf.val() || {}).fileName || name; }
+          if (!url) url = item.fileUrl || "";
+          const html = await buildPreviewFromUrl(url, name);
+          await update(ref(db, `market_items/${item.id}`), { previewHtml: html });
+          changed = true;
+        } catch (e) {
+          previewErrors[item.id] = (e && e.message) || String(e);
+        }
+      }
+      previewFillRunning = false;
+      loadMyMaterials();
+      if (changed) loadPublicMarket();
+    }
+
+    pvInput.onchange = async () => {
+      const file = pvInput.files[0];
+      const id = previewTargetId;
+      if (!file || !id) return;
+      try {
+        const html = await buildPreview(file, file.name);
+        await update(ref(db, `market_items/${id}`), { previewHtml: html });
+        delete previewErrors[id];
+        alert("Мазмун витринага чыкты!");
+      } catch (err) {
+        previewErrors[id] = (err && err.message) || String(err);
+        alert("Ката: " + previewErrors[id]);
+      }
+      pvInput.value = "";
+      loadMyMaterials();
+      loadPublicMarket();
+    };
+
     async function openPurchaseModal(item) {
       activeItem = item;
       $("purchaseTitle").textContent = item.title;
@@ -675,6 +754,12 @@
         const orderId = rejBtn.dataset.reject;
         await update(ref(db, `payment_orders/${orderId}`), { status: "rejected" });
         loadAdminPayments();
+      }
+      const pvBtn = e.target.closest("[data-pvfile]");
+      if (pvBtn) {
+        previewTargetId = pvBtn.dataset.pvfile;
+        pvInput.value = "";
+        pvInput.click();
       }
       const delBtn = e.target.closest("[data-del]");
       if (delBtn) {
